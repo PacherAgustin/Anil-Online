@@ -205,7 +205,8 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   bajar los artefactos desde la sesión de desarrollo) → lo prueba el usuario en el iPhone.
 
 ### Falta
-- Resultado de la prueba en el iPhone 14 Plus: ¿qué variante arranca? ¿FPS? ¿persisten las partidas?
+- Diagnóstico en el iPhone: ✅ todo OK en Safari y Brave (tras el arreglo de COEP).
+- Resultado del **motor** en el iPhone 14 Plus: ¿qué variante arranca? ¿FPS? ¿persisten las partidas?
 - Etapas 2 a 5.
 - (Para más adelante) cachear el motor (~42–54 MB) en el dispositivo para no bajarlo en cada visita
   (hoy depende de la caché HTTP del navegador); se resuelve con la PWA (Etapa 4).
@@ -218,8 +219,9 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   `COEP: credentialless` en cualquier navegador sin `window.chrome`/`window.netscape` (o sea Safari y
   todos los de iOS), y WebKit no soporta `credentialless` → nunca se aísla. **Arreglo** (commit
   posterior a `cce53cb`): `window.coi = { coepCredentialless: () => false }` antes del script → usa
-  `require-corp` (todo el sitio es del mismo origen). Pendiente confirmar en el iPhone.
-  Si aun así no se aísla: plan B = unthreaded, u hosting con cabeceras COOP/COEP reales.
+  `require-corp` (todo el sitio es del mismo origen). **Confirmado en el iPhone (commit `770ed29`)**:
+  Safari y Brave → crossOriginIsolated ✅, SharedArrayBuffer ✅, wasm threads ✅, memoria compartida
+  2 GB ✓. Diagnóstico completo en verde salvo "almacenamiento persistente: false" (esperable fuera de la PWA).
 - Ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
 - El core unthreaded tarda ~55 min en compilarse la primera vez (solo vuelve a pasar si cambian versiones).
 
