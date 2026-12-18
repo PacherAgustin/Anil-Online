@@ -56,8 +56,10 @@ if (MEM_MB) $("variant").textContent += ` · máx ${MEM_MB} MB`;
 
 // Evitar que el "back-forward cache" de Safari restaure una página a medio cargar
 addEventListener("pageshow", (ev) => ev.persisted && location.reload());
-document.addEventListener("contextmenu", (e) => e.preventDefault());
-document.addEventListener("dblclick", (e) => e.preventDefault(), { passive: false });
+// Sin menú contextual ni zoom con doble toque sobre el juego (pero sí en el panel de Log, para poder copiar).
+const outsideLog = (e) => !e.target?.closest?.("#log");
+document.addEventListener("contextmenu", (e) => outsideLog(e) && e.preventDefault());
+document.addEventListener("dblclick", (e) => outsideLog(e) && e.preventDefault(), { passive: false });
 
 // ---------- 1. Aislamiento (SharedArrayBuffer) para la variante threaded ----------
 function ensureIsolation() {
@@ -306,8 +308,10 @@ async function main() {
         onRuntimeInitialized: () => phase("emscripten runtime inicializado"),
         setStatus: (t) => t && console.log("[emscripten] " + t),
         print: (t) => console.log(t),
+        // RetroArch escribe todo su log por stderr y cada línea ya dice [INFO]/[WARN]/[ERROR]:
+        // se registra como línea normal (antes salía todo con un "WARN" delante).
         printErr: (t) => {
-          console.warn(t);
+          console.log(t);
           if (/Failed to initialize webgl/i.test(t)) {
             engineError(
               "El motor no pudo iniciar los gráficos (WebGL) desde su hilo.\n" +

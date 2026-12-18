@@ -104,7 +104,17 @@ async function session(context, query, t0, label) {
     await press("a"); // "Guardar partida"
     await page.waitForTimeout(5000); // dejar que se sincronicen las partidas
     const st = colorStats(await page.screenshot());
-    return { st, logs: logs.join("\n") };
+    // Panel de Log: "Copiar log" tiene que confirmar la copia (el usuario manda el log desde el iPhone).
+    let copy = "?";
+    try {
+      await page.click("#logbtn");
+      await page.click("#logcopy");
+      await page.waitForTimeout(500);
+      copy = (await page.textContent("#logcopy")).trim();
+    } catch (e) {
+      copy = "error: " + e.message.split("\n")[0];
+    }
+    return { st, copy, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -145,6 +155,7 @@ for (const [bname, btype, query] of CASES) {
     checks.push(`${/\[juego\] Ruby 3\./.test(a.logs) ? "✅" : "❌"} Ruby 3`);
     checks.push(`${/\[juego\] FPS (5\d|6\d)/.test(a.logs) ? "✅" : "❌"} FPS≥50 (${(a.logs.match(/\[juego\] FPS [\d.]+/g) || ["?"]).pop()})`);
     checks.push(`${/Guardar partida: OK/.test(a.logs) ? "✅" : "❌"} menú → Guardar partida`);
+    checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
     const b = await session(context, query, t0, "2ª");
     checks.push(`${/\[juego\] Arranques: 2/.test(b.logs) ? "✅" : "❌"} persiste al recargar (${(b.logs.match(/\[juego\] Arranques: \d+/) || ["?"])[0]})`);
     checks.push(`${/Cargar partida|\[juego\] Leer: OK \(leído\)/.test(b.logs) ? "✅" : "❌"} lee la partida guardada`);

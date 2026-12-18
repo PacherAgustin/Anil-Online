@@ -1,8 +1,9 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 1 terminada y publicada** — falta que el usuario la pruebe en el iPhone y reporte.
-> URL: **https://pacheragustin.github.io/Anil-web/** · Próxima: **Etapa 2 (Essentials)**, después del OK.
+> Estado actual: **Etapa 1 terminada ✅ y verificada en el iPhone 14 Plus (Safari)** — esperando el OK del
+> usuario para empezar la Etapa 2.
+> URL: **https://pacheragustin.github.io/Anil-web/** · Próxima: **Etapa 2 (Essentials)** — Opus, esfuerzo alto.
 
 ---
 
@@ -182,23 +183,27 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   - Tamaños: threaded `.wasm` 42 MB (+ `.js` 258 KB); unthreaded `.wasm` 54 MB (+ `.js` 297 KB).
 - `web/index.html`: inicio con versión (commits) y enlaces.
 - `web/diag.html`: diagnóstico copiable (HTTPS, crossOriginIsolated, SharedArrayBuffer, wasm threads/
-  BigInt/SIMD, reserva de memoria wasm 2 GB/1 GB/512 MB, WebGL2, WebGL2 en OffscreenCanvas (Worker),
-  AudioWorklet, OPFS con createWritable y con createSyncAccessHandle, almacenamiento/persistencia) +
+  BigInt/SIMD, reserva de memoria wasm 2 GB/1 GB/512 MB, WebGL2, WebGL2/WebGL1 en OffscreenCanvas (Worker)
+  y con canvas transferido (como RetroArch), AudioWorklet, OPFS con createWritable y con
+  createSyncAccessHandle, almacenamiento/persistencia) +
   prueba opcional de crecer memoria hasta 1.5 GB.
 - `web/play.html?v=threaded|unthreaded`: carga el motor con Nostalgist.js.
   - threaded: coi-serviceworker (recarga sola para activar crossOriginIsolated), juego copiado a
     **OPFS** con un Worker (createSyncAccessHandle) y montado vía WasmFS; partidas en OPFS.
-  - unthreaded: juego en memoria; partidas en IndexedDB (IDBFS) si el core lo trae.
+  - unthreaded: juego en memoria; partidas copiadas a **IndexedDB** (`web/src/save-sync.js`).
   - Controles táctiles **mínimos** (cruceta que sigue al dedo, A, B, X, Correr) — los definitivos son la Etapa 4.
   - `&opfs=0` (threaded): juego en memoria, sin OPFS (para aislar problemas; en CI se usa en WebKit).
-  - **Log en pantalla** (botón "Log" → "Copiar log"), porque en el iPhone no hay consola.
+  - **Log en pantalla** (botón "Log" → "Copiar log"), porque en el iPhone no hay consola. El panel muestra
+    una foto fija (botón "Actualizar"), oculta las líneas repetidas del motor y guarda el principio y el
+    final si la sesión es larga. "Copiar log" confirma con "✅ Copiado (N líneas)".
   - `&mem=1024` (opcional): limita la memoria máxima de WebAssembly (por si iOS no deja reservar 2 GB).
     Sin verificar todavía contra el `.js` real del core (no pude descargar los artefactos desde la sesión).
 - `test-game/`: proyecto RMXP **propio** (sin RTP): `build.rb` genera `Data/Scripts.rxdata` y lo empaqueta
   como `.mkxpz` (zip "store"). Muestra versión de Ruby, `System.platform`, Fiber, Zlib, Win32API,
-  FPS (medido con reloj real), contador de **arranques** (prueba de persistencia), sprite movible,
-  guardar (A) / cargar (B) posición con `Marshal` en `System.data_directory` ("/Save/"),
-  sonido WAV generado, y X = 300 sprites extra (prueba de rendimiento).
+  FPS (medido con reloj real), contador de **arranques** (prueba de persistencia), sprite movible y una
+  pelota, y un **menú de pausa como el de Essentials** (B abre, A elige): "Guardar partida" / "Cargar
+  partida" (posición del cuadrado y de la pelota, con `Marshal` en `System.data_directory` = "/Save/",
+  con sonido WAV generado) y "300 sprites" (prueba de rendimiento).
 
 ### Funciona (verificado)
 - La compilación completa en GitHub Actions y la publicación en Pages.
@@ -206,10 +211,21 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   que corre **en paralelo** con la publicación; el log completo se lee en el log de ese job): sirve el sitio con COOP/COEP reales,
   corre el diagnóstico y abre `play.html` en Chromium y WebKit: toca "empezar", mueve el cuadrado, abre el
   menú → "Guardar partida", recarga y verifica "Arranques: 2" (persistencia) y colores de la captura.
-  Resultado (commit `450bb28`): ✅ chromium/threaded, ✅ chromium/unthreaded, ✅ webkit/unthreaded
+  Resultado (commit `9223d1b`): ✅ chromium/threaded, ✅ chromium/unthreaded, ✅ webkit/unthreaded
   (Ruby **3.3.10**, ~60 FPS, guardar/leer archivo OK, Win32API responde vía el shim de mkxp-z).
-  ❌ webkit/threaded: falla OPFS en el WebKit de Playwright para Linux (en el iPhone OPFS anda) → no bloquea.
+  ❌ webkit/threaded: el WebKit de Playwright para Linux no tiene WebGL en hilos ni OPFS (en el iPhone
+  sí) → no bloquea. También prueba que "Copiar log" confirme la copia.
 - Diagnóstico en el iPhone (Safari y Brave): todo ✅ tras el arreglo de COEP.
+- **Prueba final en el iPhone 14 Plus** (Safari, iOS 18.7, sitio `9223d1b`):
+  - Diagnóstico: todo ✅, incluido WebGL1/WebGL2 en Worker y con canvas transferido, y OPFS con
+    createSyncAccessHandle. Almacenamiento: cuota ~39 GB, persistente: false (esperable fuera de la PWA).
+  - **threaded + OPFS: ✅** arranca ~2 s después del toque (WebGL 2.0, AudioWorklet 48 kHz),
+    **60 FPS estables** (bajadas de 0–1) **con y sin 300 sprites**, el menú → "Guardar partida" anda y
+    la partida **persiste** (Arranques sube al salir y volver a entrar).
+  - **unthreaded: ✅** 60 FPS sin carga, **~48 FPS con 300 sprites** y moviéndose mucho (Asyncify),
+    guardar/cargar anda y **persiste** (IndexedDB).
+  - **Conclusión: la variante objetivo es threaded + OPFS**; unthreaded queda de reserva para navegadores
+    sin `crossOriginIsolated`.
 
 ### Errores encontrados y corregidos en la Etapa 1
 1. coi-serviceworker usaba `COEP: credentialless` en Safari → nunca se aislaba (ver abajo).
@@ -236,46 +252,55 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
    **No se puede verificar en el CI**: el WebKit de Playwright para Linux no crea WebGL (ni 1 ni 2) en
    Workers ni tiene OPFS → webkit/threaded siempre falla ahí. Se verifica solo en el iPhone.
    Si el motor threaded no puede iniciar WebGL, ahora lo dice en pantalla (no queda negro).
+   **Confirmado en el iPhone**: con WebGL2 el motor threaded anda a 60 FPS.
+9. **"Copiar log" en el iPhone**: el panel reemplazaba el texto con cada línea nueva (cada pocos
+   segundos) → se perdía la selección y no se podía copiar a mano; además era larguísimo (RetroArch
+   repite ~40 líneas negociando el contexto de OpenGL, y todo salía con "WARN" delante). Ahora: foto fija
+   del log + "Actualizar", `textarea` de solo lectura (permite "Seleccionar todo"), copia con
+   `execCommand` y, si falla, con `navigator.clipboard`, con confirmación en el botón; repetidas ocultas.
 
 Prueba del usuario en el iPhone (video, commit `450bb28`): unthreaded ✅ (52–60 FPS, se mueve, guarda y
 carga en la sesión); threaded ❌ pantalla negra (punto 8). El usuario aclaró que en Añil la partida se
 guarda desde el **menú** ("Guardar partida"), no con un botón: el juego de prueba ahora tiene un menú de
-pausa (B abre, A elige) igual que Essentials.
+pausa (B abre, A elige) igual que Essentials. En la prueba final (sitio `9223d1b`) el usuario preguntó si
+era normal que "Cargar partida" no devolviera la pelota verde a su lugar: el juego de prueba solo
+guardaba el cuadrado; ahora guarda los dos.
 
 ### Falta
-- Diagnóstico en el iPhone: ✅ todo OK en Safari y Brave (tras el arreglo de COEP).
-- Resultado del **motor** en el iPhone 14 Plus: ¿qué variante arranca? ¿FPS? ¿persisten las partidas?
+- Etapa 1: solo confirmar que **se oye el sonido** al guardar/cargar (el log muestra el audio iniciado sin
+  errores: AudioWorklet en threaded, OpenAL en unthreaded). Ojo: con el iPhone en modo silencio, Safari
+  no reproduce Web Audio (si molesta, existe `navigator.audioSession.type = "playback"`).
 - Etapas 2 a 5.
 - (Para más adelante) cachear el motor (~42–54 MB) en el dispositivo para no bajarlo en cada visita
   (hoy depende de la caché HTTP del navegador); se resuelve con la PWA (Etapa 4).
 
 ### Problemas conocidos
-- unthreaded: este core **no trae IDBFS** → en esa variante las partidas no sobreviven a una recarga.
-  (La variante objetivo es threaded + OPFS.)
+- Las partidas de cada variante están en lugares distintos (threaded: OPFS; unthreaded: IndexedDB) y no
+  se comparten. En la Etapa 3 (partidas + exportar/importar) hay que unificarlas.
+- unthreaded baja a ~48 FPS con mucha carga en el iPhone (threaded no): usar threaded salvo que no haya
+  `crossOriginIsolated`.
+- En vertical la imagen 4:3 queda chica arriba de los controles (el aviso de "girá el teléfono" es Etapa 4).
 - La fuente "Arial" no existe → mkxp-z usa su fuente incluida (Liberation Sans). Añil trae sus fuentes.
-- **Brave en iPhone (iOS 18.7)**: el service worker queda activo pero `crossOriginIsolated` sigue en
-  `false` → sin SharedArrayBuffer → la variante threaded no puede andar ahí (riesgo R2). Todo lo demás
-  del diagnóstico dio OK (memoria normal 2 GB, WebGL2, OPFS en ambos modos, AudioWorklet).
-  En **Safari** dio igual. **Causa encontrada**: coi-serviceworker 0.1.7 usa por defecto
-  `COEP: credentialless` en cualquier navegador sin `window.chrome`/`window.netscape` (o sea Safari y
-  todos los de iOS), y WebKit no soporta `credentialless` → nunca se aísla. **Arreglo** (commit
-  posterior a `cce53cb`): `window.coi = { coepCredentialless: () => false }` antes del script → usa
-  `require-corp` (todo el sitio es del mismo origen). **Confirmado en el iPhone (commit `770ed29`)**:
-  Safari y Brave → crossOriginIsolated ✅, SharedArrayBuffer ✅, wasm threads ✅, memoria compartida
-  2 GB ✓. Diagnóstico completo en verde salvo "almacenamiento persistente: false" (esperable fuera de la PWA).
+- (**Resuelto**) Safari y Brave en iPhone daban `crossOriginIsolated: false` con el service worker activo:
+  coi-serviceworker 0.1.7 usa por defecto `COEP: credentialless` en todo navegador sin
+  `window.chrome`/`window.netscape` (Safari y todos los de iOS) y WebKit no lo soporta. Arreglo:
+  `window.coi = { coepCredentialless: () => false }` antes del script → `require-corp` (todo el sitio es
+  del mismo origen). Confirmado en el iPhone (commit `770ed29`) en Safari y Brave.
 - Ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
 - El core unthreaded tarda ~55 min en compilarse la primera vez (solo vuelve a pasar si cambian versiones).
 
 ## 6. Próxima etapa: **Etapa 2 — Essentials** (después del OK del usuario)
 Modelo recomendado: **Opus, esfuerzo alto** (compatibilidad de scripts Ruby + Win32API, depuración sin
-consola en el iPhone). Si la prueba de la Etapa 1 falla en el iPhone, primero se corrige eso con el
-mismo modelo/esfuerzo.
+consola en el iPhone).
 
-Qué tiene que reportar el usuario de la Etapa 1:
-1. Diagnóstico → "Copiar resultados" → pegar en el chat.
-2. Motor threaded y unthreaded: ¿arranca? ¿qué FPS muestra? ¿se mueve el cuadrado? ¿suena al tocar A?
-   ¿"Arranques" sube al recargar? ¿anda el botón X (300 sprites) y cuántos FPS quedan?
-3. Si algo falla: "Log" → "Copiar log" → pegar en el chat.
+A tener en cuenta al empezar:
+- Usar la variante **threaded + OPFS** (la Etapa 1 mostró que es la que mejor anda en el iPhone).
+- **Regla 7**: Essentials tampoco se puede publicar en la página ni subir al repo. Si existe una fuente
+  pública, el CI puede bajarlo solo para la prueba automática (sin publicarlo). Para probarlo en el
+  iPhone, el usuario tendrá que cargarlo desde el teléfono → la Etapa 2 tiene que definir cómo
+  (probablemente adelantando una versión simple del botón "Subir juego" de la Etapa 3).
+- El `mkxp.json` del juego decide la compatibilidad Ruby 1.8 (ver error corregido 5).
+- Si algo falla en el iPhone: "Log" → "Copiar log" → pegar en el chat.
 
 ## 7. Referencias
 - mkxp-z: https://github.com/mkxp-z/mkxp-z (PR #255: https://github.com/mkxp-z/mkxp-z/pull/255)

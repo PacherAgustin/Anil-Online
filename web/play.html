@@ -43,8 +43,13 @@
     </div>
 
     <div id="log" hidden>
-      <div class="logbar"><button id="logcopy">Copiar log</button><button id="logclose">Cerrar</button></div>
-      <pre id="logtext"></pre>
+      <div class="logbar">
+        <span id="loginfo"></span>
+        <button id="logrefresh">Actualizar</button>
+        <button id="logcopy">Copiar log</button>
+        <button id="logclose">Cerrar</button>
+      </div>
+      <textarea id="logtext" readonly spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
     </div>
 
     <script type="module" src="/src/play.js"></script>

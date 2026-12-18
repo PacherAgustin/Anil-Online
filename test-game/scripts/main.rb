@@ -23,7 +23,7 @@ SAVE_DIR  = (defined?(System) && System.respond_to?(:data_directory)) ? System.d
 SAVE_FILE = SAVE_DIR + "PruebaAnil.rxdata"
 
 # --- Prueba de archivo: contar arranques (si sube al recargar, el guardado persiste) ---
-save = { boots: 0, x: 304, y: 300, saved_at: nil }
+save = { boots: 0, x: 304, y: 300, ball_x: 0, ball_dx: 4, saved_at: nil }
 load_status = anil_check do
   if File.exist?(SAVE_FILE)
     data = File.open(SAVE_FILE, "rb") { |f| Marshal.load(f) }
@@ -89,10 +89,10 @@ player.z = 50
 
 ball = Sprite.new
 ball.bitmap = make_block(16, 16, Color.new(80, 220, 120), Color.new(20, 90, 40))
-ball.x = 0
+ball.x = save[:ball_x] || 0
 ball.y = 440
 ball.z = 40
-ball_dx = 4
+ball_dx = save[:ball_dx] || 4
 
 stress = []
 stress_bitmap = make_block(16, 16, Color.new(200, 80, 200), Color.new(90, 20, 90))
@@ -129,11 +129,13 @@ end
 do_save = lambda do
   save[:x] = player.x
   save[:y] = player.y
+  save[:ball_x] = ball.x
+  save[:ball_dx] = ball_dx
   save[:saved_at] = Time.now.strftime("%H:%M:%S")
   Audio.se_play("Audio/SE/guardar", 80) rescue nil
   r = "Guardar partida: " + anil_check do
     File.open(SAVE_FILE, "wb") { |f| Marshal.dump(save, f) }
-    "posición #{save[:x]},#{save[:y]} a las #{save[:saved_at]}"
+    "posición #{save[:x]},#{save[:y]} · pelota #{save[:ball_x]} a las #{save[:saved_at]}"
   end
   anil_log(r)
   r
@@ -145,7 +147,9 @@ do_load = lambda do
     data = File.open(SAVE_FILE, "rb") { |f| Marshal.load(f) }
     player.x = data[:x]
     player.y = data[:y]
-    "posición #{data[:x]},#{data[:y]} (guardada #{data[:saved_at] || '-'})"
+    ball.x = data[:ball_x] if data[:ball_x] # partidas viejas no tenían la pelota
+    ball_dx = data[:ball_dx] if data[:ball_dx]
+    "posición #{data[:x]},#{data[:y]} · pelota #{data[:ball_x] || '-'} (guardada #{data[:saved_at] || '-'})"
   end
   anil_log(r)
   r
