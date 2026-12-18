@@ -79,7 +79,10 @@ for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]]) {
       const page = await browser.newPage({ viewport: { width: 926, height: 428 } });
       page.on("console", (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${m.type()}: ${m.text()}`));
       page.on("pageerror", (e) => console.log(`[pageerror] ${e.message}`));
-      page.on("worker", (w) => console.log(`[worker creado] ${w.url().slice(0, 80)}`));
+      page.on("worker", (w) => {
+        console.log(`[worker creado] ${w.url().slice(0, 80)}`);
+        w.on("console", (m) => console.log(`[worker] ${m.type()}: ${m.text()}`));
+      });
       await page.goto(`http://localhost:8123/play.html?v=${variant}`);
       await page.waitForFunction(
         () => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"),

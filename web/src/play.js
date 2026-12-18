@@ -80,13 +80,15 @@ function ensureIsolation() {
 }
 
 // ---------- 2. Descargas con progreso ----------
-async function fetchBlob(url, onBytes) {
+// `type` importa: los hilos del motor se cargan como "module workers" desde este Blob, y un
+// módulo sin tipo MIME de JavaScript no carga (el motor se quedaba colgado sin error).
+async function fetchBlob(url, onBytes, type) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   if (!res.body) {
     const b = await res.blob();
     onBytes(b.size);
-    return b;
+    return new Blob([b], { type });
   }
   const reader = res.body.getReader();
   const chunks = [];
@@ -96,7 +98,7 @@ async function fetchBlob(url, onBytes) {
     chunks.push(value);
     onBytes(value.length);
   }
-  return new Blob(chunks);
+  return new Blob(chunks, { type });
 }
 
 // Limita el máximo de memoria que el core pide al crear su WebAssembly.Memory.
@@ -127,6 +129,21 @@ async function opfsDir(path) {
 }
 
 async function opfsWrite(path, blob) {
+  try {
+    return await opfsWriteWorker(path, blob);
+  } catch (e) {
+    console.warn("OPFS desde Worker falló (" + e.message + "); pruebo createWritable");
+    const parts = path.split("/").filter(Boolean);
+    const dir = await opfsDir(parts.slice(0, -1).join("/"));
+    const fh = await dir.getFileHandle(parts.at(-1), { create: true });
+    const w = await fh.createWritable();
+    await w.write(blob);
+    await w.close();
+    return (await fh.getFile()).size;
+  }
+}
+
+async function opfsWriteWorker(path, blob) {
   const w = new Worker(new URL("./opfs-write-worker.js", import.meta.url), { type: "module" });
   try {
     const res = await new Promise((resolve, reject) => {
@@ -192,9 +209,9 @@ async function main() {
   let coreJs, coreWasm, game;
   try {
     [coreJs, coreWasm, game] = await Promise.all([
-      fetchBlob(url(files.js), onBytes),
-      fetchBlob(url(files.wasm), onBytes),
-      fetchBlob(url(files.game), onBytes),
+      fetchBlob(url(files.js), onBytes, "text/javascript"),
+      fetchBlob(url(files.wasm), onBytes, "application/wasm"),
+      fetchBlob(url(files.game), onBytes, "application/octet-stream"),
     ]);
   } catch (e) {
     fail("Falló la descarga: " + e.message, e);
