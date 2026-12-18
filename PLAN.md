@@ -211,6 +211,11 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   (hoy depende de la caché HTTP del navegador); se resuelve con la PWA (Etapa 4).
 
 ### Problemas conocidos
+- **Brave en iPhone (iOS 18.7)**: el service worker queda activo pero `crossOriginIsolated` sigue en
+  `false` → sin SharedArrayBuffer → la variante threaded no puede andar ahí (riesgo R2). Todo lo demás
+  del diagnóstico dio OK (memoria normal 2 GB, WebGL2, OPFS en ambos modos, AudioWorklet).
+  Pendiente: repetir en **Safari** y probar la variante unthreaded (no necesita SharedArrayBuffer).
+  Si Safari tampoco se aísla: plan B = unthreaded, u hosting con cabeceras COOP/COEP reales.
 - Ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
 - El core unthreaded tarda ~55 min en compilarse la primera vez (solo vuelve a pasar si cambian versiones).
 
