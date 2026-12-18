@@ -50,6 +50,15 @@ INFO << "Fiber: " + anil_check { Fiber.new { Fiber.yield 42 }.resume } +
 INFO << "Win32API: " + anil_check { Win32API.new("user32", "GetSystemMetrics", "i", "i").call(0) }
 INFO << "Leer: #{load_status}   Escribir: #{write_status}"
 
+def anil_log(msg)
+  $stdout.puts("[juego] #{msg}")
+  $stdout.flush
+rescue StandardError
+  nil
+end
+INFO.each { |l| anil_log(l) }
+anil_log("Arranques: #{save[:boots]}")
+
 # --- Pantalla ---
 Font.default_size = 18 if Font.respond_to?(:default_size=)
 
@@ -153,6 +162,7 @@ loop do
   now = anil_now
   if now - t0 >= 1.0
     fps = frames / (now - t0)
+    anil_log(format("FPS %.1f · sprites extra %d · cuadrado %d,%d", fps, stress.size, player.x, player.y)) if Graphics.frame_count % 300 < 60
     frames = 0
     t0 = now
     redraw = true

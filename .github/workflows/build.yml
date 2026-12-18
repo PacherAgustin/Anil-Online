@@ -228,6 +228,15 @@ jobs:
         working-directory: web
         run: node scripts/build-info.mjs dist && find dist -type f | sort && du -sh dist
 
+      - name: Prueba automática del motor (Chromium y WebKit)
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: web
+        run: |
+          npm install --no-save playwright@1.66.1
+          npx playwright install --with-deps chromium webkit
+          node scripts/smoke.mjs dist
+
       - name: Subir sitio
         uses: actions/upload-pages-artifact@v5
         with:

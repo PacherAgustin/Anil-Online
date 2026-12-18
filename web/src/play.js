@@ -25,7 +25,23 @@ const $ = (id) => document.getElementById(id);
 const setStatus = (t) => ($("status").textContent = t);
 const setProgress = (f) => ($("bar").style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`);
 
+// Fases de carga: se registran en el log y un "perro guardián" avisa si una fase se cuelga.
+let phaseName = "inicio";
+let phaseStart = Date.now();
+const T0 = Date.now();
+function phase(name) {
+  phaseName = name;
+  phaseStart = Date.now();
+  window.__anilPhase = name;
+  console.log(`Fase: ${name} (t=${((Date.now() - T0) / 1000).toFixed(1)} s)`);
+}
+setInterval(() => {
+  if (phaseName === "jugando" || phaseName === "error" || phaseName === "esperando toque") return;
+  console.log(`… sigue en «${phaseName}» hace ${Math.round((Date.now() - phaseStart) / 1000)} s`);
+}, 10000);
+
 function fail(msg, err) {
+  phase("error");
   setStatus("❌ " + msg + "\n\nTocá «Log» (arriba a la derecha) y copiámelo.");
   $("progress").hidden = true;
   console.error(msg, err ?? "");
@@ -186,6 +202,7 @@ async function main() {
   console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B, juego ${game.size} B`);
   coreJs = await patchMaxMemory(coreJs);
 
+  phase("descargas listas");
   if (THREADED) {
     setStatus("Copiando el juego de prueba al disco del navegador (OPFS)…");
     try {
@@ -197,7 +214,8 @@ async function main() {
     }
   }
 
-  setStatus("Preparando el motor…");
+  setStatus("Preparando el motor…\n(la primera vez puede tardar: Safari compila ~40 MB de WebAssembly)");
+  phase("Nostalgist.prepare");
   let nostalgist;
   try {
     nostalgist = await Nostalgist.prepare({
@@ -205,7 +223,14 @@ async function main() {
       core: { name: "mkxp-z", js: coreJs, wasm: coreWasm },
       rom: THREADED ? undefined : { fileName: GAME_FILE, fileContent: game },
       emscriptenModule: {
-        preRun: THREADED ? [(m) => (m.ENV.OPFS_MOUNT = PERSIST)] : [],
+        preRun: [
+          (m) => {
+            phase("emscripten preRun");
+            if (THREADED) m.ENV.OPFS_MOUNT = PERSIST;
+          },
+        ],
+        onRuntimeInitialized: () => phase("emscripten runtime inicializado"),
+        setStatus: (t) => t && console.log("[emscripten] " + t),
         print: (t) => console.log(t),
         printErr: (t) => console.warn(t),
         onAbort: (what) => {
@@ -239,6 +264,7 @@ async function main() {
     fail("Falló la preparación del motor: " + (e?.message || e), e);
   }
 
+  phase("Nostalgist.prepare terminó");
   if (THREADED) {
     const module = nostalgist.getEmscripten().Module;
     module.arguments = [PERSIST + "/games/" + GAME_FILE];
@@ -259,12 +285,14 @@ async function main() {
   setProgress(1);
   $("progress").hidden = true;
   setStatus("Listo.");
+  phase("esperando toque");
   $("start").hidden = false;
   $("start").onclick = async () => {
     $("overlay").hidden = true;
+    phase("Nostalgist.start");
     try {
       await nostalgist.start();
-      console.log("Motor iniciado");
+      phase("jugando");
       setupPad(nostalgist);
     } catch (e) {
       $("overlay").hidden = false;
