@@ -199,10 +199,27 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   sonido WAV generado, y X = 300 sprites extra (prueba de rendimiento).
 
 ### Funciona (verificado)
-- La compilación completa en GitHub Actions y la publicación en Pages (run del commit `6ea97da`).
-- Inicio y diagnóstico probados en Chromium de escritorio (todo ✅).
-- **Sin verificar todavía**: que el motor arranque en un navegador real (no pude abrir github.io ni
-  bajar los artefactos desde la sesión de desarrollo) → lo prueba el usuario en el iPhone.
+- La compilación completa en GitHub Actions y la publicación en Pages.
+- **Prueba automática en el CI** (`web/scripts/smoke.mjs`, Playwright, paso "Prueba automática del motor"
+  del job "Armar sitio"; el log completo se lee en el log del job): sirve el sitio con COOP/COEP reales,
+  abre `play.html` en Chromium y WebKit, toca "empezar", aprieta → y revisa colores de la captura.
+  Resultado (commit `450bb28`): ✅ chromium/threaded, ✅ chromium/unthreaded, ✅ webkit/unthreaded
+  (Ruby **3.3.10**, ~60 FPS, guardar/leer archivo OK, Win32API responde vía el shim de mkxp-z).
+  ❌ webkit/threaded: falla OPFS en el WebKit de Playwright para Linux (en el iPhone OPFS anda) → no bloquea.
+- Diagnóstico en el iPhone (Safari y Brave): todo ✅ tras el arreglo de COEP.
+
+### Errores encontrados y corregidos en la Etapa 1
+1. coi-serviceworker usaba `COEP: credentialless` en Safari → nunca se aislaba (ver abajo).
+2. Los Blob del core no tenían tipo MIME → los hilos (module workers) no cargaban y el motor threaded
+   se colgaba en "emscripten preRun" sin error.
+3. Nostalgist renombra el canvas a `id="canvas"` → el CSS por id dejaba de aplicar y RetroArch dibujaba
+   en 64×64. Ahora el canvas se llama `canvas` desde el HTML.
+4. `display:flex` en el panel de Log pisaba el atributo `hidden` → el log tapaba la pantalla
+   (regla global `[hidden]{display:none!important}`).
+5. Sin `mkxp.json`, mkxp-z ejecuta los juegos RMXP en **compatibilidad Ruby 1.8**
+   (`syntaxTransform: 2`). Añil trae su propio `mkxp.json` (→ Ruby 3 puro); el juego de prueba ahora
+   también trae uno con `"syntaxTransform": 0`. **Ojo en la Etapa 2/3**: si se borra el `mkxp.json` del
+   juego, se activaría el modo 1.8 y Essentials v20/21 fallaría.
 
 ### Falta
 - Diagnóstico en el iPhone: ✅ todo OK en Safari y Brave (tras el arreglo de COEP).
@@ -212,6 +229,9 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   (hoy depende de la caché HTTP del navegador); se resuelve con la PWA (Etapa 4).
 
 ### Problemas conocidos
+- unthreaded: este core **no trae IDBFS** → en esa variante las partidas no sobreviven a una recarga.
+  (La variante objetivo es threaded + OPFS.)
+- La fuente "Arial" no existe → mkxp-z usa su fuente incluida (Liberation Sans). Añil trae sus fuentes.
 - **Brave en iPhone (iOS 18.7)**: el service worker queda activo pero `crossOriginIsolated` sigue en
   `false` → sin SharedArrayBuffer → la variante threaded no puede andar ahí (riesgo R2). Todo lo demás
   del diagnóstico dio OK (memoria normal 2 GB, WebGL2, OPFS en ambos modos, AudioWorklet).
