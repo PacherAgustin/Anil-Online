@@ -236,7 +236,7 @@ async function main() {
   let nostalgist;
   try {
     nostalgist = await Nostalgist.prepare({
-      element: "#game",
+      element: "#canvas",
       core: { name: "mkxp-z", js: coreJs, wasm: coreWasm },
       rom: THREADED ? undefined : { fileName: GAME_FILE, fileContent: game },
       emscriptenModule: {
