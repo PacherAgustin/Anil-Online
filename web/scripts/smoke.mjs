@@ -122,6 +122,8 @@ async function session(context, query, t0, label) {
 
 const CASES = [
   ["chromium", chromium, "v=threaded"],
+  ["chromium", chromium, "v=threaded&wasmmem=0"], // memoria creada por el core (2 GB), para comparar
+  ["chromium", chromium, "v=threaded"], // repetida: ¿falla siempre o es casualidad?
   ["chromium", chromium, "v=unthreaded"],
   ["webkit", webkit, "v=threaded&opfs=0"], // el WebKit de Playwright en Linux no deja usar OPFS
   ["webkit", webkit, "v=unthreaded"],

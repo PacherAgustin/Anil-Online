@@ -243,6 +243,8 @@ function engineError(msg) {
   $("overlay").hidden = false;
 }
 
+let engineLines = 0; // líneas que escribió el motor (para detectar si se quedó sin arrancar)
+
 // ---------- Principal ----------
 async function main() {
   if (!ensureIsolation()) return;
@@ -290,7 +292,8 @@ async function main() {
   }
 
   let wasmMemory;
-  if (THREADED) {
+  // ?wasmmem=0: que el core cree su memoria (máximo 2 GB), como antes. Solo para comparar.
+  if (THREADED && params.get("wasmmem") !== "0") {
     try {
       wasmMemory = createSharedMemory();
     } catch (e) {
@@ -321,10 +324,11 @@ async function main() {
         ],
         onRuntimeInitialized: () => phase("emscripten runtime inicializado"),
         setStatus: (t) => t && console.log("[emscripten] " + t),
-        print: (t) => console.log(t),
+        print: (t) => (engineLines++, console.log(t)),
         // RetroArch escribe todo su log por stderr y cada línea ya dice [INFO]/[WARN]/[ERROR]:
         // se registra como línea normal (antes salía todo con un "WARN" delante).
         printErr: (t) => {
+          engineLines++;
           console.log(t);
           if (/Failed to initialize webgl/i.test(t)) {
             engineError(
@@ -391,8 +395,12 @@ async function main() {
     $("overlay").hidden = true;
     phase("Nostalgist.start");
     try {
+      const before = engineLines;
       await nostalgist.start();
       phase("jugando");
+      setTimeout(() => {
+        if (engineLines === before) console.warn("El motor no escribió nada 15 s después de empezar (¿hilo principal sin arrancar?)");
+      }, 15000);
       setupPad(nostalgist);
     } catch (e) {
       $("overlay").hidden = false;
