@@ -202,9 +202,10 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
 
 ### Funciona (verificado)
 - La compilación completa en GitHub Actions y la publicación en Pages.
-- **Prueba automática en el CI** (`web/scripts/smoke.mjs`, Playwright, paso "Prueba automática del motor"
-  del job "Armar sitio"; el log completo se lee en el log del job): sirve el sitio con COOP/COEP reales,
-  abre `play.html` en Chromium y WebKit, toca "empezar", aprieta → y revisa colores de la captura.
+- **Prueba automática en el CI** (`web/scripts/smoke.mjs`, Playwright, job "Prueba automática del motor",
+  que corre **en paralelo** con la publicación; el log completo se lee en el log de ese job): sirve el sitio con COOP/COEP reales,
+  corre el diagnóstico y abre `play.html` en Chromium y WebKit: toca "empezar", mueve el cuadrado, abre el
+  menú → "Guardar partida", recarga y verifica "Arranques: 2" (persistencia) y colores de la captura.
   Resultado (commit `450bb28`): ✅ chromium/threaded, ✅ chromium/unthreaded, ✅ webkit/unthreaded
   (Ruby **3.3.10**, ~60 FPS, guardar/leer archivo OK, Win32API responde vía el shim de mkxp-z).
   ❌ webkit/threaded: falla OPFS en el WebKit de Playwright para Linux (en el iPhone OPFS anda) → no bloquea.
@@ -232,6 +233,9 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
    (`HAVE_OPENGLES3=0`) y WebKit no crea ese contexto desde el hilo de RetroArch (canvas transferido).
    Arreglo: threaded compilado con `HAVE_OPENGLES3=1` (WebGL2; el diagnóstico del iPhone confirmó WebGL2
    en OffscreenCanvas). El diagnóstico ahora prueba también WebGL1/WebGL2 con canvas transferido.
+   **No se puede verificar en el CI**: el WebKit de Playwright para Linux no crea WebGL (ni 1 ni 2) en
+   Workers ni tiene OPFS → webkit/threaded siempre falla ahí. Se verifica solo en el iPhone.
+   Si el motor threaded no puede iniciar WebGL, ahora lo dice en pantalla (no queda negro).
 
 Prueba del usuario en el iPhone (video, commit `450bb28`): unthreaded ✅ (52–60 FPS, se mueve, guarda y
 carga en la sesión); threaded ❌ pantalla negra (punto 8). El usuario aclaró que en Añil la partida se
