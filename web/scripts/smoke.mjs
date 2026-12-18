@@ -119,7 +119,7 @@ async function session(context, query, t0, label, upload) {
     const st = colorStats(await page.screenshot());
     // Respaldo de partidas (juego del usuario): sin hoja de compartir en el CI → se descarga el .zip
     let backup = null;
-    if (upload) {
+    if (upload && label === "1ª") {
       try {
         const dl = page.waitForEvent("download", { timeout: 30000 });
         await page.click("#backup");

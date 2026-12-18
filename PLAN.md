@@ -390,6 +390,21 @@ Resumen de los errores 1–12 de arriba, como reglas:
     `/Game`, así que lo que el juego escriba "en su carpeta" va ahí y no toca los archivos descomprimidos.
   - Essentials v21.1 (scripts oficiales) **no usa Win32API**; la red solo en `pbPostData`/`pbDownloadData`.
 
+- **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
+  - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
+    `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
+    (Web Share API, `navigator.share({files})`) → «Guardar en Archivos» / iCloud Drive. Nombre con fecha y hora
+    local: `anil-partida-2026-12-18-2030.zip` (no se pisan). Si el navegador no comparte archivos, se descarga.
+    Safari exige llamar a `share()` enseguida después del toque: si se "vence" mientras se arma el .zip
+    (`NotAllowedError`), aparece un botón «📤 Compartir» que lo completa con un toque más.
+  - Botón **«📥 Importar»**: elegir el respaldo .zip → se restaura en un paso. Valida que tenga `saves/`, guarda
+    antes las partidas actuales en OPFS `respaldo-previo.zip` y escribe los archivos. **Con el juego andando** los
+    archivos abiertos por el motor quedan bloqueados para escribir (no para leer; probado en Chromium): el .zip se
+    deja en OPFS `importar-pendiente.zip`, la página se recarga y lo aplica antes de abrir el motor.
+  - **Almacenamiento persistente**: `navigator.storage.persist()` al abrir, al jugar, al respaldar y al importar;
+    si Safari dice que no, la pantalla de inicio avisa que conviene respaldar seguido (y muestra el último respaldo,
+    guardado en `localStorage`). Solo para el motor con hilos (OPFS); el sin hilos guarda en IndexedDB y no tiene respaldo.
+
 **Verificado en el CI** (rama `claude/epic-babbage-cmr7xa`, commit `cf1328a`, run 50410284264):
 ✅ chromium/threaded **subiendo el .zip** (descomprime a OPFS, abre `/anil/opfs/game/Game.ini`, precarga cargada,
 `GetPrivateProfileString` lee el título del Game.ini, `HTTPLite` falso, ~59 FPS, guarda y la partida persiste al
@@ -402,7 +417,7 @@ Memoria del juego de prueba: 128 → 184 MB.
 - Corregir lo que falle de Añil (scripts, Win32API, online/actualizador, memoria > 1 GB…).
 - Confirmar el turbo propio de Añil (tecla y velocidades) y las teclas (A/B/Menú).
 - `.rar`/`.7z` (hoy solo `.zip`; en el iPhone, Archivos → mantener apretado → «Comprimir» arma un .zip).
-- Exportar / importar partidas (.zip) y unificar con las del motor sin hilos.
+- Respaldo/importación para el motor sin hilos (IndexedDB), si hace falta.
 - Prueba automática con los scripts oficiales de Essentials v21.1 (del repo público; armar los datos mínimos) —
   quedó en pausa por el cambio de plan.
 - Acelerar la descompresión con muchos archivos chicos (~2 ms por archivo en Chromium) si en el iPhone es lenta.
@@ -434,7 +449,8 @@ Cómo prueba el usuario:
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».
 3. **«▶ Jugar «…»»**. Las próximas veces entra directo (el juego queda guardado en el iPhone).
-4. Reportar: cuánto tardó la descompresión, si arranca, FPS (arriba), MB de memoria (arriba), cualquier
+4. Probar **«💾 Respaldar»** (guardar en Archivos) y **«📥 Importar»** después de guardar en el juego.
+5. Reportar: cuánto tardó la descompresión, si arranca, FPS (arriba), MB de memoria (arriba), cualquier
    mensaje que aparezca en pantalla, y **Log → Copiar log** pegado en el chat.
 
 A tener en cuenta:
