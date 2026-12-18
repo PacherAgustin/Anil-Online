@@ -265,6 +265,11 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
     enseguida la de cargas anteriores. Ahora la página crea la memoria con máximo 1 GB (y menos si falla) y,
     si no puede, pide cerrar la pestaña/Safari. **Ojo Etapa 2**: medir cuánta memoria usa Essentials; si
     1 GB no alcanza, el juego fallaría al crecer la memoria (malloc sin memoria).
+    Verificado en CI (2 veces, con recarga) y en el iPhone (video del usuario: threaded a 60 FPS con 300 sprites).
+11. **Lupa de selección de texto / zoom al tocar dos veces los controles en iOS**: cancelar solo los
+    eventos de puntero no alcanza; ahora se cancelan `touchstart/touchmove/touchend` sobre `#pad` y el
+    canvas (los eventos de puntero siguen llegando) + `user-select/touch-callout: none` en los controles.
+    Pendiente de confirmar en el iPhone (sitio `19b4836`).
 
 Prueba del usuario en el iPhone (video, commit `450bb28`): unthreaded ✅ (52–60 FPS, se mueve, guarda y
 carga en la sesión); threaded ❌ pantalla negra (punto 8). El usuario aclaró que en Añil la partida se
