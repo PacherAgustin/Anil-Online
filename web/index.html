@@ -4,7 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Añil Web</title>
+    <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
+         y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
+    <script>window.coi = { coepCredentialless: () => false };</script>
     <script src="coi-serviceworker.min.js"></script>
+    <script>
+      // Si un service worker viejo controla la página y no quedó aislada, recargar una vez por sesión.
+      if (navigator.serviceWorker && navigator.serviceWorker.controller && window.crossOriginIsolated === false && !sessionStorage.getItem("anil-coi-fix")) {
+        sessionStorage.setItem("anil-coi-fix", "1");
+        setTimeout(() => location.reload(), 300);
+      }
+    </script>
   </head>
   <body>
     <main>

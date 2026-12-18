@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Añil Web — motor</title>
+    <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
+         y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
+    <script>window.coi = { coepCredentialless: () => false };</script>
     <script src="coi-serviceworker.min.js"></script>
   </head>
   <body class="play">

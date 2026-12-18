@@ -214,8 +214,12 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
 - **Brave en iPhone (iOS 18.7)**: el service worker queda activo pero `crossOriginIsolated` sigue en
   `false` → sin SharedArrayBuffer → la variante threaded no puede andar ahí (riesgo R2). Todo lo demás
   del diagnóstico dio OK (memoria normal 2 GB, WebGL2, OPFS en ambos modos, AudioWorklet).
-  Pendiente: repetir en **Safari** y probar la variante unthreaded (no necesita SharedArrayBuffer).
-  Si Safari tampoco se aísla: plan B = unthreaded, u hosting con cabeceras COOP/COEP reales.
+  En **Safari** dio igual. **Causa encontrada**: coi-serviceworker 0.1.7 usa por defecto
+  `COEP: credentialless` en cualquier navegador sin `window.chrome`/`window.netscape` (o sea Safari y
+  todos los de iOS), y WebKit no soporta `credentialless` → nunca se aísla. **Arreglo** (commit
+  posterior a `cce53cb`): `window.coi = { coepCredentialless: () => false }` antes del script → usa
+  `require-corp` (todo el sitio es del mismo origen). Pendiente confirmar en el iPhone.
+  Si aun así no se aísla: plan B = unthreaded, u hosting con cabeceras COOP/COEP reales.
 - Ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
 - El core unthreaded tarda ~55 min en compilarse la primera vez (solo vuelve a pasar si cambian versiones).
 
