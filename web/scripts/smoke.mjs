@@ -7,6 +7,8 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { inflateSync } from "node:zlib";
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { chromium, webkit } from "playwright";
 
 const root = process.argv[2] || "dist";
@@ -115,6 +117,21 @@ async function session(context, query, t0, label, upload) {
     await press("a"); // "Guardar partida"
     await page.waitForTimeout(5000); // dejar que se sincronicen las partidas
     const st = colorStats(await page.screenshot());
+    // Respaldo de partidas (juego del usuario): sin hoja de compartir en el CI → se descarga el .zip
+    let backup = null;
+    if (upload) {
+      try {
+        const dl = page.waitForEvent("download", { timeout: 30000 });
+        await page.click("#backup");
+        const d = await dl;
+        const path = join(tmpdir(), d.suggestedFilename());
+        await d.saveAs(path);
+        backup = { name: d.suggestedFilename(), path, list: execFileSync("unzip", ["-l", path]).toString() };
+        log("respaldo: " + backup.name + "\n" + backup.list);
+      } catch (e) {
+        backup = { error: e.message.split("\n")[0] };
+      }
+    }
     // Panel de Log: "Copiar log" tiene que confirmar la copia (el usuario manda el log desde el iPhone).
     let copy = "?";
     try {
@@ -125,10 +142,62 @@ async function session(context, query, t0, label, upload) {
     } catch (e) {
       copy = "error: " + e.message.split("\n")[0];
     }
-    return { st, copy, logs: logs.join("\n") };
+    return { st, copy, backup, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
+}
+
+// Restaurar un respaldo en un navegador "limpio": (1) importar antes de jugar y (2) importar con el juego andando
+// (la página lo deja pendiente, recarga y lo aplica antes de abrir el motor). El respaldo se hizo después del
+// 1er arranque, así que al restaurarlo el juego tiene que decir "Arranques: 2".
+async function restoreSession(context, query, t0, upload, backupPath) {
+  const page = await context.newPage();
+  const logs = [];
+  const log = (t) => {
+    logs.push(t);
+    console.log(`[restaurar ${((Date.now() - t0) / 1000).toFixed(1)}s] ${t}`);
+  };
+  page.on("console", (m) => log(`${m.type()}: ${m.text()}`));
+  page.on("pageerror", (e) => log(`[pageerror] ${e.message}`));
+  const checks = [];
+  const waitStart = () => page.waitForFunction(() => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"), null, { timeout: 240000, polling: 500 });
+  const waitBoots = async (from) => {
+    for (let i = 0; i < 240; i++) {
+      const m = logs.slice(from).join("\n").match(/\[juego\] Arranques: (\d+)/);
+      if (m) return m[1];
+      await page.waitForTimeout(500);
+    }
+    return "?";
+  };
+  try {
+    await page.goto(`http://localhost:8123/play.html?${query}`);
+    await page.waitForSelector("#pick:not([hidden])", { timeout: 120000 });
+    await page.setInputFiles("#file", upload);
+    await waitStart();
+    await page.setInputFiles("#importfile", backupPath);
+    await page.waitForFunction(() => /Partida restaurada|❌/.test(document.getElementById("noticetext").textContent), null, { timeout: 30000 });
+    const n1 = (await page.textContent("#noticetext")).trim();
+    let from = logs.length;
+    await page.click("#start");
+    const b1 = await waitBoots(from);
+    checks.push(`${n1.startsWith("✅") && b1 === "2" ? "✅" : "❌"} importar antes de jugar (Arranques: ${b1})`);
+    await page.waitForTimeout(3000);
+    from = logs.length;
+    const nav = page.waitForEvent("load", { timeout: 60000 });
+    await page.setInputFiles("#importfile", backupPath);
+    await nav;
+    await waitStart();
+    const restored = logs.slice(from).some((l) => l.includes("Respaldo restaurado al recargar"));
+    await page.click("#start");
+    const b2 = await waitBoots(from);
+    checks.push(`${restored && b2 === "2" ? "✅" : "❌"} importar con el juego andando (recarga; Arranques: ${b2})`);
+  } catch (e) {
+    checks.push("❌ restaurar: " + String(e.message || e).split("\n")[0]);
+  } finally {
+    await page.close();
+  }
+  return checks;
 }
 
 const CASES = [
@@ -172,10 +241,19 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR RuntimeError/.test(a.logs) ? "✅" : "❌"} HTTPLite falso`);
+    if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} respaldar (${a.backup?.name || a.backup?.error})`);
     if (upload) checks.push(`${/\[zip\] Extraído en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\/Game\.ini/.test(a.logs) ? "✅" : "❌"} .zip descomprimido y abierto desde OPFS`);
     const b = await session(context, query, t0, "2ª", upload);
     checks.push(`${/\[juego\] Arranques: 2/.test(b.logs) ? "✅" : "❌"} persiste al recargar (${(b.logs.match(/\[juego\] Arranques: \d+/) || ["?"])[0]})`);
     checks.push(`${/Cargar partida|\[juego\] Leer: OK \(leído\)/.test(b.logs) ? "✅" : "❌"} lee la partida guardada`);
+    if (upload && a.backup?.path) {
+      const fresh = await browser.newContext({ viewport: { width: 926, height: 428 } });
+      try {
+        checks.push(...(await restoreSession(fresh, query, t0, upload, a.backup.path)));
+      } finally {
+        await fresh.close();
+      }
+    }
   } catch (e) {
     checks.push("❌ " + String(e.message || e).split("\n")[0]);
   } finally {

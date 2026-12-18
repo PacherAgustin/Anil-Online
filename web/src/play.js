@@ -5,6 +5,7 @@ import { getBuildInfo, short } from "./build-info.js";
 import { installLog } from "./log.js";
 import { restoreSaves, startSaveSync } from "./save-sync.js";
 import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
+import { buildBackup, shareOrDownload, rememberBackup, lastBackup, readBackup, applyBackup, savePendingImport, takePendingImport } from "./backup.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
 
@@ -366,6 +367,148 @@ async function runInstall(file) {
   }
 }
 
+// ---------- 8. Respaldo de partidas ----------
+let engineStarted = false;
+let currentTitle = "";
+
+// Avisos de la página (respaldo, importación): un cartel con texto y botones opcionales.
+function notice(text, buttons = [], ms = 0) {
+  $("noticetext").textContent = text;
+  const box = $("noticebtns");
+  box.replaceChildren(
+    ...[...buttons, { label: "Cerrar", onClick: () => ($("notice").hidden = true) }].map(({ label, onClick }) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.onclick = onClick;
+      return b;
+    }),
+  );
+  $("notice").hidden = false;
+  clearTimeout(notice.timer);
+  if (ms) notice.timer = setTimeout(() => ($("notice").hidden = true), ms);
+}
+
+// Pedir almacenamiento persistente: así Safari no borra solo los datos del sitio (juego y partidas).
+// Safari decide por su cuenta (en la app de pantalla de inicio suele decir que sí); se vuelve a pedir en cada toque.
+let persisted = null;
+async function requestPersist(when) {
+  try {
+    if (!navigator.storage?.persist) return;
+    const was = persisted;
+    persisted = (await navigator.storage.persisted?.()) || (await navigator.storage.persist());
+    if (persisted !== was) console.log(`Almacenamiento persistente (${when}): ${persisted ? "sí" : "no"}`);
+  } catch (e) {
+    console.warn("storage.persist falló:", e?.message || e);
+  }
+  updateSaveInfo();
+}
+
+function ago(iso) {
+  const mins = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (mins < 1) return "recién";
+  if (mins < 60) return `hace ${mins} min`;
+  const h = Math.round(mins / 60);
+  if (h < 48) return `hace ${h} h`;
+  return `hace ${Math.round(h / 24)} días`;
+}
+
+function updateSaveInfo() {
+  if (!USE_OPFS) return;
+  const last = lastBackup();
+  $("saveinfo").textContent =
+    (last ? `Último respaldo: ${ago(last.at)} (${last.name})` : "Todavía no hiciste ningún respaldo de tus partidas («💾 Respaldar», arriba).") +
+    (persisted === false ? "\nSafari puede borrar los datos de esta página si no la usás: respaldá seguido o agregala a la pantalla de inicio." : "");
+}
+
+async function doBackup() {
+  requestPersist("respaldo"); // sin await: share() tiene que llamarse enseguida después del toque
+  let built;
+  try {
+    built = await buildBackup(currentTitle);
+  } catch (e) {
+    console.error("No se pudo armar el respaldo:", e);
+    return notice("❌ No se pudo armar el respaldo: " + (e?.message || e));
+  }
+  console.log(`Respaldo: ${built.file.name} · ${built.count} archivo(s) · ${built.bytes} B de partidas`);
+  if (!built.count) return notice("Todavía no hay partidas guardadas para respaldar.\nGuardá la partida desde el menú del juego y probá de nuevo.", [], 6000);
+  const share = async () => {
+    try {
+      const how = await shareOrDownload(built.file);
+      if (how === "cancel") return notice("Respaldo cancelado.", [], 3000);
+      rememberBackup({ name: built.file.name, files: built.count });
+      updateSaveInfo();
+      notice(how === "share" ? `✅ Respaldo listo: ${built.file.name}` : `✅ Respaldo descargado: ${built.file.name}`, [], 4000);
+    } catch (e) {
+      if (e.name === "NotAllowedError") {
+        // Safari: se "venció" el toque mientras se armaba el .zip → un toque más.
+        notice(`Respaldo listo (${built.count} archivo(s)). Tocá «Compartir» para guardarlo en Archivos o iCloud Drive.`, [{ label: "📤 Compartir", onClick: share }]);
+      } else {
+        console.error("No se pudo compartir el respaldo:", e);
+        notice("❌ No se pudo compartir el respaldo: " + (e?.message || e));
+      }
+    }
+  };
+  await share();
+}
+
+async function doImport(file) {
+  requestPersist("importar");
+  let backup;
+  try {
+    backup = await readBackup(file);
+  } catch (e) {
+    console.error(e);
+    return notice("❌ " + (e?.message || e));
+  }
+  const when = backup.manifest?.created ? new Date(backup.manifest.created).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", hourCycle: "h23" }) : file.name;
+  console.log(`Importar respaldo: ${file.name} · ${backup.entries.length} archivo(s) · creado ${when}`);
+  try {
+    if (engineStarted) {
+      // Con el motor andando sus archivos están bloqueados: se aplica al recargar, antes de abrirlo.
+      await savePendingImport(file, opfsWrite);
+      notice("Restaurando la partida… el juego se reinicia.");
+      setTimeout(() => location.reload(), 600);
+      return;
+    }
+    const n = await applyBackup(backup, opfsWrite);
+    console.log(`Respaldo restaurado: ${n} archivo(s)`);
+    notice(`✅ Partida restaurada (respaldo del ${when}).`, [], 8000);
+  } catch (e) {
+    console.error("No se pudo restaurar:", e);
+    notice("❌ No se pudo restaurar la partida: " + (e?.message || e));
+  }
+}
+
+function setupBackupUi() {
+  if (!USE_OPFS) return; // las partidas del motor sin hilos están en IndexedDB (todavía sin respaldo)
+  $("backup").hidden = false;
+  $("importbtn").hidden = false;
+  $("backup").onclick = doBackup;
+  $("importfile").onchange = () => {
+    const f = $("importfile").files?.[0];
+    $("importfile").value = "";
+    if (f) doImport(f);
+  };
+  updateSaveInfo();
+  requestPersist("al abrir");
+}
+
+// Importación que quedó pendiente al recargar (se importó con el juego andando).
+async function applyPendingImport() {
+  if (!USE_OPFS) return;
+  try {
+    const file = await takePendingImport();
+    if (!file) return;
+    const backup = await readBackup(file);
+    const n = await applyBackup(backup, opfsWrite);
+    console.log(`Respaldo restaurado al recargar: ${n} archivo(s)`);
+    notice(`✅ Partida restaurada (${n} archivo(s)). Tocá «Jugar».`, [], 8000);
+  } catch (e) {
+    console.error("No se pudo restaurar el respaldo pendiente:", e);
+    notice("❌ No se pudo restaurar la partida: " + (e?.message || e) + "\nVolvé a importarla con «📥 Importar».");
+  }
+}
+
 // ---------- Principal ----------
 async function main() {
   if (!ensureIsolation()) return;
@@ -374,6 +517,8 @@ async function main() {
   const info = await getBuildInfo();
   if (!info) fail("No se encontró build-info.json (¿el sitio terminó de publicarse?).");
   console.log(`Sitio ${short(info.site_commit)} · mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
+  setupBackupUi();
+  await applyPendingImport();
 
   let game = null;
   if (USER_GAME) {
@@ -382,6 +527,7 @@ async function main() {
     } catch (e) {
       fail("No se pudo usar el disco del navegador (OPFS): " + (e?.message || e), e);
     }
+    currentTitle = game.title;
     console.log(`Juego: «${game.title}» (${game.zipName}, ${game.files} archivos, ${fmtMB(game.bytes)}, entrada ${game.entry})`);
   }
 
@@ -548,12 +694,15 @@ async function main() {
       location.reload();
     };
   }
+  if (!USER_GAME) currentTitle = "Juego de prueba";
   $("start").onclick = async () => {
+    requestPersist("al jugar");
     $("overlay").hidden = true;
     phase("Nostalgist.start");
     try {
       const before = engineLines;
       await nostalgist.start();
+      engineStarted = true;
       phase("jugando");
       startMemoryReport(wasmMemory);
       setTimeout(() => {
