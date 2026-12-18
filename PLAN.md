@@ -284,9 +284,8 @@ era normal que "Cargar partida" no devolviera la pelota verde a su lugar: el jue
 guardaba el cuadrado; ahora guarda los dos.
 
 ### Falta
-- Etapa 1: solo confirmar que **se oye el sonido** al guardar/cargar (el log muestra el audio iniciado sin
-  errores: AudioWorklet en threaded, OpenAL en unthreaded). Ojo: con el iPhone en modo silencio, Safari
-  no reproduce Web Audio (si molesta, existe `navigator.audioSession.type = "playback"`).
+- Etapa 1: nada. **Sonido confirmado en el iPhone** (se oyen los efectos al guardar/cargar). Ojo: con el
+  iPhone en modo silencio, Safari no reproduce Web Audio (si molesta, existe `navigator.audioSession.type = "playback"`).
 - Etapas 2 a 5.
 - (Para más adelante) cachear el motor (~42–54 MB) en el dispositivo para no bajarlo en cada visita
   (hoy depende de la caché HTTP del navegador); se resuelve con la PWA (Etapa 4).
