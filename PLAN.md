@@ -1,0 +1,161 @@
+# PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
+
+> **Al empezar cada sesión: leer este archivo completo primero.**
+> Estado actual: **Etapa 0 terminada (solo plan, sin código).** Próxima: **Etapa 1**.
+
+---
+
+## 1. Resumen de la investigación (Etapa 0)
+
+### 1.1 Pokémon Añil
+- Añil hoy se distribuye como **Pokémon Añil 4.x** (la ex "Definitive Edition" de Skyflyer y DPertierra,
+  con permiso de EricLostie). El repo público `Pokemon-Fan-Games/AnilDefinitiveEdition-Releases`
+  tiene tags hasta **v4.1.1**. Descarga oficial: blog de Sky Fangames (y el blog de Lostie Fangames).
+- Su README dice que el juego se pasó "a una versión más actualizada del programa" (= Pokémon Essentials
+  moderno). Varias fichas dicen **"MKXP-Z implementado"** y un error conocido se arregla borrando el
+  `mkxp.json` → **el juego ya corre sobre mkxp-z**. Esto implica Essentials **v20/v21** (las que exigen
+  mkxp-z y Ruby 3). La versión exacta se confirma en la Etapa 3 leyendo `Data/Scripts.rxdata`
+  (constante `Essentials::VERSION`) con el juego que subas.
+- Funciones de Añil 4.x que **no pueden andar en el navegador** y habrá que desactivar con stubs:
+  - **Modo online** (combates/intercambios en los Centros Pokémon) → usa red (HTTP/sockets).
+  - **Actualizador del juego** (consulta si hay versión nueva) → usa HTTP.
+- **Acelerador propio**: los comentarios de jugadores y guías mencionan un modo **"Turbo" con la tecla
+  ALT** (alterna velocidad). Hay que confirmar en los scripts (Etapa 3) qué velocidades usa
+  (probablemente x1/x2/x3 o similar) para que el botón de velocidad de la Etapa 4 use las mismas.
+- Formato de descarga oficial: no pude abrir las páginas oficiales desde acá (el proxy de esta
+  sesión bloquea blogspot). Lo vemos cuando lo descargues: soportaremos `.zip`, `.rar` y `.7z`.
+
+### 1.2 Motores / ports web existentes
+| Opción | Estado | Veredicto |
+|---|---|---|
+| **mkxp-web** (pulsejet) | Fork del mkxp *original* (no mkxp-z), usa **mruby**; sin cambios desde abr-2023. Requiere "portar" los juegos (mruby no soporta Fibers ni toda la sintaxis de Ruby). | **Descartado**: Essentials v20/v21 necesita Ruby MRI 3.x. Solo reutilizamos ideas. |
+| **mkxp-z upstream** (`mkxp-z/mkxp-z`, rama `dev`) | Windows/Linux/macOS. Sin target web. | Base de referencia (scripts `preload/`, Win32API wrap). |
+| **mkxp-z libretro** (PR #255 de white-axe, rama `libretro` / `libretro-syntax-transform`) | **Muy activo** (último commit 17-dic-2026). Compila a WebAssembly con Emscripten. Usa **Ruby MRI 3.3 real** (compilado a WASI → `wasm2c` → C, ejecutado como "sandbox" con corrutinas, sin threads ni excepciones). Ya tiene CI que genera el core Emscripten + RetroArch web. Demo pública: `white-axe.github.io/mkxp-z-libretro-emscripten` (corre juegos de RMXP/VX/VXAce sin modificar, incluido uno con Win32API). | **ELEGIDO como base.** Es exactamente "mkxp-z + Ruby MRI en WebAssembly", ya resuelto por el autor de mkxp-z. Nos ahorra la parte más difícil de la Etapa 1. |
+
+Datos técnicos clave del core libretro (revisados en el código):
+- Acepta como contenido: `Game.ini`, `mkxp.json`, carpeta, o un archivo `.zip/.7z/.mkxpz`
+  (se monta con PhysFS; si es zip, conviene que esté **sin compresión** ("store") por rendimiento).
+- Soporta `preloadScript` de `mkxp.json` → **podemos inyectar nuestro script Ruby de compatibilidad**
+  (stubs de Win32API, HTTP, online, etc.) sin tocar los archivos del juego.
+- `Win32API` existe pero **lanza RuntimeError** en builds libretro → hay que reemplazarlo con
+  `win32_wrap.rb` (incluido en mkxp-z) + nuestros stubs.
+- El módulo `System` está casi completo (`data_directory`, `platform`, `is_libretro?`, `user_name`…).
+  Falta `HTTPLite` (red) → stub.
+- Dos variantes Emscripten:
+  - **threaded** (+ **OPFS vía WasmFS**): el juego se lee directo del disco del navegador, **no se
+    carga entero en RAM**. Necesita `SharedArrayBuffer` → página "cross-origin isolated" →
+    en GitHub Pages se logra con `coi-serviceworker` (ya lo usa la demo).
+  - **unthreaded**: más simple, pero el juego entero va a la RAM (MEMFS). Con un juego de cientos de MB
+    es muy probable que Safari en iPhone cierre la pestaña.
+- Frontend de la demo: **Nostalgist.js** (envoltorio de RetroArch web; MIT) + OPFS + Dexie.
+  Tiene `pressDown/pressUp` para botones → sirve para nuestros controles táctiles propios.
+
+### 1.3 Licencias
+mkxp-z: GPL v2+. RetroArch: GPL v3. → el sitio completo queda **GPL v3**; el repo es público, OK.
+**Nunca** se suben archivos del juego al repo ni a la página.
+
+---
+
+## 2. Arquitectura propuesta
+
+```
+iPhone Safari / PWA (GitHub Pages, HTTPS)
+│
+├─ coi-serviceworker.js      → habilita cross-origin isolation (SharedArrayBuffer) + caché offline
+├─ index.html + app.js       → nuestra UI: subir juego, progreso, partidas, controles, aviso de girar
+│    ├─ Worker de descompresión (zip: streaming con zip.js/fflate; rar/7z: libarchive en wasm)
+│    │     └─ escribe los archivos extraídos en OPFS:  /anil/game/...   (no en RAM)
+│    ├─ Saves: OPFS /anil/saves/...  ← exportar/importar como .zip
+│    └─ Nostalgist.js → RetroArch (Emscripten) + core mkxp-z libretro (wasm)
+│             └─ Ruby MRI 3.3 (sandbox) ejecuta los scripts de Essentials/Añil
+│                   └─ preload: anil-web-compat.rb (stubs Win32API, HTTP, online, actualizador)
+└─ manifest.webmanifest + íconos (PWA standalone/fullscreen)
+```
+
+Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
+1. Clona `white-axe/mkxp-z` en un **commit fijo** (no seguir la rama, para que no se rompa sola).
+2. Compila el sandbox Ruby (WASI SDK 30) → core Emscripten (emsdk 4.0.8, igual que su CI) → RetroArch
+   web con el core enlazado.
+3. Arma el sitio (frontend + wasm) y lo publica en **GitHub Pages**.
+
+---
+
+## 3. Riesgos principales (y plan B)
+
+| # | Riesgo | Prob. | Mitigación / Plan B |
+|---|---|---|---|
+| R1 | **Memoria en Safari iOS.** WebAssembly con memoria compartida (threads) y un máximo grande puede fallar al reservar en iOS ("Out of memory"). | Media | Fijar `MAXIMUM_MEMORY` moderado (512 MB–1 GB) y medir. Usar OPFS para no cargar el juego en RAM. Plan B: build unthreaded + archivos "lazy" (leer cada archivo del juego bajo demanda). |
+| R2 | **coi-serviceworker en iOS** (y en modo PWA de pantalla de inicio). Requiere una recarga extra la primera vez. | Media-baja | Probarlo en la Etapa 1 antes que nada. Plan B: build unthreaded. Alternativa: hosting con cabeceras COOP/COEP reales (Cloudflare Pages / Netlify, gratis). |
+| R3 | **Rendimiento**: Ruby interpretado dentro de wasm (vía wasm2c) en el A15 del iPhone 14 Plus. Essentials v21 + Pokémon visibles en el mapa pueden bajar de 60 fps. | Media | Medir FPS en Etapa 2. Opciones: `frameSkip`, bajar efectos, desactivar en Añil la opción de Pokémon en el mapa si es pesada. |
+| R4 | **PR #255 no está mergeado** en mkxp-z; puede cambiar. | Baja | Fijar commit. Actualizar solo a propósito. |
+| R5 | **Scripts de Añil** que usen Win32API, red, `Graphics`/`Bitmap` no implementados, o diferencias Ruby 3.1→3.3. | Alta (esperable) | Script de compatibilidad en `preloadScript`; corregir caso por caso en Etapa 3 (Opus). |
+| R6 | **Descomprimir `.rar`/`.7z` grande en el iPhone** sin agotar la RAM (libarchive.js suele cargar el archivo entero). | Media | `.zip`: lectura por partes (bajo consumo). `.rar/.7z`: libarchive wasm leyendo el `File` por trozos desde un Worker. Si falla, recomendar re-subir como zip. |
+| R7 | **Safari borra datos** de sitios no usados (7 días) y OPFS puede perderse. | Media | `navigator.storage.persist()`, usarlo como PWA (las apps de pantalla de inicio no tienen el borrado de 7 días), y **exportar partidas** (prioridad). |
+| R8 | Audio: iOS exige un toque antes de reproducir sonido; MIDI no soportado sin soundfont. | Baja | Pantalla "Tocá para empezar". Essentials usa OGG, no MIDI. |
+| R9 | El acelerador de RetroArch (fast-forward) podría no acelerar el juego porque el core usa reloj real (frame-time callback). | Media | Usar el turbo propio de Añil (ALT) o, si no existe, cambiar `Graphics.frame_rate`/ejecutar varios frames desde el preload. |
+| R10 | GitHub Pages: publicar desde la rama de trabajo requiere un ajuste en la configuración del repo. | Baja | En Etapa 1 te paso los pasos exactos desde el teléfono (Settings → Pages → Source: GitHub Actions, y permitir la rama). |
+
+---
+
+## 4. Etapas (orden fijo; me detengo al final de cada una)
+
+### Etapa 1 — Motor mínimo
+- Workflow de GitHub Actions: compilar sandbox Ruby + core mkxp-z libretro (Emscripten, **threaded** y
+  **unthreaded**) + RetroArch web. Cachear lo posible (la 1ª compilación puede tardar ~1 h).
+- Página mínima en GitHub Pages con Nostalgist.js + coi-serviceworker.
+- **Proyecto de prueba propio** (sin RTP ni nada con copyright): `Game.ini` + `Data/Scripts.rxdata`
+  generado por nosotros, que muestre texto, un sprite que se mueve con las flechas, FPS, versión de
+  Ruby y un test de guardar/cargar archivo.
+- Página de diagnóstico: `crossOriginIsolated`, OPFS, memoria wasm, WebGL2, AudioWorklet.
+- Prueba en tu iPhone: ¿arranca? ¿cuál variante (threaded/unthreaded)? ¿FPS?
+
+### Etapa 2 — Essentials
+- Probar con **Pokémon Essentials v21.1 limpio** (o la versión que use Añil) — se descarga
+  en el CI desde su fuente pública si está disponible, si no, lo subís vos por la misma vía que Añil.
+- `anil-web-compat.rb` (preload): `win32_wrap.rb` de mkxp-z + stubs de Win32API faltantes
+  (GetAsyncKeyState, GetPrivateProfileString, ShowCursor, GetSystemMetrics, MessageBox…),
+  `HTTPLite` falso, etc.
+- Medir rendimiento y memoria en el iPhone.
+
+### Etapa 3 — Añil
+- Botón "Subir juego" (`.zip/.rar/.7z`), descompresión en Worker con barra de progreso, guardado en OPFS.
+- Detectar versión de Essentials/Añil. "Reemplazar juego" sin tocar las partidas.
+- Partidas en OPFS + **Exportar / Importar** (.zip). Aviso si el almacenamiento no es persistente.
+- Corregir scripts de Añil que fallen (online, actualizador, Win32API, etc.).
+- Confirmar el turbo propio de Añil (tecla y velocidades).
+
+### Etapa 4 — Controles y pantalla
+- Cruceta en "+", botones A, B, Correr (y los que Añil use), "MENÚ", velocidad x1/x2/x3.
+- Multitáctil, deslizar entre direcciones, vibración leve (si iOS la permite: en Safari la API
+  `navigator.vibrate` **no existe**; se evaluará la alternativa del `<input type=checkbox switch>` de
+  iOS 18 que produce un "tick" háptico), sin zoom ni selección.
+- Aviso "Girá el teléfono" en vertical, zonas seguras (notch), PWA (manifest + meta de Apple) y guía
+  de "Agregar a pantalla de inicio" que se muestra una vez.
+
+### Etapa 5 — Retoques finales
+- Tamaño/posición/estilo en iPhone 14 Plus (926×428 pt en horizontal; notch a un costado).
+
+---
+
+## 5. Qué está hecho / qué funciona / qué falta
+
+- **Hecho:** investigación y este plan (Etapa 0).
+- **Funciona:** nada todavía (no hay código).
+- **Falta:** Etapas 1 a 5.
+- **Problemas conocidos:** ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
+
+## 6. Próxima etapa: **Etapa 1 — Motor mínimo**
+Modelo recomendado: **Opus, esfuerzo alto.**
+
+Lo que vas a necesitar hacer vos durante la Etapa 1 (todo desde el iPhone, te paso los pasos):
+- Activar GitHub Pages en el repo (Settings → Pages → Source: "GitHub Actions").
+- Posiblemente permitir que la rama de trabajo publique en Pages (Settings → Environments → github-pages).
+
+## 7. Referencias
+- mkxp-z: https://github.com/mkxp-z/mkxp-z (PR #255: https://github.com/mkxp-z/mkxp-z/pull/255)
+- Rama libretro: https://github.com/white-axe/mkxp-z/tree/libretro
+- Demo web libretro: https://white-axe.github.io/mkxp-z-libretro-emscripten/ (código: https://github.com/white-axe/mkxp-z-libretro-emscripten)
+- mkxp-web: https://github.com/pulsejet/mkxp-web
+- Nostalgist.js: https://nostalgist.js.org/
+- coi-serviceworker: https://github.com/gzuidhof/coi-serviceworker
+- Añil 4.x releases: https://github.com/Pokemon-Fan-Games/AnilDefinitiveEdition-Releases
