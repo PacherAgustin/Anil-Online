@@ -188,7 +188,8 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   - threaded: coi-serviceworker (recarga sola para activar crossOriginIsolated), juego copiado a
     **OPFS** con un Worker (createSyncAccessHandle) y montado vía WasmFS; partidas en OPFS.
   - unthreaded: juego en memoria; partidas en IndexedDB (IDBFS) si el core lo trae.
-  - Controles táctiles **mínimos** (cruceta, A, B, X, Correr) — los definitivos son la Etapa 4.
+  - Controles táctiles **mínimos** (cruceta que sigue al dedo, A, B, X, Correr) — los definitivos son la Etapa 4.
+  - `&opfs=0` (threaded): juego en memoria, sin OPFS (para aislar problemas; en CI se usa en WebKit).
   - **Log en pantalla** (botón "Log" → "Copiar log"), porque en el iPhone no hay consola.
   - `&mem=1024` (opcional): limita la memoria máxima de WebAssembly (por si iOS no deja reservar 2 GB).
     Sin verificar todavía contra el `.js` real del core (no pude descargar los artefactos desde la sesión).
@@ -220,6 +221,21 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
    (`syntaxTransform: 2`). Añil trae su propio `mkxp.json` (→ Ruby 3 puro); el juego de prueba ahora
    también trae uno con `"syntaxTransform": 0`. **Ojo en la Etapa 2/3**: si se borra el `mkxp.json` del
    juego, se activaría el modo 1.8 y Essentials v20/21 fallaría.
+6. Cruceta: cada flecha "capturaba" el dedo → al deslizar no cambiaba de dirección. Ahora la cruceta
+   es una sola zona que calcula la dirección según la posición del dedo (4 direcciones, zona muerta central).
+7. unthreaded sin IDBFS → las partidas no persistían. Ahora `web/src/save-sync.js` copia la carpeta de
+   partidas a **IndexedDB** cada 2 s y al salir de la página, y la restaura antes de arrancar
+   (verificado en CI: "Arranques: 2" tras recargar, en Chromium y WebKit).
+8. **threaded en Safari/iPhone: pantalla negra.** Reproducido en el WebKit del CI con `?opfs=0`:
+   `[EMSCRIPTEN/WebGL] Failed to initialize webgl` — RetroArch estaba compilado para **WebGL1**
+   (`HAVE_OPENGLES3=0`) y WebKit no crea ese contexto desde el hilo de RetroArch (canvas transferido).
+   Arreglo: threaded compilado con `HAVE_OPENGLES3=1` (WebGL2; el diagnóstico del iPhone confirmó WebGL2
+   en OffscreenCanvas). El diagnóstico ahora prueba también WebGL1/WebGL2 con canvas transferido.
+
+Prueba del usuario en el iPhone (video, commit `450bb28`): unthreaded ✅ (52–60 FPS, se mueve, guarda y
+carga en la sesión); threaded ❌ pantalla negra (punto 8). El usuario aclaró que en Añil la partida se
+guarda desde el **menú** ("Guardar partida"), no con un botón: el juego de prueba ahora tiene un menú de
+pausa (B abre, A elige) igual que Essentials.
 
 ### Falta
 - Diagnóstico en el iPhone: ✅ todo OK en Safari y Brave (tras el arreglo de COEP).
