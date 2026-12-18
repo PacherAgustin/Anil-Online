@@ -10,7 +10,7 @@ installLog();
 const params = new URLSearchParams(location.search);
 const VARIANT = params.get("v") === "unthreaded" ? "unthreaded" : "threaded";
 const THREADED = VARIANT === "threaded";
-// ?mem=1024 → limita la memoria máxima de WebAssembly (en MB). Solo para pruebas (riesgo R1).
+// ?mem=1024 → fuerza el máximo de memoria de WebAssembly (en MB) del motor threaded (riesgo R1).
 const MEM_MB = parseInt(params.get("mem") || "", 10) || 0;
 // ?opfs=0 (solo threaded): no usar OPFS; el juego va en memoria. Sirve para aislar problemas.
 const USE_OPFS = THREADED && params.get("opfs") !== "0";
@@ -106,24 +106,24 @@ async function fetchBlob(url, onBytes, type) {
   return new Blob(chunks, { type });
 }
 
-// Limita el máximo de memoria que el core pide al crear su WebAssembly.Memory.
-async function patchMaxMemory(jsBlob) {
-  if (!MEM_MB) return jsBlob;
-  let text = await jsBlob.text();
-  const pages = Math.floor((MEM_MB * 1024 * 1024) / 65536);
-  let patched = 0;
-  text = text.replace(/(new WebAssembly\.Memory\(\{[^}]*?["']?maximum["']?\s*:\s*)([^,}]+)/, (_, a, b) => {
-    patched++;
-    console.log(`Memoria máxima: ${b.trim()} → ${pages} páginas (${MEM_MB} MB)`);
-    return a + pages;
-  });
-  text = text.replace(/(getHeapMax\s*=\s*\(\)\s*=>\s*)(\d+)/, (_, a, b) => {
-    patched++;
-    console.log(`getHeapMax: ${b} → ${pages * 65536}`);
-    return a + pages * 65536;
-  });
-  if (!patched) console.warn("No se encontró dónde limitar la memoria en el core; se ignora ?mem");
-  return new Blob([text], { type: "text/javascript" });
+// Memoria de WebAssembly del motor threaded, creada por nosotros (Module.wasmMemory).
+// El core la pediría con máximo 2 GB, y como es memoria COMPARTIDA, Safari reserva todo ese máximo de una:
+// después de unas cuantas recargas Safari no la libera a tiempo y falla con "Out of memory" (riesgo R1).
+// Pedimos 1 GB y, si falla, menos. El mínimo (128 MB) tiene que ser el que declara el core (INITIAL_HEAP).
+const WASM_INITIAL_MB = 128;
+function createSharedMemory() {
+  const tries = MEM_MB ? [MEM_MB] : [1024, 768, 512, 384];
+  const errors = [];
+  for (const mb of tries) {
+    try {
+      const mem = new WebAssembly.Memory({ initial: (WASM_INITIAL_MB * 1024 * 1024) / 65536, maximum: (mb * 1024 * 1024) / 65536, shared: true });
+      console.log(`Memoria wasm: compartida, máximo ${mb} MB` + (errors.length ? ` (antes falló: ${errors.join(", ")})` : ""));
+      return mem;
+    } catch (e) {
+      errors.push(`${mb} MB: ${e.message}`);
+    }
+  }
+  throw new Error("Safari no pudo reservar memoria para el motor (" + errors.join(" · ") + ")");
 }
 
 // ---------- 3. OPFS ----------
@@ -276,7 +276,6 @@ async function main() {
     fail("Falló la descarga: " + e.message, e);
   }
   console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B, juego ${game.size} B`);
-  coreJs = await patchMaxMemory(coreJs);
 
   phase("descargas listas");
   if (USE_OPFS) {
@@ -290,6 +289,20 @@ async function main() {
     }
   }
 
+  let wasmMemory;
+  if (THREADED) {
+    try {
+      wasmMemory = createSharedMemory();
+    } catch (e) {
+      fail(
+        e.message +
+          "\n\nCerrá esta pestaña (y otras de esta página), o cerrá Safari del todo, y volvé a abrirla." +
+          "\nSi sigue pasando, probá «Motor sin hilos».",
+        e,
+      );
+    }
+  }
+
   setStatus("Preparando el motor…\n(la primera vez puede tardar: Safari compila ~40 MB de WebAssembly)");
   phase("Nostalgist.prepare");
   let nostalgist;
@@ -299,6 +312,7 @@ async function main() {
       core: { name: "mkxp-z", js: coreJs, wasm: coreWasm },
       rom: USE_OPFS ? undefined : { fileName: GAME_FILE, fileContent: game },
       emscriptenModule: {
+        ...(wasmMemory ? { wasmMemory } : {}),
         preRun: [
           (m) => {
             phase("emscripten preRun");

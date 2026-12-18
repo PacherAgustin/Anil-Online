@@ -196,8 +196,9 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   - **Log en pantalla** (botón "Log" → "Copiar log"), porque en el iPhone no hay consola. El panel muestra
     una foto fija (botón "Actualizar"), oculta las líneas repetidas del motor y guarda el principio y el
     final si la sesión es larga. "Copiar log" confirma con "✅ Copiado (N líneas)".
-  - `&mem=1024` (opcional): limita la memoria máxima de WebAssembly (por si iOS no deja reservar 2 GB).
-    Sin verificar todavía contra el `.js` real del core (no pude descargar los artefactos desde la sesión).
+  - Memoria del motor threaded: la crea la página (`Module.wasmMemory`, compartida, mínimo 128 MB) con
+    **máximo 1 GB**, y si Safari no puede, reintenta con 768/512/384 MB (ver error corregido 10).
+    `&mem=N` fuerza un máximo de N MB.
 - `test-game/`: proyecto RMXP **propio** (sin RTP): `build.rb` genera `Data/Scripts.rxdata` y lo empaqueta
   como `.mkxpz` (zip "store"). Muestra versión de Ruby, `System.platform`, Fiber, Zlib, Win32API,
   FPS (medido con reloj real), contador de **arranques** (prueba de persistencia), sprite movible y una
@@ -258,6 +259,12 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
    repite ~40 líneas negociando el contexto de OpenGL, y todo salía con "WARN" delante). Ahora: foto fija
    del log + "Actualizar", `textarea` de solo lectura (permite "Seleccionar todo"), copia con
    `execCommand` y, si falla, con `navigator.clipboard`, con confirmación en el botón; repetidas ocultas.
+10. **"Out of memory" en el iPhone** (riesgo R1, threaded, sitio `0ab9771`): después de varias pruebas,
+    `new WebAssembly.Memory` falló al preparar el motor. El core pedía memoria compartida con máximo
+    **2 GB** (default de Emscripten); Safari reserva todo el máximo de una memoria compartida y no libera
+    enseguida la de cargas anteriores. Ahora la página crea la memoria con máximo 1 GB (y menos si falla) y,
+    si no puede, pide cerrar la pestaña/Safari. **Ojo Etapa 2**: medir cuánta memoria usa Essentials; si
+    1 GB no alcanza, el juego fallaría al crecer la memoria (malloc sin memoria).
 
 Prueba del usuario en el iPhone (video, commit `450bb28`): unthreaded ✅ (52–60 FPS, se mueve, guarda y
 carga en la sesión); threaded ❌ pantalla negra (punto 8). El usuario aclaró que en Añil la partida se
