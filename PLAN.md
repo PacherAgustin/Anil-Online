@@ -228,6 +228,15 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   - **Conclusión: la variante objetivo es threaded + OPFS**; unthreaded queda de reserva para navegadores
     sin `crossOriginIsolated`.
 
+### Persistencia de partidas (verificación final de la Etapa 1)
+| Variante | Dónde se guarda | iPhone (usuario) | CI (sitio `b3f5a6f`, Chromium/WebKit) |
+|---|---|---|---|
+| **threaded + OPFS** | OPFS (disco privado del sitio), directo desde el motor | ✅ Arranques 2 → 3 → 4 al salir y entrar, y tras cerrar Safari | ✅ "Arranques: 2" + partida leída tras recargar (6 de 6 en Chromium) |
+| **unthreaded** | IndexedDB (`save-sync.js` copia cada 2 s y al salir) | ✅ "Arranques: 2" tras salir y entrar | ✅ "Arranques: 2" + partida leída, en Chromium y WebKit |
+
+Las dos variantes **no comparten** partidas (cada una tiene su contador). Se borran si el usuario borra los
+datos de Safari o tras ~7 días sin usar la página fuera de la PWA (ver R7).
+
 ### Errores encontrados y corregidos en la Etapa 1
 1. coi-serviceworker usaba `COEP: credentialless` en Safari → nunca se aislaba (ver abajo).
 2. Los Blob del core no tenían tipo MIME → los hilos (module workers) no cargaban y el motor threaded
@@ -310,6 +319,40 @@ guardaba el cuadrado; ahora guarda los dos.
   del mismo origen). Confirmado en el iPhone (commit `770ed29`) en Safari y Brave.
 - Ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
 - El core unthreaded tarda ~55 min en compilarse la primera vez (solo vuelve a pasar si cambian versiones).
+
+### Lecciones de la Etapa 1 (revisar antes de tocar el motor en las etapas siguientes)
+Resumen de los errores 1–12 de arriba, como reglas:
+1. **Safari/iOS + coi-serviceworker**: siempre `window.coi = { coepCredentialless: () => false }` antes del
+   script. Sin eso `crossOriginIsolated` queda en `false` y no hay hilos.
+2. **Todo Blob que cargue código lleva tipo MIME** (`text/javascript`, `application/wasm`); si no, los
+   workers de los hilos no arrancan y el motor se cuelga sin error.
+3. **Nostalgist renombra el canvas a `id="canvas"`**: no usar otro id ni CSS por id.
+4. **`mkxp.json` decide Ruby 3 vs. compatibilidad 1.8**: nunca correr un juego Essentials v20+ sin su
+   `mkxp.json` (o sin `"syntaxTransform": 0`).
+5. **WebGL en Safari desde un hilo = WebGL2**: el RetroArch threaded se compila con `HAVE_OPENGLES3=1`.
+   El WebKit del CI no puede probar esto (no tiene WebGL en workers ni OPFS): lo threaded se verifica
+   en Chromium (CI) y en el iPhone.
+6. **Memoria**: el motor threaded usa memoria compartida creada por la página con máximo 1 GB
+   (reintenta con menos). Si un juego necesita más, falla al crecer → medir en la Etapa 2.
+7. **iOS táctil**: cancelar `touchstart/touchmove/touchend` sobre controles y canvas (no alcanza con los
+   eventos de puntero); `user-select/touch-callout: none`; la cruceta es una sola zona que sigue al dedo.
+8. **Log para el usuario**: foto fija + "Copiar log" con confirmación; nunca reescribir el texto mientras
+   lo lee. Todo error del motor tiene que verse en pantalla (no dejar pantalla negra muda).
+9. **Teclas de Essentials** (código público): USE = `Input::C` (A), BACK = `Input::B` (B; mantenido =
+   correr), ACTION = `Input::A` (botón "Menú", abre el menú de pausa si no camina).
+10. **Desde la sesión de desarrollo no se pueden bajar artefactos ni abrir github.io** (proxy): la
+    verificación es con la prueba automática del CI (`web/scripts/smoke.mjs`) y su log, más el iPhone.
+
+### Variante elegida para las etapas siguientes: **threaded + OPFS**
+- **Rendimiento**: en el iPhone mantiene **60 FPS con 300 sprites**; unthreaded baja a ~48 FPS (todo el
+  código pasa por Asyncify, que es más lento). Essentials/Añil con mapas, eventos y Pokémon en el mapa
+  van a exigir más que el juego de prueba.
+- **Memoria**: el juego se lee **desde OPFS** a medida que se necesita; en unthreaded el juego entero va a
+  la RAM (MEMFS). Añil pesa cientos de MB → en unthreaded es muy probable que Safari cierre la pestaña.
+- **Partidas**: se escriben directo en OPFS (persisten sin copias periódicas a IndexedDB).
+- **Requisito**: `crossOriginIsolated` (funciona en Safari y Brave de iPhone con el arreglo de COEP).
+- **unthreaded queda solo de reserva** (navegadores sin `crossOriginIsolated`); no se le agregan
+  funciones nuevas salvo que haga falta.
 
 ## 6. Próxima etapa: **Etapa 2 — Essentials** (después del OK del usuario)
 Modelo recomendado: **Opus, esfuerzo alto** (compatibilidad de scripts Ruby + Win32API, depuración sin
