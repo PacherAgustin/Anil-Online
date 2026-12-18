@@ -96,9 +96,9 @@ ball_dx = save[:ball_dx] || 4
 
 stress = []
 stress_bitmap = make_block(16, 16, Color.new(200, 80, 200), Color.new(90, 20, 90))
-message = "Flechas: mover · Correr: rápido · B: menú (Guardar partida) · A: elegir"
+message = "Flechas: mover · mantener B: correr · Menú: guardar/cargar · A: elegir"
 
-# --- Menú de pausa (como en Essentials/Añil: B abre el menú, A elige, B cierra) ---
+# --- Menú de pausa (como en Essentials: ACTION (Input::A, botón "Menú") abre, USE (C) elige, BACK (B) cierra) ---
 MENU_ITEMS = ["Guardar partida", "Cargar partida", "300 sprites (prueba)", "Cerrar menú"]
 menu = Sprite.new
 menu.bitmap = Bitmap.new(260, MENU_ITEMS.size * 30 + 20)
@@ -200,14 +200,15 @@ loop do
       redraw = true
     end
   else
-    speed = Input.press?(Input::SHIFT) ? 8 : 4
+    speed = Input.press?(Input::B) ? 8 : 4 # mantener B = correr (Essentials: can_run?)
     player.x -= speed if Input.press?(Input::LEFT)
     player.x += speed if Input.press?(Input::RIGHT)
     player.y -= speed if Input.press?(Input::UP)
     player.y += speed if Input.press?(Input::DOWN)
     player.x = [[player.x, 0].max, 640 - 32].min
     player.y = [[player.y, 30].max, 480 - 32].min
-    if Input.trigger?(Input::B)
+    moving = Input.press?(Input::LEFT) || Input.press?(Input::RIGHT) || Input.press?(Input::UP) || Input.press?(Input::DOWN)
+    if Input.trigger?(Input::A) && !moving # Essentials: el menú no se abre caminando
       menu_index = 0
       draw_menu.call
       menu.visible = true

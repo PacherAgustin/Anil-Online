@@ -269,7 +269,12 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
 11. **Lupa de selección de texto / zoom al tocar dos veces los controles en iOS**: cancelar solo los
     eventos de puntero no alcanza; ahora se cancelan `touchstart/touchmove/touchend` sobre `#pad` y el
     canvas (los eventos de puntero siguen llegando) + `user-select/touch-callout: none` en los controles.
-    Pendiente de confirmar en el iPhone (sitio `19b4836`).
+    **Confirmado en el iPhone.**
+12. **Controles como en Rojo Fuego / Essentials** (pedido del usuario): sin botón "Correr" ni "X";
+    **mantener B = correr** y botón **"Menú"** para guardar/cargar. Verificado en el código público de
+    Essentials (Maruno17/pokemon-essentials, `Game_Player#can_run?` usa `Input::BACK`; `Scene_Map#update_input`
+    abre el menú con `Input::ACTION` = `Input::A`, y no caminando). En mkxp-z libretro `Input::A` = botón X
+    de RetroArch → el botón "Menú" manda ese. **Etapa 3**: confirmar que Añil no cambió estas teclas.
 
 Prueba del usuario en el iPhone (video, commit `450bb28`): unthreaded ✅ (52–60 FPS, se mueve, guarda y
 carga en la sesión); threaded ❌ pantalla negra (punto 8). El usuario aclaró que en Añil la partida se

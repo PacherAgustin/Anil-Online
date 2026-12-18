@@ -67,7 +67,7 @@ function colorStats(png) {
   return { fondoAzul: pct(blue), amarillo: pct(yellow), negro: pct(black), blueFraction: blue / (w * h) };
 }
 
-// Una "sesión": abre play.html, toca empezar, prueba el menú (B → Guardar partida) y la cruceta,
+// Una "sesión": abre play.html, toca empezar, prueba el menú (Menú → Guardar partida) y la cruceta,
 // y devuelve los colores de la captura + todo el texto de consola.
 async function session(context, query, t0, label) {
   const page = await context.newPage();
@@ -100,7 +100,7 @@ async function session(context, query, t0, label) {
       await page.waitForTimeout(400);
     };
     await press("right", 1000); // mover el cuadrado
-    await press("b"); // abrir menú
+    await press("x"); // botón "Menú" (Input::A = ACTION de Essentials)
     await press("a"); // "Guardar partida"
     await page.waitForTimeout(5000); // dejar que se sincronicen las partidas
     const st = colorStats(await page.screenshot());

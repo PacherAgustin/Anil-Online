@@ -359,9 +359,9 @@ async function main() {
         libretro_log_level: 1,
         frontend_log_level: 1,
         fps_show: true,
-        input_player1_a: "z", // Input::C (aceptar)
-        input_player1_b: "x", // Input::B (cancelar)
-        input_player1_x: "s", // Input::A
+        input_player1_a: "z", // Input::C = USE en Essentials (aceptar)
+        input_player1_b: "x", // Input::B = BACK (cancelar; mantenido = correr)
+        input_player1_x: "s", // Input::A = ACTION (abre el menú de pausa) → botón "Menú"
         input_player1_y: "a", // Input::X
         input_player1_l2: "ctrl",
         input_player1_r2: "rshift", // Input::SHIFT (correr)

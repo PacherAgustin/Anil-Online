@@ -18,8 +18,8 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #dpad .left { left: 0; top: 52px; } #dpad .right { right: 0; top: 52px; }
 #actions { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 170px; height: 156px; }
 #actions button { width: 60px; height: 60px; border-radius: 50%; }
-#actions .a { right: 0; top: 40px; } #actions .b { right: 66px; top: 90px; } #actions .x { right: 66px; top: 0; }
-#actions .run { left: -40px; bottom: 0; width: 70px; height: 40px; border-radius: 20px; font-size: 14px; }
+#actions .a { right: 0; top: 40px; } #actions .b { right: 66px; top: 90px; }
+#actions .menu { right: 10px; top: -36px; width: 76px; height: 36px; border-radius: 18px; font-size: 14px; }
 #log { position: fixed; z-index: 20; inset: 0; background: #050816f2; display: flex; flex-direction: column; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
 #log .logbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
 #loginfo { flex: 1; color: var(--muted); font-size: 13px; }
