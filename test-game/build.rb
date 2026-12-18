@@ -17,6 +17,8 @@ scripts = Dir[File.join(dir, "scripts", "*.rb")].sort.each_with_index.map do |pa
 end
 File.binwrite(File.join(stage, "Data", "Scripts.rxdata"), Marshal.dump(scripts))
 FileUtils.cp(File.join(dir, "Game.ini"), stage)
+# Como Añil/Essentials: con mkxp.json propio (sin modo de compatibilidad Ruby 1.8)
+FileUtils.cp(File.join(dir, "mkxp.json"), stage)
 
 # Sonido propio generado acá (onda senoidal, sin copyright) para probar el audio.
 def write_beep(path, freq, secs, rate = 22050)
