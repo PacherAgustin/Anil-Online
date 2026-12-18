@@ -60,6 +60,14 @@ addEventListener("pageshow", (ev) => ev.persisted && location.reload());
 const outsideLog = (e) => !e.target?.closest?.("#log");
 document.addEventListener("contextmenu", (e) => outsideLog(e) && e.preventDefault());
 document.addEventListener("dblclick", (e) => outsideLog(e) && e.preventDefault(), { passive: false });
+// iOS muestra la lupa de selección de texto / zoom al tocar dos veces o mantener apretado un botón:
+// eso viene de los eventos táctiles "nativos" (no alcanza con cancelar los de puntero). Sobre los
+// controles y la imagen del juego se cancelan touchstart/touchmove/touchend; los eventos de puntero
+// (que usa la cruceta y los botones) siguen llegando igual.
+const onGame = (e) => e.target?.closest?.("#pad, canvas.game");
+for (const ev of ["touchstart", "touchmove", "touchend"]) {
+  document.addEventListener(ev, (e) => onGame(e) && e.cancelable && e.preventDefault(), { passive: false });
+}
 
 // ---------- 1. Aislamiento (SharedArrayBuffer) para la variante threaded ----------
 function ensureIsolation() {
