@@ -404,6 +404,10 @@ Resumen de los errores 1–12 de arriba, como reglas:
   - **Almacenamiento persistente**: `navigator.storage.persist()` al abrir, al jugar, al respaldar y al importar;
     si Safari dice que no, la pantalla de inicio avisa que conviene respaldar seguido (y muestra el último respaldo,
     guardado en `localStorage`). Solo para el motor con hilos (OPFS); el sin hilos guarda en IndexedDB y no tiene respaldo.
+  - **Verificado en el CI** (commit `1137322`): respaldar con el juego andando (el .zip trae
+    `saves/mkxp-z/mkxp-z/Saves/<título>-/PruebaAnil.rxdata` + manifiesto), e importarlo en un navegador limpio
+    antes de jugar y con el juego andando (recarga) → la partida vuelve ("Arranques: 2"). La hoja de compartir de
+    iOS no se puede probar en el CI (ahí se descarga): **se verifica en el iPhone**.
 
 **Verificado en el CI** (rama `claude/epic-babbage-cmr7xa`, commit `cf1328a`, run 50410284264):
 ✅ chromium/threaded **subiendo el .zip** (descomprime a OPFS, abre `/anil/opfs/game/Game.ini`, precarga cargada,
