@@ -1,7 +1,36 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 0 terminada (solo plan, sin código).** Próxima: **Etapa 1**.
+> Estado actual: **Etapa 1 en curso** (código hecho, esperando compilación en GitHub Actions y prueba en el iPhone).
+
+---
+
+## 0. Reglas de trabajo (obligatorias en todas las sesiones)
+
+1. **Una etapa por vez.** Al terminar cada etapa, **detenerse** y esperar el OK del usuario antes de seguir.
+2. **Actualizar este PLAN.md** al final de cada etapa (y cuando cambie algo importante): estado actual,
+   qué está hecho, qué funciona, qué falta, problemas conocidos.
+3. **Dar la URL de prueba** (GitHub Pages) al terminar cada etapa, con qué probar y qué reportar.
+4. **Recomendar modelo y esfuerzo** (p. ej. "Opus, esfuerzo alto") para la siguiente etapa.
+5. **Versiones fijadas** (ver `versions.env` y la sección "Versiones fijadas"): **no actualizar mkxp-z
+   (ni RetroArch / emsdk / WASI SDK) sin avisar antes al usuario** y esperar su OK.
+6. Se trabaja directamente sobre **`main`** (GitHub Pages publica desde `main` vía GitHub Actions).
+7. **Nunca** subir archivos del juego (Añil, Essentials, RTP) al repo ni a la página.
+8. El usuario solo tiene un iPhone (sin PC): todo se compila en GitHub Actions, y las pruebas y
+   diagnósticos tienen que poder leerse y copiarse desde la pantalla del teléfono.
+
+## Versiones fijadas
+
+Definidas en [`versions.env`](versions.env) (las lee el workflow). **No actualizar sin avisar.**
+
+| Componente | Repo | Commit / versión | Notas |
+|---|---|---|---|
+| **mkxp-z** | `white-axe/mkxp-z` | **`a77623ac2f2df6a9c1c2a220e24e6fc3fac3c365`** | Rama `libretro-syntax-transform` (= `libretro` + transformación de sintaxis Ruby 1.8), commit del 17-dic-2026. Mismo commit que usa la demo oficial `white-axe/mkxp-z-libretro-emscripten` @ `6491d54`. Ruby MRI 3.3 (WASI). |
+| RetroArch | `libretro/RetroArch` | `69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576` | Mismo commit que la demo. |
+| Emscripten SDK | — | 4.0.8 | Igual que el CI de mkxp-z. |
+| WASI SDK | — | 30 | Igual que el CI de mkxp-z. |
+| Nostalgist.js | npm | 0.20.2 | Igual que la demo (en `web/package-lock.json`). |
+| coi-serviceworker | npm | 0.1.7 | |
 
 ---
 

@@ -1,0 +1,279 @@
+import "./common.css";
+import "./play.css";
+import { Nostalgist } from "nostalgist";
+import { getBuildInfo, short } from "./build-info.js";
+import { installLog } from "./log.js";
+
+installLog();
+
+const params = new URLSearchParams(location.search);
+const VARIANT = params.get("v") === "unthreaded" ? "unthreaded" : "threaded";
+const THREADED = VARIANT === "threaded";
+// ?mem=1024 → limita la memoria máxima de WebAssembly (en MB). Solo para pruebas (riesgo R1).
+const MEM_MB = parseInt(params.get("mem") || "", 10) || 0;
+const GAME_FILE = "anil-prueba.mkxpz";
+
+// Directorios dentro del sistema de archivos de RetroArch.
+// threaded: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta).
+// unthreaded: se monta IndexedDB (IDBFS) en las carpetas de partidas.
+const PERSIST = "/anil/opfs";
+const SAVE_DIR = PERSIST + "/saves";
+const STATE_DIR = PERSIST + "/states";
+const SYSTEM_DIR = THREADED ? PERSIST + "/system" : "/home/web_user/retroarch/userdata/system";
+
+const $ = (id) => document.getElementById(id);
+const setStatus = (t) => ($("status").textContent = t);
+const setProgress = (f) => ($("bar").style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`);
+
+function fail(msg, err) {
+  setStatus("❌ " + msg + "\n\nTocá «Log» (arriba a la derecha) y copiámelo.");
+  $("progress").hidden = true;
+  console.error(msg, err ?? "");
+  throw new Error(msg);
+}
+
+$("variant").textContent = THREADED ? "threaded + OPFS" : "unthreaded";
+if (MEM_MB) $("variant").textContent += ` · máx ${MEM_MB} MB`;
+
+// Evitar que el "back-forward cache" de Safari restaure una página a medio cargar
+addEventListener("pageshow", (ev) => ev.persisted && location.reload());
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+document.addEventListener("dblclick", (e) => e.preventDefault(), { passive: false });
+
+// ---------- 1. Aislamiento (SharedArrayBuffer) para la variante threaded ----------
+function ensureIsolation() {
+  const KEY = "anil-coi-reloads";
+  if (!THREADED || window.crossOriginIsolated) {
+    sessionStorage.removeItem(KEY);
+    return true;
+  }
+  if (!window.isSecureContext) fail("La página no está en HTTPS.");
+  if (!("serviceWorker" in navigator)) {
+    fail("Este navegador no permite service workers (¿navegación privada?). Probá la variante sin hilos.");
+  }
+  const tries = Number(sessionStorage.getItem(KEY) || 0);
+  if (tries >= 3) {
+    sessionStorage.removeItem(KEY);
+    fail("No se pudo activar crossOriginIsolated (coi-serviceworker). Probá la variante sin hilos.");
+  }
+  sessionStorage.setItem(KEY, String(tries + 1));
+  setStatus("Activando el modo aislado…\n(la página se recarga sola)");
+  console.log("crossOriginIsolated=false; recargando (intento " + (tries + 1) + ")");
+  setTimeout(() => location.reload(), navigator.serviceWorker.controller ? 300 : 4000);
+  return false;
+}
+
+// ---------- 2. Descargas con progreso ----------
+async function fetchBlob(url, onBytes) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  if (!res.body) {
+    const b = await res.blob();
+    onBytes(b.size);
+    return b;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    onBytes(value.length);
+  }
+  return new Blob(chunks);
+}
+
+// Limita el máximo de memoria que el core pide al crear su WebAssembly.Memory.
+async function patchMaxMemory(jsBlob) {
+  if (!MEM_MB) return jsBlob;
+  let text = await jsBlob.text();
+  const pages = Math.floor((MEM_MB * 1024 * 1024) / 65536);
+  let patched = 0;
+  text = text.replace(/(new WebAssembly\.Memory\(\{[^}]*?["']?maximum["']?\s*:\s*)([^,}]+)/, (_, a, b) => {
+    patched++;
+    console.log(`Memoria máxima: ${b.trim()} → ${pages} páginas (${MEM_MB} MB)`);
+    return a + pages;
+  });
+  text = text.replace(/(getHeapMax\s*=\s*\(\)\s*=>\s*)(\d+)/, (_, a, b) => {
+    patched++;
+    console.log(`getHeapMax: ${b} → ${pages * 65536}`);
+    return a + pages * 65536;
+  });
+  if (!patched) console.warn("No se encontró dónde limitar la memoria en el core; se ignora ?mem");
+  return new Blob([text], { type: "text/javascript" });
+}
+
+// ---------- 3. OPFS ----------
+async function opfsDir(path) {
+  let dir = await navigator.storage.getDirectory();
+  for (const p of path.split("/").filter(Boolean)) dir = await dir.getDirectoryHandle(p, { create: true });
+  return dir;
+}
+
+async function opfsWrite(path, blob) {
+  const w = new Worker(new URL("./opfs-write-worker.js", import.meta.url), { type: "module" });
+  try {
+    const res = await new Promise((resolve, reject) => {
+      w.onmessage = (e) => resolve(e.data);
+      w.onerror = (e) => reject(new Error(e.message || "error en el worker de OPFS"));
+      w.postMessage({ path, blob });
+    });
+    if (!res.ok) throw new Error(res.error);
+    return res.size;
+  } finally {
+    w.terminate();
+  }
+}
+
+// ---------- 4. Controles táctiles mínimos (los definitivos son la Etapa 4) ----------
+function setupPad(nostalgist) {
+  for (const btn of document.querySelectorAll("#pad button")) {
+    const b = btn.dataset.b;
+    let active = false;
+    const down = (e) => {
+      e.preventDefault();
+      if (e.pointerId !== undefined) btn.setPointerCapture?.(e.pointerId);
+      if (active) return;
+      active = true;
+      btn.classList.add("on");
+      nostalgist.pressDown(b);
+    };
+    const up = (e) => {
+      e.preventDefault();
+      if (!active) return;
+      active = false;
+      btn.classList.remove("on");
+      nostalgist.pressUp(b);
+    };
+    btn.addEventListener("pointerdown", down);
+    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) btn.addEventListener(ev, up);
+  }
+  $("pad").hidden = false;
+}
+
+// ---------- Principal ----------
+async function main() {
+  if (!ensureIsolation()) return;
+
+  console.log(`Variante: ${VARIANT} · crossOriginIsolated=${window.crossOriginIsolated} · UA: ${navigator.userAgent}`);
+  const info = await getBuildInfo();
+  if (!info) fail("No se encontró build-info.json (¿el sitio terminó de publicarse?).");
+  console.log(`Sitio ${short(info.site_commit)} · mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
+
+  const files = {
+    js: `cores/${VARIANT}/mkxp-z_libretro.js`,
+    wasm: `cores/${VARIANT}/mkxp-z_libretro.wasm`,
+    game: `games/${GAME_FILE}`,
+  };
+  const total = Object.values(files).reduce((s, f) => s + (info.files?.[f]?.size || 0), 0);
+  let loaded = 0;
+  setStatus(`Descargando el motor (${(total / 1048576).toFixed(1)} MB)…`);
+  const onBytes = (n) => {
+    loaded += n;
+    setProgress(total ? loaded / total : 0);
+  };
+  const url = (f) => `${f}?h=${(info.files?.[f]?.sha256 || info.site_commit || "").slice(0, 16)}`;
+  let coreJs, coreWasm, game;
+  try {
+    [coreJs, coreWasm, game] = await Promise.all([
+      fetchBlob(url(files.js), onBytes),
+      fetchBlob(url(files.wasm), onBytes),
+      fetchBlob(url(files.game), onBytes),
+    ]);
+  } catch (e) {
+    fail("Falló la descarga: " + e.message, e);
+  }
+  console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B, juego ${game.size} B`);
+  coreJs = await patchMaxMemory(coreJs);
+
+  if (THREADED) {
+    setStatus("Copiando el juego de prueba al disco del navegador (OPFS)…");
+    try {
+      for (const d of [SAVE_DIR, STATE_DIR, SYSTEM_DIR]) await opfsDir(d.slice(PERSIST.length));
+      const size = await opfsWrite("games/" + GAME_FILE, game);
+      console.log(`OPFS: games/${GAME_FILE} escrito (${size} B)`);
+    } catch (e) {
+      fail("No se pudo usar OPFS: " + e.message, e);
+    }
+  }
+
+  setStatus("Preparando el motor…");
+  let nostalgist;
+  try {
+    nostalgist = await Nostalgist.prepare({
+      element: "#game",
+      core: { name: "mkxp-z", js: coreJs, wasm: coreWasm },
+      rom: THREADED ? undefined : { fileName: GAME_FILE, fileContent: game },
+      emscriptenModule: {
+        preRun: THREADED ? [(m) => (m.ENV.OPFS_MOUNT = PERSIST)] : [],
+        print: (t) => console.log(t),
+        printErr: (t) => console.warn(t),
+        onAbort: (what) => {
+          console.error("El motor abortó:", what);
+          setStatus("❌ El motor se detuvo: " + what);
+          $("overlay").hidden = false;
+        },
+      },
+      retroarchConfig: {
+        savefile_directory: SAVE_DIR,
+        savestate_directory: STATE_DIR,
+        system_directory: SYSTEM_DIR,
+        log_verbosity: true,
+        libretro_log_level: 1,
+        frontend_log_level: 1,
+        fps_show: true,
+        input_player1_a: "z", // Input::C (aceptar)
+        input_player1_b: "x", // Input::B (cancelar)
+        input_player1_x: "s", // Input::A
+        input_player1_y: "a", // Input::X
+        input_player1_l2: "ctrl",
+        input_player1_r2: "rshift", // Input::SHIFT (correr)
+        input_player1_start: "alt", // Input::ALT
+        input_menu_toggle: "f1",
+      },
+      retroarchCoreConfig: {
+        "mkxp-z_saveStateSize": "256",
+      },
+    });
+  } catch (e) {
+    fail("Falló la preparación del motor: " + (e?.message || e), e);
+  }
+
+  if (THREADED) {
+    const module = nostalgist.getEmscripten().Module;
+    module.arguments = [PERSIST + "/games/" + GAME_FILE];
+  } else {
+    const fs = nostalgist.getEmscriptenFS();
+    if (fs.filesystems?.IDBFS) {
+      for (const d of [SAVE_DIR, STATE_DIR]) {
+        fs.mkdirTree(d);
+        fs.mount(fs.filesystems.IDBFS, { autoPersist: true }, d);
+      }
+      await new Promise((resolve, reject) => fs.syncfs(true, (err) => (err ? reject(err) : resolve())));
+      console.log("Partidas: IndexedDB (IDBFS) montado");
+    } else {
+      console.warn("Este core no tiene IDBFS: las partidas NO se guardan al recargar");
+    }
+  }
+
+  setProgress(1);
+  $("progress").hidden = true;
+  setStatus("Listo.");
+  $("start").hidden = false;
+  $("start").onclick = async () => {
+    $("overlay").hidden = true;
+    try {
+      await nostalgist.start();
+      console.log("Motor iniciado");
+      setupPad(nostalgist);
+    } catch (e) {
+      $("overlay").hidden = false;
+      $("start").hidden = true;
+      fail("Falló al iniciar: " + (e?.message || e), e);
+    }
+  };
+}
+
+main().catch((e) => {
+  if (!$("status").textContent.startsWith("❌")) fail(String(e?.message || e), e);
+});

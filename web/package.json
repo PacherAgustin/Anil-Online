@@ -1,0 +1,20 @@
+{
+  "name": "anil-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && cp node_modules/coi-serviceworker/coi-serviceworker.min.js dist/",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "coi-serviceworker": "0.1.7",
+    "nostalgist": "0.20.2",
+    "wasm-feature-detect": "1.8.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.4"
+  }
+}

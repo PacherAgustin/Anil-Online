@@ -1,0 +1,181 @@
+# encoding: utf-8
+# Anil Web — proyecto de prueba de la Etapa 1.
+# 100% propio: no usa RTP ni ningún archivo con copyright.
+# Muestra texto, un sprite que se mueve con las flechas, FPS, versión de Ruby
+# y prueba guardar/cargar un archivo (igual que hace Essentials con las partidas).
+
+Graphics.frame_rate = 60 # Essentials v20/v21 corre a 60 fps
+
+def anil_now
+  Process.clock_gettime(Process::CLOCK_MONOTONIC)
+rescue StandardError
+  Time.now.to_f
+end
+
+def anil_check
+  r = yield
+  "OK #{r}".strip
+rescue Exception => e
+  "ERROR #{e.class}: #{e.message}"[0, 70]
+end
+
+SAVE_DIR  = (defined?(System) && System.respond_to?(:data_directory)) ? System.data_directory.to_s : ""
+SAVE_FILE = SAVE_DIR + "PruebaAnil.rxdata"
+
+# --- Prueba de archivo: contar arranques (si sube al recargar, el guardado persiste) ---
+save = { boots: 0, x: 304, y: 300, saved_at: nil }
+load_status = anil_check do
+  if File.exist?(SAVE_FILE)
+    data = File.open(SAVE_FILE, "rb") { |f| Marshal.load(f) }
+    save.merge!(data) if data.is_a?(Hash)
+    "(leído)"
+  else
+    "(no existía, primer arranque)"
+  end
+end
+save[:boots] += 1
+write_status = anil_check do
+  File.open(SAVE_FILE, "wb") { |f| Marshal.dump(save, f) }
+  "(escrito)"
+end
+
+# --- Información del motor ---
+INFO = []
+INFO << "Ruby #{RUBY_VERSION} p#{RUBY_PATCHLEVEL} (#{RUBY_RELEASE_DATE}) #{RUBY_PLATFORM}"
+INFO << "System.platform: " + anil_check { System.platform } +
+        "   libretro?: " + anil_check { System.is_libretro? }
+INFO << "Carpeta de datos: " + anil_check { SAVE_DIR.inspect }
+INFO << "Fiber: " + anil_check { Fiber.new { Fiber.yield 42 }.resume } +
+        "   Zlib: " + anil_check { Zlib::Inflate.inflate(Zlib::Deflate.deflate("ok")) }
+INFO << "Win32API: " + anil_check { Win32API.new("user32", "GetSystemMetrics", "i", "i").call(0) }
+INFO << "Leer: #{load_status}   Escribir: #{write_status}"
+
+# --- Pantalla ---
+Font.default_size = 18 if Font.respond_to?(:default_size=)
+
+bg = Sprite.new
+bg.bitmap = Bitmap.new(640, 480)
+bg.bitmap.fill_rect(0, 0, 640, 480, Color.new(20, 30, 70))
+bg.bitmap.fill_rect(0, 0, 640, 26, Color.new(60, 90, 170))
+bg.bitmap.font.size = 20
+bg.bitmap.draw_text(8, 2, 624, 22, "Anil Web — prueba del motor (Etapa 1)")
+
+text = Sprite.new
+text.bitmap = Bitmap.new(640, 300)
+text.y = 30
+text.z = 10
+
+def make_block(w, h, color, border)
+  b = Bitmap.new(w, h)
+  b.fill_rect(0, 0, w, h, border)
+  b.fill_rect(3, 3, w - 6, h - 6, color)
+  b
+end
+
+player = Sprite.new
+player.bitmap = make_block(32, 32, Color.new(255, 210, 40), Color.new(255, 255, 255))
+player.x = save[:x]
+player.y = save[:y]
+player.z = 50
+
+ball = Sprite.new
+ball.bitmap = make_block(16, 16, Color.new(80, 220, 120), Color.new(20, 90, 40))
+ball.x = 0
+ball.y = 440
+ball.z = 40
+ball_dx = 4
+
+stress = []
+stress_bitmap = make_block(16, 16, Color.new(200, 80, 200), Color.new(90, 20, 90))
+message = "Flechas: mover · Correr: rápido · A: guardar (pita) · B: cargar · X: 300 sprites"
+
+frames = 0
+fps = 0.0
+t0 = anil_now
+redraw = true
+
+loop do
+  Graphics.update
+  Input.update
+
+  speed = Input.press?(Input::SHIFT) ? 8 : 4
+  player.x -= speed if Input.press?(Input::LEFT)
+  player.x += speed if Input.press?(Input::RIGHT)
+  player.y -= speed if Input.press?(Input::UP)
+  player.y += speed if Input.press?(Input::DOWN)
+  player.x = [[player.x, 0].max, 640 - 32].min
+  player.y = [[player.y, 30].max, 480 - 32].min
+
+  ball.x += ball_dx
+  ball_dx = -ball_dx if ball.x <= 0 || ball.x >= 640 - 16
+
+  stress.each_with_index do |s, i|
+    s.x = (s.x + 1 + i % 3) % 640
+  end
+
+  if Input.trigger?(Input::C)
+    save[:x] = player.x
+    save[:y] = player.y
+    save[:saved_at] = Time.now.strftime("%H:%M:%S")
+    Audio.se_play("Audio/SE/guardar", 80) rescue nil
+    message = "Guardar: " + anil_check do
+      File.open(SAVE_FILE, "wb") { |f| Marshal.dump(save, f) }
+      "posición #{save[:x]},#{save[:y]} a las #{save[:saved_at]}"
+    end
+    redraw = true
+  elsif Input.trigger?(Input::B)
+    Audio.se_play("Audio/SE/cargar", 80) rescue nil
+    message = "Cargar: " + anil_check do
+      data = File.open(SAVE_FILE, "rb") { |f| Marshal.load(f) }
+      player.x = data[:x]
+      player.y = data[:y]
+      "posición #{data[:x]},#{data[:y]} (guardada #{data[:saved_at] || '-'})"
+    end
+    redraw = true
+  elsif Input.trigger?(Input::X)
+    if stress.empty?
+      300.times do |i|
+        s = Sprite.new
+        s.bitmap = stress_bitmap
+        s.x = (i * 37) % 640
+        s.y = 330 + (i * 13) % 100
+        s.z = 20
+        stress << s
+      end
+    else
+      stress.each(&:dispose)
+      stress.clear
+    end
+    redraw = true
+  end
+
+  frames += 1
+  now = anil_now
+  if now - t0 >= 1.0
+    fps = frames / (now - t0)
+    frames = 0
+    t0 = now
+    redraw = true
+  end
+
+  next unless redraw
+  redraw = false
+  b = text.bitmap
+  b.clear
+  b.font.size = 18
+  y = 0
+  INFO.each do |line|
+    b.draw_text(8, y, 624, 22, line)
+    y += 22
+  end
+  y += 6
+  b.font.color = Color.new(255, 230, 120)
+  b.draw_text(8, y, 624, 22, format("FPS: %.1f (objetivo %d)   Sprites extra: %d", fps, Graphics.frame_rate, stress.size))
+  y += 22
+  b.draw_text(8, y, 624, 22, "Arranques: #{save[:boots]}  (si sube al recargar la página, las partidas persisten)")
+  y += 22
+  b.draw_text(8, y, 624, 22, "Cuadrado: #{player.x},#{player.y}   Frames totales: #{Graphics.frame_count}")
+  y += 28
+  b.font.color = Color.new(255, 255, 255)
+  b.draw_text(8, y, 624, 22, message)
+end

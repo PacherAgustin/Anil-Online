@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Añil Web</title>
+    <script src="coi-serviceworker.min.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Añil Web</h1>
+      <p class="muted">Etapa 1 — motor mínimo (mkxp-z + Ruby en WebAssembly). Todavía no carga Pokémon Añil: solo un proyecto de prueba propio.</p>
+
+      <h2>1. Diagnóstico</h2>
+      <a class="btn secondary" href="diag.html">Ver diagnóstico del navegador</a>
+
+      <h2>2. Probar el motor</h2>
+      <a class="btn" href="play.html?v=threaded">Motor con hilos (threaded + OPFS)</a>
+      <a class="btn" href="play.html?v=unthreaded">Motor sin hilos (unthreaded)</a>
+      <p class="muted">Si una variante no arranca, probá la otra. La primera vez la página se recarga sola una vez (es normal).</p>
+
+      <h2>Versión</h2>
+      <pre id="info">cargando…</pre>
+    </main>
+    <script type="module" src="/src/index.js"></script>
+  </body>
+</html>

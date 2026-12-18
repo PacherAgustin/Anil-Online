@@ -1,0 +1,254 @@
+name: Compilar y publicar
+
+# Compila mkxp-z (libretro, Emscripten) + RetroArch web, arma el sitio y lo publica en GitHub Pages.
+# Las versiones de todo están FIJADAS en versions.env (no se actualizan solas).
+# El motor se guarda en caché: si versions.env y CORE_RECIPE no cambian, no se recompila.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Subir este número cuando cambien las opciones de compilación del motor (fuerza recompilar).
+  CORE_RECIPE: "1"
+
+jobs:
+  sandbox:
+    name: Sandbox Ruby (WASI)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Cargar versiones fijadas
+        run: grep -E '^[A-Z0-9_]+=' versions.env | tee -a "$GITHUB_ENV"
+
+      - name: Restaurar sandbox de la caché
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: sandbox-out
+          key: sandbox-${{ env.MKXPZ_COMMIT }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ env.CORE_RECIPE }}
+
+      - name: Instalar dependencias
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binaryen ccache cmake diffutils git make meson ruby universal-ctags gcc g++ curl
+
+      - name: Instalar WASI SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl --retry 5 -Lo "$RUNNER_TEMP/wasi-sdk.tar.gz" "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sdk-${WASI_SDK_VERSION}.0-x86_64-linux.tar.gz"
+          mkdir "$RUNNER_TEMP/wasi-sdk"
+          tar -xzf "$RUNNER_TEMP/wasi-sdk.tar.gz" -C "$RUNNER_TEMP/wasi-sdk" --strip-components=1
+
+      - name: Checkout mkxp-z (commit fijado)
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.MKXPZ_REPO }}
+          ref: ${{ env.MKXPZ_COMMIT }}
+          path: mkxp-z
+
+      - name: Compilar sandbox
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: mkxp-z
+        run: |
+          meson setup --prefix "$GITHUB_WORKSPACE/sandbox-out" --buildtype release -Dlibretro=true -Dsandbox_only=true -Dwasi_sdk_path="$RUNNER_TEMP/wasi-sdk" build
+          ninja -C build
+          meson install -C build --no-rebuild --tags mkxp-z-sandbox
+          ls -la "$GITHUB_WORKSPACE/sandbox-out"
+
+      - name: Subir sandbox
+        uses: actions/upload-artifact@v7
+        with:
+          name: sandbox
+          path: sandbox-out
+          retention-days: 3
+
+  core:
+    name: Core ${{ matrix.variant }}
+    needs: sandbox
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: threaded
+            meson_threaded: "true"
+            retroarch_flags: HAVE_THREADS=1 PROXY_TO_PTHREAD=1 HAVE_AUDIOWORKLET=1 HAVE_RWEBAUDIO=0 HAVE_AL=0 HAVE_WASMFS=1 HAVE_EXTRA_WASMFS=1
+          - variant: unthreaded
+            meson_threaded: "false"
+            retroarch_flags: HAVE_THREADS=0 PROXY_TO_PTHREAD=0 HAVE_AUDIOWORKLET=0 HAVE_RWEBAUDIO=1 HAVE_AL=1 HAVE_WASMFS=0 HAVE_EXTRA_WASMFS=0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Cargar versiones fijadas
+        run: grep -E '^[A-Z0-9_]+=' versions.env | tee -a "$GITHUB_ENV"
+
+      - name: Restaurar core de la caché
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: core-out
+          key: core-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-${{ env.RETROARCH_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ env.CORE_RECIPE }}
+
+      - name: Instalar dependencias
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache cmake git meson gcc g++ curl
+
+      - name: Instalar Emscripten SDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: ${{ env.EMSDK_VERSION }}
+
+      - name: Checkout mkxp-z (commit fijado)
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.MKXPZ_REPO }}
+          ref: ${{ env.MKXPZ_COMMIT }}
+          path: mkxp-z
+
+      - name: Descargar sandbox
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: sandbox
+          path: mkxp-z/build-sandbox
+
+      - name: Compilar core mkxp-z (Emscripten ${{ matrix.variant }})
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: mkxp-z
+        run: |
+          cat > "$RUNNER_TEMP/cross.toml" <<CROSS
+          [binaries]
+          c = ['emcc']
+          cpp = ['em++']
+          ar = 'emar'
+          cmake = 'cmake'
+          [host_machine]
+          system = 'emscripten'
+          cpu_family = 'wasm32'
+          cpu = 'wasm32'
+          endian = 'little'
+          [properties]
+          cmake_toolchain_file = '$(em-config EMSCRIPTEN_ROOT)/cmake/Modules/Platform/Emscripten.cmake'
+          CROSS
+          sed -i 's/^ *//' "$RUNNER_TEMP/cross.toml"
+          cat "$RUNNER_TEMP/cross.toml"
+          meson setup --prefix "$PWD/build/artifact" --cross-file "$RUNNER_TEMP/cross.toml" --buildtype release -Db_lto=true -Dlibretro=true -Dlibretro_save_states=true -Dsandbox_path=build-sandbox -Demscripten_threaded=${{ matrix.meson_threaded }} build
+          ninja -C build
+          meson install -C build --no-rebuild --tags mkxp-z
+          ls -la build/artifact
+
+      - name: Checkout RetroArch (commit fijado)
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.RETROARCH_REPO }}
+          ref: ${{ env.RETROARCH_COMMIT }}
+          path: retroarch
+          submodules: recursive
+
+      - name: Compilar RetroArch web con el core
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mv mkxp-z/build/artifact/mkxp-z_libretro_emscripten.a retroarch/libretro_emscripten.a
+          emmake make -C retroarch -f Makefile.emscripten -j"$(nproc)" LIBRETRO=mkxp-z ${{ matrix.retroarch_flags }}
+          mkdir -p core-out
+          mv retroarch/mkxp-z_libretro.js retroarch/mkxp-z_libretro.wasm core-out/
+          ls -la core-out
+
+      - name: Subir core
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-${{ matrix.variant }}
+          path: core-out
+          retention-days: 7
+
+  site:
+    name: Armar sitio
+    needs: core
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Cargar versiones fijadas
+        run: grep -E '^[A-Z0-9_]+=' versions.env | tee -a "$GITHUB_ENV"
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Compilar la página
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Armar el juego de prueba
+        run: |
+          which ruby zip || (sudo apt-get update && sudo apt-get install -y ruby zip)
+          mkdir -p web/dist/games
+          ruby test-game/build.rb web/dist/games/anil-prueba.mkxpz
+
+      - name: Descargar core threaded
+        uses: actions/download-artifact@v8
+        with:
+          name: core-threaded
+          path: web/dist/cores/threaded
+
+      - name: Descargar core unthreaded
+        uses: actions/download-artifact@v8
+        with:
+          name: core-unthreaded
+          path: web/dist/cores/unthreaded
+
+      - name: Generar build-info.json
+        working-directory: web
+        run: node scripts/build-info.mjs dist && find dist -type f | sort && du -sh dist
+
+      - name: Subir sitio
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/dist
+          retention-days: 30
+
+  deploy:
+    name: Publicar en GitHub Pages
+    needs: site
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configurar Pages
+        uses: actions/configure-pages@v6
+
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v5

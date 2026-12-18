@@ -1,0 +1,39 @@
+# Genera Data/Scripts.rxdata (formato RPG Maker XP) a partir de scripts/*.rb
+# y empaqueta el juego como .mkxpz (zip sin compresión).
+# Uso: ruby build.rb <salida.mkxpz>
+require "zlib"
+require "fileutils"
+require "tmpdir"
+
+dir = File.expand_path(__dir__)
+out = File.expand_path(ARGV[0] || "anil-prueba.mkxpz")
+stage = File.join(Dir.mktmpdir("anil-test-game"), "game")
+FileUtils.rm_rf(stage)
+FileUtils.mkdir_p(File.join(stage, "Data"))
+
+scripts = Dir[File.join(dir, "scripts", "*.rb")].sort.each_with_index.map do |path, i|
+  code = File.read(path, encoding: "UTF-8")
+  [i + 1, File.basename(path, ".rb"), Zlib::Deflate.deflate(code)]
+end
+File.binwrite(File.join(stage, "Data", "Scripts.rxdata"), Marshal.dump(scripts))
+FileUtils.cp(File.join(dir, "Game.ini"), stage)
+
+# Sonido propio generado acá (onda senoidal, sin copyright) para probar el audio.
+def write_beep(path, freq, secs, rate = 22050)
+  n = (secs * rate).to_i
+  samples = (0...n).map do |i|
+    env = [1.0, (n - i) / (rate * 0.03)].min # fade-out corto, evita el "click"
+    (Math.sin(2 * Math::PI * freq * i / rate) * 12000 * env).round
+  end
+  data = samples.pack("s<*")
+  header = ["RIFF", 36 + data.bytesize, "WAVE", "fmt ", 16, 1, 1, rate, rate * 2, 2, 16, "data", data.bytesize]
+    .pack("a4Va4a4VvvVVvva4V")
+  FileUtils.mkdir_p(File.dirname(path))
+  File.binwrite(path, header + data)
+end
+write_beep(File.join(stage, "Audio", "SE", "guardar.wav"), 880, 0.15)
+write_beep(File.join(stage, "Audio", "SE", "cargar.wav"), 440, 0.15)
+
+FileUtils.rm_f(out)
+Dir.chdir(stage) { system("zip", "-0", "-r", "-X", out, ".", exception: true) }
+puts "OK: #{out} (#{File.size(out)} bytes, #{scripts.size} script(s))"

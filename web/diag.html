@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Añil Web — diagnóstico</title>
+    <script src="coi-serviceworker.min.js"></script>
+  </head>
+  <body>
+    <main>
+      <p><a href="./">← Inicio</a></p>
+      <h1>Diagnóstico</h1>
+      <p class="muted">Revisa lo que el motor necesita. Al terminar, tocá “Copiar resultados” y pegalos en el chat.</p>
+      <button class="btn" id="copy" disabled>Copiar resultados</button>
+      <table><tbody id="results"></tbody></table>
+
+      <h2>Pruebas opcionales</h2>
+      <p class="muted">Reservan memoria de verdad; si Safari cierra la pestaña, ya sabemos el límite (avisame cuál fue la última que pasó).</p>
+      <button class="btn secondary" id="grow">Probar crecer memoria (256 MB → 1.5 GB)</button>
+      <button class="btn secondary" id="persist">Pedir almacenamiento persistente</button>
+      <pre id="extra"></pre>
+    </main>
+    <script type="module" src="/src/diag.js"></script>
+  </body>
+</html>
