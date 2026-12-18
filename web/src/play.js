@@ -230,6 +230,17 @@ function setupPad(nostalgist) {
   $("pad").hidden = false;
 }
 
+// Error del motor ya iniciado: mostrarlo en pantalla en vez de dejarla en negro.
+function engineError(msg) {
+  phase("error");
+  console.error(msg);
+  setStatus("❌ " + msg);
+  $("progress").hidden = true;
+  $("start").hidden = true;
+  $("pad").hidden = true;
+  $("overlay").hidden = false;
+}
+
 // ---------- Principal ----------
 async function main() {
   if (!ensureIsolation()) return;
@@ -295,7 +306,15 @@ async function main() {
         onRuntimeInitialized: () => phase("emscripten runtime inicializado"),
         setStatus: (t) => t && console.log("[emscripten] " + t),
         print: (t) => console.log(t),
-        printErr: (t) => console.warn(t),
+        printErr: (t) => {
+          console.warn(t);
+          if (/Failed to initialize webgl/i.test(t)) {
+            engineError(
+              "El motor no pudo iniciar los gráficos (WebGL) desde su hilo.\n" +
+                "Probá «Motor sin hilos» y mandame el Log (botón arriba a la derecha).",
+            );
+          }
+        },
         onAbort: (what) => {
           console.error("El motor abortó:", what);
           setStatus("❌ El motor se detuvo: " + what);

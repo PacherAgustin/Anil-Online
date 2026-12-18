@@ -89,7 +89,9 @@ async function session(context, query, t0, label) {
     const status = await page.textContent("#status");
     if (status.startsWith("❌")) throw new Error(status);
     await page.click("#start");
-    for (let i = 0; i < 240 && !logs.some((l) => l.includes("[juego] FPS")); i++) await page.waitForTimeout(500);
+    const stop = (l) => l.includes("[juego] FPS") || /Failed to initialize webgl|El motor no pudo|❌/.test(l);
+    for (let i = 0; i < 240 && !logs.some(stop); i++) await page.waitForTimeout(500);
+    if (!logs.some((l) => l.includes("[juego] FPS"))) throw new Error("el juego no arrancó: " + (logs.find((l) => /Failed to initialize webgl|❌/.test(l)) || "sin FPS en 2 min"));
     await page.waitForTimeout(8000);
     const press = async (b, ms = 150) => {
       await page.evaluate((b) => window.__nostalgist.pressDown(b), b);

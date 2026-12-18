@@ -243,20 +243,40 @@ jobs:
         working-directory: web
         run: node scripts/build-info.mjs dist && find dist -type f | sort && du -sh dist
 
-      - name: Prueba automática del motor (Chromium y WebKit)
-        continue-on-error: true
-        timeout-minutes: 25
-        working-directory: web
-        run: |
-          npm install --no-save playwright@1.66.1
-          npx playwright install --with-deps chromium webkit
-          node scripts/smoke.mjs dist
-
       - name: Subir sitio
         uses: actions/upload-pages-artifact@v5
         with:
           path: web/dist
           retention-days: 30
+
+  smoke:
+    # Corre en paralelo con la publicación (no la demora). El resultado se lee en el log de este job.
+    name: Prueba automática del motor
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Descargar el sitio armado
+        uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: pages-artifact
+
+      - name: Probar en Chromium y WebKit
+        working-directory: web
+        run: |
+          mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
+          npm install --no-save playwright@1.66.1
+          npx playwright install --with-deps chromium webkit
+          node scripts/smoke.mjs dist
 
   deploy:
     name: Publicar en GitHub Pages
