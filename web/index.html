@@ -19,17 +19,21 @@
   <body>
     <main>
       <h1>Añil Web</h1>
-      <p class="muted">Etapa 1 — motor mínimo (mkxp-z + Ruby en WebAssembly). Todavía no carga Pokémon Añil: solo un proyecto de prueba propio.</p>
+      <p class="muted">Etapas 2+3 — cargar tu juego (Pokémon Añil u otro de Essentials) desde un .zip y jugarlo con
+        el motor mkxp-z + Ruby en WebAssembly. Ningún archivo de juegos está en esta página: el .zip lo elegís vos
+        y queda guardado solo en tu iPhone.</p>
 
-      <h2>1. Diagnóstico</h2>
-      <a class="btn secondary" href="diag.html">Ver diagnóstico del navegador</a>
+      <h2>1. Tu juego</h2>
+      <a class="btn" href="play.html?v=threaded">🎮 Mi juego (elegir el .zip / jugar)</a>
+      <p class="muted">La primera vez elegís el .zip desde la app Archivos; se descomprime una sola vez (puede tardar unos
+        minutos con un juego grande: no bloquees la pantalla). Después entra directo. Las partidas no se borran al cambiar de juego.
+        La primera vez la página se recarga sola una vez (es normal).</p>
 
-      <h2>2. Probar el motor</h2>
-      <a class="btn" href="play.html?v=threaded">Motor con hilos (threaded + OPFS) — recomendado</a>
-      <a class="btn secondary" href="play.html?v=unthreaded">Motor sin hilos (unthreaded)</a>
-      <a class="btn secondary" href="play.html?v=threaded&opfs=0">Motor con hilos, sin OPFS (diagnóstico)</a>
-      <p class="muted">En el iPhone 14 Plus andan los dos; el motor con hilos mantiene 60 FPS incluso con 300 sprites.
-        Si una variante no arranca, probá la otra. La primera vez la página se recarga sola una vez (es normal).</p>
+      <h2>2. Pruebas del motor</h2>
+      <a class="btn secondary" href="play.html?v=threaded&game=prueba">Juego de prueba — motor con hilos (threaded + OPFS)</a>
+      <a class="btn secondary" href="play.html?v=unthreaded">Juego de prueba — motor sin hilos (unthreaded)</a>
+      <a class="btn secondary" href="play.html?v=threaded&game=prueba&opfs=0">Juego de prueba — con hilos, sin OPFS (diagnóstico)</a>
+      <a class="btn secondary" href="diag.html">Diagnóstico del navegador</a>
 
       <h2>Versión</h2>
       <pre id="info">cargando…</pre>

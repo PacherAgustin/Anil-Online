@@ -1,7 +1,8 @@
 // Prueba automática del motor en el CI: sirve dist/ con cabeceras COOP/COEP reales, abre
 // play.html en Chromium y WebKit (el motor de Safari), toca "empezar", espera y revisa que se
 // dibuje la pantalla del juego de prueba. Imprime el log completo para depurar sin el iPhone.
-// Uso: node scripts/smoke.mjs dist   (requiere el paquete "playwright" y sus navegadores)
+// Uso: node scripts/smoke.mjs dist [juego-para-subir.zip]   (requiere el paquete "playwright" y sus navegadores)
+// Con el .zip, prueba también "Elegir el .zip del juego" (descompresión a OPFS y arranque desde la carpeta).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
@@ -9,6 +10,7 @@ import { inflateSync } from "node:zlib";
 import { chromium, webkit } from "playwright";
 
 const root = process.argv[2] || "dist";
+const UPLOAD_ZIP = process.argv[3] || "";
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm" };
 const server = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -69,7 +71,7 @@ function colorStats(png) {
 
 // Una "sesión": abre play.html, toca empezar, prueba el menú (Menú → Guardar partida) y la cruceta,
 // y devuelve los colores de la captura + todo el texto de consola.
-async function session(context, query, t0, label) {
+async function session(context, query, t0, label, upload) {
   const page = await context.newPage();
   const logs = [];
   const log = (t) => {
@@ -81,6 +83,15 @@ async function session(context, query, t0, label) {
   page.on("worker", (w) => w.on("console", (m) => log(`[worker] ${m.type()}: ${m.text()}`)));
   try {
     await page.goto(`http://localhost:8123/play.html?${query}`);
+    if (upload) {
+      // 1ª vez: no hay juego → "Elegir el .zip del juego". 2ª vez (recarga): ya está instalado.
+      await page.waitForFunction(
+        () => !document.getElementById("pick").hidden || !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"),
+        null,
+        { timeout: 120000, polling: 250 },
+      );
+      if (!(await page.isHidden("#pick"))) await page.setInputFiles("#file", upload);
+    }
     await page.waitForFunction(
       () => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"),
       null,
@@ -121,12 +132,13 @@ async function session(context, query, t0, label) {
 }
 
 const CASES = [
-  ["chromium", chromium, "v=threaded"],
-  ["chromium", chromium, "v=threaded&wasmmem=0"], // memoria del core (2 GB), para comparar si vuelve el cuelgue ocasional
+  ["chromium", chromium, "v=threaded", UPLOAD_ZIP], // juego del usuario: sube el .zip y arranca desde OPFS
+  ["chromium", chromium, "v=threaded&game=prueba"],
+  ["chromium", chromium, "v=threaded&game=prueba&wasmmem=0"], // memoria del core (2 GB), para comparar si vuelve el cuelgue ocasional
   ["chromium", chromium, "v=unthreaded"],
   ["webkit", webkit, "v=threaded&opfs=0"], // el WebKit de Playwright en Linux no deja usar OPFS
   ["webkit", webkit, "v=unthreaded"],
-];
+].filter((c) => c.length < 4 || c[3]);
 const results = [];
 for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await btype.launch();
@@ -143,21 +155,25 @@ for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]]) {
     await browser.close();
   }
 }
-for (const [bname, btype, query] of CASES) {
-  const name = `${bname} ${query}`;
+for (const [bname, btype, query, upload] of CASES) {
+  const name = `${bname} ${query}` + (upload ? " (subir .zip)" : "");
   console.log(`\n==================== ${name} ====================`);
   const t0 = Date.now();
   const browser = await btype.launch();
   const context = await browser.newContext({ viewport: { width: 926, height: 428 } });
   const checks = [];
   try {
-    const a = await session(context, query, t0, "1ª");
+    const a = await session(context, query, t0, "1ª", upload);
     checks.push(`${a.st.blueFraction > 0.2 ? "✅" : "❌"} dibuja (azul ${a.st.fondoAzul})`);
     checks.push(`${/\[juego\] Ruby 3\./.test(a.logs) ? "✅" : "❌"} Ruby 3`);
     checks.push(`${/\[juego\] FPS (5\d|6\d)/.test(a.logs) ? "✅" : "❌"} FPS≥50 (${(a.logs.match(/\[juego\] FPS [\d.]+/g) || ["?"]).pop()})`);
     checks.push(`${/Guardar partida: OK/.test(a.logs) ? "✅" : "❌"} menú → Guardar partida`);
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
-    const b = await session(context, query, t0, "2ª");
+    checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
+    checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
+    checks.push(`${/HTTPLite \(sin red\): ERROR RuntimeError/.test(a.logs) ? "✅" : "❌"} HTTPLite falso`);
+    if (upload) checks.push(`${/\[zip\] Extraído en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\/Game\.ini/.test(a.logs) ? "✅" : "❌"} .zip descomprimido y abierto desde OPFS`);
+    const b = await session(context, query, t0, "2ª", upload);
     checks.push(`${/\[juego\] Arranques: 2/.test(b.logs) ? "✅" : "❌"} persiste al recargar (${(b.logs.match(/\[juego\] Arranques: \d+/) || ["?"])[0]})`);
     checks.push(`${/Cargar partida|\[juego\] Leer: OK \(leído\)/.test(b.logs) ? "✅" : "❌"} lee la partida guardada`);
   } catch (e) {

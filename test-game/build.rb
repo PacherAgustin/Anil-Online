@@ -1,6 +1,8 @@
 # Genera Data/Scripts.rxdata (formato RPG Maker XP) a partir de scripts/*.rb
 # y empaqueta el juego como .mkxpz (zip sin compresión).
-# Uso: ruby build.rb <salida.mkxpz>
+# Uso: ruby build.rb <salida.mkxpz> [salida-para-subir.zip]
+#   El 2º archivo es un .zip normal (comprimido, con una carpeta adentro), como el que sube el usuario
+#   desde el iPhone: la prueba automática lo usa para probar "Elegir el .zip del juego".
 require "zlib"
 require "fileutils"
 require "tmpdir"
@@ -39,3 +41,14 @@ write_beep(File.join(stage, "Audio", "SE", "cargar.wav"), 440, 0.15)
 FileUtils.rm_f(out)
 Dir.chdir(stage) { system("zip", "-0", "-r", "-X", out, ".", exception: true) }
 puts "OK: #{out} (#{File.size(out)} bytes, #{scripts.size} script(s))"
+
+if ARGV[1]
+  upload = File.expand_path(ARGV[1])
+  FileUtils.rm_f(upload)
+  parent = File.dirname(stage)
+  FileUtils.mv(stage, File.join(parent, "Anil Prueba"))
+  # Un .exe falso para verificar que la página lo saltea (no hace falta en el navegador)
+  File.binwrite(File.join(parent, "Anil Prueba", "Game.exe"), "MZ")
+  Dir.chdir(parent) { system("zip", "-r", "-X", upload, "Anil Prueba", exception: true) }
+  puts "OK: #{upload} (#{File.size(upload)} bytes)"
+end

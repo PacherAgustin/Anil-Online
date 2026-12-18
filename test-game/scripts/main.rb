@@ -48,6 +48,12 @@ INFO << "Carpeta de datos: " + anil_check { SAVE_DIR.inspect }
 INFO << "Fiber: " + anil_check { Fiber.new { Fiber.yield 42 }.resume } +
         "   Zlib: " + anil_check { Zlib::Inflate.inflate(Zlib::Deflate.deflate("ok")) }
 INFO << "Win32API: " + anil_check { Win32API.new("user32", "GetSystemMetrics", "i", "i").call(0) }
+INFO << "Game.ini vía Win32API: " + anil_check {
+  buf = "\0" * 64
+  n = Win32API.new("kernel32", "GetPrivateProfileString", "pppplp", "l").call("Game", "Title", "", buf, 64, ".\\Game.ini")
+  buf[0, n].inspect
+}
+INFO << "HTTPLite (sin red): " + anil_check { HTTPLite.get("https://example.com/") }
 INFO << "Leer: #{load_status}   Escribir: #{write_status}"
 
 def anil_log(msg)

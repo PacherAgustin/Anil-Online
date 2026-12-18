@@ -17,13 +17,15 @@
     <div id="overlay">
       <div id="status">Cargando…</div>
       <div id="progress"><div id="bar"></div></div>
+      <label class="btn" id="pick" hidden>📦 Elegir el .zip del juego<input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
       <button class="btn" id="start" hidden>▶ Tocá para empezar</button>
+      <button class="btn secondary" id="change" hidden>Cambiar de juego (otro .zip)</button>
       <a class="btn secondary" id="back" href="./">Volver</a>
     </div>
 
     <div id="topbar">
       <a href="./">✕</a>
-      <span id="variant"></span>
+      <span><span id="variant"></span> <span id="mem"></span></span>
       <button id="logbtn">Log</button>
     </div>
 
@@ -40,6 +42,12 @@
         <button data-b="b" class="b">B</button>
         <button data-b="a" class="a">A</button>
       </div>
+    </div>
+
+    <!-- Cuadros de mensaje del juego (print/msgbox, errores de scripts): mkxp-z en libretro solo los escribe en el log -->
+    <div id="toast" hidden>
+      <pre id="toasttext"></pre>
+      <button id="toastclose">Cerrar</button>
     </div>
 
     <div id="log" hidden>

@@ -4,6 +4,9 @@ import { Nostalgist } from "nostalgist";
 import { getBuildInfo, short } from "./build-info.js";
 import { installLog } from "./log.js";
 import { restoreSaves, startSaveSync } from "./save-sync.js";
+import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
+// Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
+import compatRb from "../compat/zz-anil-web.rb?raw";
 
 installLog();
 
@@ -12,9 +15,16 @@ const VARIANT = params.get("v") === "unthreaded" ? "unthreaded" : "threaded";
 const THREADED = VARIANT === "threaded";
 // ?mem=1024 → fuerza el máximo de memoria de WebAssembly (en MB) del motor threaded (riesgo R1).
 const MEM_MB = parseInt(params.get("mem") || "", 10) || 0;
+let MEM_MAX_MB = 0; // máximo de memoria que se pudo reservar (para el informe de memoria)
 // ?opfs=0 (solo threaded): no usar OPFS; el juego va en memoria. Sirve para aislar problemas.
 const USE_OPFS = THREADED && params.get("opfs") !== "0";
-const GAME_FILE = "anil-prueba.mkxpz";
+// ?game=prueba → juego de prueba propio (Etapa 1). Si no, el juego que subió el usuario (.zip → OPFS),
+// que solo se puede con OPFS (motor con hilos).
+const USER_GAME = USE_OPFS && params.get("game") !== "prueba";
+const TEST_GAME_FILE = "anil-prueba.mkxpz";
+const COMPAT_NAME = "zz-anil-web.rb";
+// Opción del core que activa un script de precarga: "mkxp-z_preload-" + nombre en hexadecimal.
+const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -51,7 +61,7 @@ function fail(msg, err) {
   throw new Error(msg);
 }
 
-$("variant").textContent = THREADED ? (USE_OPFS ? "threaded + OPFS" : "threaded sin OPFS") : "unthreaded";
+$("variant").textContent = (THREADED ? (USE_OPFS ? "threaded + OPFS" : "threaded sin OPFS") : "unthreaded") + (USER_GAME ? "" : " · prueba");
 if (MEM_MB) $("variant").textContent += ` · máx ${MEM_MB} MB`;
 
 // Evitar que el "back-forward cache" de Safari restaure una página a medio cargar
@@ -125,6 +135,7 @@ function createSharedMemory() {
   for (const mb of tries) {
     try {
       const mem = new WebAssembly.Memory({ initial: (WASM_INITIAL_MB * 1024 * 1024) / 65536, maximum: (mb * 1024 * 1024) / 65536, shared: true });
+      MEM_MAX_MB = mb;
       console.log(`Memoria wasm: compartida, máximo ${mb} MB` + (errors.length ? ` (antes falló: ${errors.join(", ")})` : ""));
       return mem;
     } catch (e) {
@@ -253,47 +264,166 @@ function engineError(msg) {
 
 let engineLines = 0; // líneas que escribió el motor (para detectar si se quedó sin arrancar)
 
+// ---------- 5. Cuadros de mensaje del juego (print / msgbox) ----------
+// mkxp-z en libretro no muestra los cuadros de mensaje: solo los escribe en el log como
+// "[mkxp-z msgbox] …" (ahí aparecen también los errores de los scripts). Los mostramos en pantalla.
+let toastLines = [];
+document.getElementById("toastclose").onclick = () => ($("toast").hidden = true);
+let toastTimer = 0;
+function onEngineLine(t) {
+  const m = /\[mkxp-z msgbox\] ?(.*)$/.exec(t);
+  if (!m) return;
+  toastLines.push(m[1]);
+  if (toastLines.length > 14) toastLines = toastLines.slice(-14);
+  $("toasttext").textContent = toastLines.join("\n");
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toastLines = []), 1500); // líneas seguidas = el mismo mensaje
+}
+
+// ---------- 6. Memoria (para medir cuánto usa el juego) ----------
+let memTimer = 0;
+function startMemoryReport(mem) {
+  if (!mem || memTimer) return;
+  let peak = 0;
+  const report = () => {
+    const mb = Math.round(mem.buffer.byteLength / 1048576);
+    if (mb > peak) {
+      peak = mb;
+      console.log(`Memoria wasm: ${mb} MB (máximo permitido ${MEM_MAX_MB} MB)`);
+    }
+    $("mem").textContent = `${mb} MB`;
+  };
+  report();
+  memTimer = setInterval(report, 5000);
+}
+
+// ---------- 7. Juego del usuario: elegir el .zip ----------
+const fmtMB = (b) => `${(b / 1048576).toFixed(0)} MB`;
+
+// Muestra el menú del juego instalado (o "elegí tu .zip") y resuelve cuando hay un juego instalado.
+async function chooseGame() {
+  phase("menú del juego");
+  $("progress").hidden = true;
+  let error = "";
+  for (;;) {
+    const game = await getInstalledGame();
+    if (game) return game;
+    phase("menú del juego");
+    setStatus(
+      (error ? "❌ " + error + "\n\nProbá de nuevo. Si vuelve a fallar, tocá «Log» y copiámelo.\n\n" : "Todavía no cargaste ningún juego.\n\n") +
+        "Elegí el .zip del juego (por ejemplo, Pokémon Añil) desde la app Archivos.\n" +
+        "Se descomprime una sola vez y queda guardado en el iPhone.",
+    );
+    $("pick").hidden = false;
+    await new Promise((resolve) => ($("file").onchange = resolve));
+    $("pick").hidden = true;
+    const file = $("file").files?.[0];
+    $("file").value = "";
+    if (file) error = await runInstall(file);
+  }
+}
+
+// Devuelve "" si salió bien, o el mensaje de error.
+async function runInstall(file) {
+  phase("descomprimiendo");
+  $("progress").hidden = false;
+  setProgress(0);
+  setStatus(`Descomprimiendo ${file.name} (${fmtMB(file.size)})…\nNo bloquees la pantalla ni cambies de app hasta que termine.`);
+  let wake = null;
+  try {
+    wake = await navigator.wakeLock?.request("screen");
+  } catch {
+    /* sin wake lock */
+  }
+  const t0 = Date.now();
+  try {
+    const info = await installGame(file, ({ done, total, name }) => {
+      setProgress(total ? done / total : 0);
+      const secs = (Date.now() - t0) / 1000;
+      const eta = done > 0 && total > done ? Math.round(((total - done) * secs) / done) : 0;
+      setStatus(
+        `Descomprimiendo ${file.name}…\n${fmtMB(done)} de ${fmtMB(total)}` +
+          (eta ? ` · faltan ~${eta} s` : "") +
+          `\n${name ? name.slice(-60) : ""}\nNo bloquees la pantalla ni cambies de app hasta que termine.`,
+      );
+    });
+    console.log(`Juego instalado: «${info.title}» · ${info.files} archivos · ${fmtMB(info.bytes)} · ${info.seconds.toFixed(1)} s`);
+    try {
+      const persisted = await navigator.storage.persist?.();
+      const est = await navigator.storage.estimate?.();
+      console.log(`Almacenamiento persistente: ${persisted} · usado ${est ? fmtMB(est.usage) : "?"} de ${est ? fmtMB(est.quota) : "?"}`);
+    } catch {
+      /* nada */
+    }
+    return "";
+  } catch (e) {
+    console.error("Falló la descompresión:", e?.message || e);
+    $("progress").hidden = true;
+    return String(e?.message || e);
+  } finally {
+    wake?.release?.().catch?.(() => {});
+  }
+}
+
 // ---------- Principal ----------
 async function main() {
   if (!ensureIsolation()) return;
 
-  console.log(`Variante: ${VARIANT} · crossOriginIsolated=${window.crossOriginIsolated} · UA: ${navigator.userAgent}`);
+  console.log(`Variante: ${VARIANT} · juego: ${USER_GAME ? "del usuario" : "de prueba"} · crossOriginIsolated=${window.crossOriginIsolated} · UA: ${navigator.userAgent}`);
   const info = await getBuildInfo();
   if (!info) fail("No se encontró build-info.json (¿el sitio terminó de publicarse?).");
   console.log(`Sitio ${short(info.site_commit)} · mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
 
+  let game = null;
+  if (USER_GAME) {
+    try {
+      game = await chooseGame();
+    } catch (e) {
+      fail("No se pudo usar el disco del navegador (OPFS): " + (e?.message || e), e);
+    }
+    console.log(`Juego: «${game.title}» (${game.zipName}, ${game.files} archivos, ${fmtMB(game.bytes)}, entrada ${game.entry})`);
+  }
+
   const files = {
     js: `cores/${VARIANT}/mkxp-z_libretro.js`,
     wasm: `cores/${VARIANT}/mkxp-z_libretro.wasm`,
-    game: `games/${GAME_FILE}`,
+    ...(USER_GAME ? {} : { game: `games/${TEST_GAME_FILE}` }),
   };
   const total = Object.values(files).reduce((s, f) => s + (info.files?.[f]?.size || 0), 0);
   let loaded = 0;
+  phase("descargando el motor");
+  $("progress").hidden = false;
+  setProgress(0);
   setStatus(`Descargando el motor (${(total / 1048576).toFixed(1)} MB)…`);
   const onBytes = (n) => {
     loaded += n;
     setProgress(total ? loaded / total : 0);
   };
   const url = (f) => `${f}?h=${(info.files?.[f]?.sha256 || info.site_commit || "").slice(0, 16)}`;
-  let coreJs, coreWasm, game;
+  let coreJs, coreWasm, testGame;
   try {
-    [coreJs, coreWasm, game] = await Promise.all([
+    [coreJs, coreWasm, testGame] = await Promise.all([
       fetchBlob(url(files.js), onBytes, "text/javascript"),
       fetchBlob(url(files.wasm), onBytes, "application/wasm"),
-      fetchBlob(url(files.game), onBytes, "application/octet-stream"),
+      files.game ? fetchBlob(url(files.game), onBytes, "application/octet-stream") : null,
     ]);
   } catch (e) {
     fail("Falló la descarga: " + e.message, e);
   }
-  console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B, juego ${game.size} B`);
+  console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B` + (testGame ? `, juego de prueba ${testGame.size} B` : ""));
 
   phase("descargas listas");
   if (USE_OPFS) {
-    setStatus("Copiando el juego de prueba al disco del navegador (OPFS)…");
+    setStatus("Preparando el disco del navegador (OPFS)…");
     try {
       for (const d of [SAVE_DIR, STATE_DIR, SYSTEM_DIR]) await opfsDir(d.slice(PERSIST.length));
-      const size = await opfsWrite("games/" + GAME_FILE, game);
-      console.log(`OPFS: games/${GAME_FILE} escrito (${size} B)`);
+      // Script de compatibilidad: carpeta de precarga de mkxp-z dentro de la carpeta "system" de RetroArch
+      await opfsWrite(SYSTEM_DIR.slice(PERSIST.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatRb]));
+      if (testGame) {
+        const size = await opfsWrite("games/" + TEST_GAME_FILE, testGame);
+        console.log(`OPFS: games/${TEST_GAME_FILE} escrito (${size} B)`);
+      }
     } catch (e) {
       fail("No se pudo usar OPFS: " + e.message, e);
     }
@@ -321,7 +451,7 @@ async function main() {
     nostalgist = await Nostalgist.prepare({
       element: "#canvas",
       core: { name: "mkxp-z", js: coreJs, wasm: coreWasm },
-      rom: USE_OPFS ? undefined : { fileName: GAME_FILE, fileContent: game },
+      rom: USE_OPFS ? undefined : { fileName: TEST_GAME_FILE, fileContent: testGame },
       emscriptenModule: {
         ...(wasmMemory ? { wasmMemory } : {}),
         preRun: [
@@ -332,12 +462,17 @@ async function main() {
         ],
         onRuntimeInitialized: () => phase("emscripten runtime inicializado"),
         setStatus: (t) => t && console.log("[emscripten] " + t),
-        print: (t) => (engineLines++, console.log(t)),
+        print: (t) => {
+          engineLines++;
+          console.log(t);
+          onEngineLine(t);
+        },
         // RetroArch escribe todo su log por stderr y cada línea ya dice [INFO]/[WARN]/[ERROR]:
         // se registra como línea normal (antes salía todo con un "WARN" delante).
         printErr: (t) => {
           engineLines++;
           console.log(t);
+          onEngineLine(t);
           if (/Failed to initialize webgl/i.test(t)) {
             engineError(
               "El motor no pudo iniciar los gráficos (WebGL) desde su hilo.\n" +
@@ -347,7 +482,7 @@ async function main() {
         },
         onAbort: (what) => {
           console.error("El motor abortó:", what);
-          setStatus("❌ El motor se detuvo: " + what);
+          setStatus("❌ El motor se detuvo: " + what + "\n\nTocá «Log» y copiámelo.");
           $("overlay").hidden = false;
         },
       },
@@ -370,6 +505,8 @@ async function main() {
       },
       retroarchCoreConfig: {
         "mkxp-z_saveStateSize": "256",
+        [COMPAT_OPTION]: "enabled", // activa zz-anil-web.rb
+        ...(params.get("debug") === "1" ? { "mkxp-z_debug": "enabled" } : {}),
       },
     });
   } catch (e) {
@@ -379,10 +516,13 @@ async function main() {
   phase("Nostalgist.prepare terminó");
   if (USE_OPFS) {
     const module = nostalgist.getEmscripten().Module;
-    module.arguments = [PERSIST + "/games/" + GAME_FILE];
+    module.arguments = [USER_GAME ? `${PERSIST}/game/${game.entry}` : `${PERSIST}/games/${TEST_GAME_FILE}`];
+    console.log("Contenido: " + module.arguments[0]);
   } else {
     try {
       const fs = nostalgist.getEmscriptenFS();
+      fs.mkdirTree(SYSTEM_DIR + "/mkxp-z/Scripts/Preload");
+      fs.writeFile(SYSTEM_DIR + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, compatRb);
       fs.mkdirTree(SAVE_DIR);
       fs.mkdirTree(STATE_DIR);
       const n = await restoreSaves(fs, SAVE_DIR);
@@ -396,9 +536,18 @@ async function main() {
 
   setProgress(1);
   $("progress").hidden = true;
-  setStatus("Listo.");
+  setStatus(USER_GAME ? `Listo: «${game.title}»` : "Listo.");
   phase("esperando toque");
+  $("start").textContent = USER_GAME ? `▶ Jugar «${game.title}»` : "▶ Tocá para empezar";
   $("start").hidden = false;
+  if (USER_GAME) {
+    $("change").hidden = false;
+    $("change").onclick = async () => {
+      if (!confirm(`¿Borrar «${game.title}» del iPhone y elegir otro .zip?\nLas partidas guardadas NO se borran.`)) return;
+      await forgetGame();
+      location.reload();
+    };
+  }
   $("start").onclick = async () => {
     $("overlay").hidden = true;
     phase("Nostalgist.start");
@@ -406,6 +555,7 @@ async function main() {
       const before = engineLines;
       await nostalgist.start();
       phase("jugando");
+      startMemoryReport(wasmMemory);
       setTimeout(() => {
         if (engineLines === before) console.warn("El motor no escribió nada 15 s después de empezar (¿hilo principal sin arrancar?)");
       }, 15000);

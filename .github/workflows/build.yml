@@ -6,7 +6,8 @@ name: Compilar y publicar
 
 on:
   push:
-    branches: [main]
+    # main publica en GitHub Pages; las ramas claude/** solo compilan y corren la prueba automática.
+    branches: [main, "claude/**"]
   workflow_dispatch:
 
 permissions:
@@ -274,9 +275,12 @@ jobs:
         working-directory: web
         run: |
           mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
+          # .zip del juego de prueba "como lo sube el usuario" (no se publica: solo para esta prueba)
+          which ruby zip || (sudo apt-get update && sudo apt-get install -y ruby zip)
+          ruby ../test-game/build.rb "$RUNNER_TEMP/prueba.mkxpz" "$RUNNER_TEMP/anil-prueba-subir.zip"
           npm install --no-save playwright@1.66.1
           npx playwright install --with-deps chromium webkit
-          node scripts/smoke.mjs dist
+          node scripts/smoke.mjs dist "$RUNNER_TEMP/anil-prueba-subir.zip"
 
   deploy:
     name: Publicar en GitHub Pages

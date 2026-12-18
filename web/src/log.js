@@ -44,7 +44,7 @@ function push(line) {
 
 // Líneas del motor (empiezan con "[") repetidas: se muestran 2 veces y el resto se cuenta.
 function isRepeat(msg) {
-  if (!msg.startsWith("[") || msg.includes("stdout]")) return false;
+  if (!msg.startsWith("[") || /stdout\]|stderr\]|msgbox\]/.test(msg)) return false;
   if (seen.size > 5000) seen.clear();
   const n = (seen.get(msg) || 0) + 1;
   seen.set(msg, n);
