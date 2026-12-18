@@ -111,10 +111,24 @@ async function main() {
         clearTimeout(t);
         reject(new Error(ev.message || "error en worker"));
       };
-      w.postMessage(null);
+      // Dos <canvas> transferidos al hilo, igual que hace RetroArch (uno para WebGL1, otro para WebGL2)
+      let c1, c2;
+      try {
+        c1 = document.createElement("canvas").transferControlToOffscreen();
+        c2 = document.createElement("canvas").transferControlToOffscreen();
+      } catch {
+        /* sin transferControlToOffscreen */
+      }
+      w.postMessage(c1 ? { c1, c2 } : null, c1 ? [c1, c2] : []);
     });
     w.terminate();
     row(out.offscreenWebgl2 === "OK" ? "ok" : "bad", "WebGL2 en OffscreenCanvas (Worker)", out.offscreenWebgl2);
+    row(out.offscreenWebgl1 === "OK" ? "ok" : "warn", "WebGL1 en OffscreenCanvas (Worker)", out.offscreenWebgl1);
+    row(
+      out.transferredWebgl2 === "OK" ? "ok" : "bad",
+      "Canvas transferido a un hilo (como RetroArch): WebGL2 / WebGL1",
+      `${out.transferredWebgl2 ?? "sin transferControlToOffscreen"} / ${out.transferredWebgl1 ?? "-"}`,
+    );
     row(out.opfsSync.startsWith("OK") ? "ok" : "bad", "OPFS con createSyncAccessHandle (Worker)", out.opfsSync);
   } catch (e) {
     row("bad", "Pruebas en Worker", String(e));

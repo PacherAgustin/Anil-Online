@@ -115,6 +115,21 @@ const CASES = [
   ["webkit", webkit, "v=unthreaded"],
 ];
 const results = [];
+for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]]) {
+  const browser = await btype.launch();
+  try {
+    const page = await browser.newPage();
+    await page.goto("http://localhost:8123/diag.html");
+    await page.waitForSelector("#copy:not([disabled])", { timeout: 60000 });
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#results tr")].map((r) => r.innerText.replace(/\s+/g, " ")));
+    console.log(`\n==================== diagnóstico ${bname} ====================\n` + rows.join("\n"));
+    results.push(`diagnóstico ${bname}: ` + rows.filter((r) => /WebGL|OPFS|crossOrigin/.test(r)).join(" | "));
+  } catch (e) {
+    console.log(`diagnóstico ${bname} falló: ${e.message}`);
+  } finally {
+    await browser.close();
+  }
+}
 for (const [bname, btype, query] of CASES) {
   const name = `${bname} ${query}`;
   console.log(`\n==================== ${name} ====================`);

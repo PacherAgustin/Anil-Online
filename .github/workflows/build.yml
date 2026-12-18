@@ -19,7 +19,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Subir este número cuando cambien las opciones de compilación del motor (fuerza recompilar).
+  # Subir este número cuando cambien las opciones de compilación del sandbox o del core mkxp-z
+  # (fuerza recompilar todo). Para cambios solo de RetroArch, subir `recipe` de esa variante.
   CORE_RECIPE: "1"
 
 jobs:
@@ -85,10 +86,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # recipe: subirlo cuando cambien los retroarch_flags de esa variante (recompila solo RetroArch).
+          # threaded usa WebGL2 (HAVE_OPENGLES3=1): Safari no crea contextos WebGL1 desde un hilo.
           - variant: threaded
+            recipe: "2"
             meson_threaded: "true"
-            retroarch_flags: HAVE_THREADS=1 PROXY_TO_PTHREAD=1 HAVE_AUDIOWORKLET=1 HAVE_RWEBAUDIO=0 HAVE_AL=0 HAVE_WASMFS=1 HAVE_EXTRA_WASMFS=1
+            retroarch_flags: HAVE_THREADS=1 PROXY_TO_PTHREAD=1 HAVE_AUDIOWORKLET=1 HAVE_RWEBAUDIO=0 HAVE_AL=0 HAVE_WASMFS=1 HAVE_EXTRA_WASMFS=1 HAVE_OPENGLES3=1
           - variant: unthreaded
+            recipe: "1"
             meson_threaded: "false"
             retroarch_flags: HAVE_THREADS=0 PROXY_TO_PTHREAD=0 HAVE_AUDIOWORKLET=0 HAVE_RWEBAUDIO=1 HAVE_AL=1 HAVE_WASMFS=0 HAVE_EXTRA_WASMFS=0
     steps:
@@ -103,7 +108,15 @@ jobs:
         uses: actions/cache@v6
         with:
           path: core-out
-          key: core-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-${{ env.RETROARCH_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ env.CORE_RECIPE }}
+          key: core-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-${{ env.RETROARCH_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ matrix.recipe }}
+
+      - name: Restaurar biblioteca mkxp-z de la caché
+        id: libcache
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v6
+        with:
+          path: mkxp-z-lib
+          key: corelib-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ env.CORE_RECIPE }}
 
       - name: Instalar dependencias
         if: steps.cache.outputs.cache-hit != 'true'
@@ -118,7 +131,7 @@ jobs:
           version: ${{ env.EMSDK_VERSION }}
 
       - name: Checkout mkxp-z (commit fijado)
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'
         uses: actions/checkout@v7
         with:
           repository: ${{ env.MKXPZ_REPO }}
@@ -126,14 +139,14 @@ jobs:
           path: mkxp-z
 
       - name: Descargar sandbox
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'
         uses: actions/download-artifact@v8
         with:
           name: sandbox
           path: mkxp-z/build-sandbox
 
       - name: Compilar core mkxp-z (Emscripten ${{ matrix.variant }})
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'
         working-directory: mkxp-z
         run: |
           cat > "$RUNNER_TEMP/cross.toml" <<CROSS
@@ -156,6 +169,8 @@ jobs:
           ninja -C build
           meson install -C build --no-rebuild --tags mkxp-z
           ls -la build/artifact
+          mkdir -p "$GITHUB_WORKSPACE/mkxp-z-lib"
+          cp build/artifact/mkxp-z_libretro_emscripten.a "$GITHUB_WORKSPACE/mkxp-z-lib/"
 
       - name: Checkout RetroArch (commit fijado)
         if: steps.cache.outputs.cache-hit != 'true'
@@ -169,7 +184,7 @@ jobs:
       - name: Compilar RetroArch web con el core
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          mv mkxp-z/build/artifact/mkxp-z_libretro_emscripten.a retroarch/libretro_emscripten.a
+          cp mkxp-z-lib/mkxp-z_libretro_emscripten.a retroarch/libretro_emscripten.a
           emmake make -C retroarch -f Makefile.emscripten -j"$(nproc)" LIBRETRO=mkxp-z ${{ matrix.retroarch_flags }}
           mkdir -p core-out
           mv retroarch/mkxp-z_libretro.js retroarch/mkxp-z_libretro.wasm core-out/

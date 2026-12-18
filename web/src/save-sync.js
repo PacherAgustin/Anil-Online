@@ -25,7 +25,7 @@ function walk(fs, dir, out) {
     if (name === "." || name === "..") continue;
     const p = dir + "/" + name;
     const st = fs.stat(p);
-    if (fs.isDir(st.mode)) walk(fs, p, out);
+    if ((st.mode & 0o170000) === 0o040000) walk(fs, p, out); // directorio (WasmFS no tiene FS.isDir)
     else out.set(p, `${st.size}:${+st.mtime}`);
   }
   return out;
