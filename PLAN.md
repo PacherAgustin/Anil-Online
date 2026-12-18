@@ -19,6 +19,7 @@
 7. **Nunca** subir archivos del juego (Añil, Essentials, RTP) al repo ni a la página.
 8. El usuario solo tiene un iPhone (sin PC): todo se compila en GitHub Actions, y las pruebas y
    diagnósticos tienen que poder leerse y copiarse desde la pantalla del teléfono.
+9. **Hablarle siempre en español** al usuario (todos los mensajes, sin excepción).
 
 ## Versiones fijadas
 
