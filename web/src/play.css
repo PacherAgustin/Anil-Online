@@ -11,8 +11,8 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #pad { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
 #pad button { pointer-events: auto; position: absolute; border: 2px solid #fff6; background: #ffffff22; color: #fffc; font-weight: 700; font-size: 18px; touch-action: none; }
 #pad button.on { background: #ffffff66; }
-#dpad { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: 156px; height: 156px; }
-#dpad button { width: 52px; height: 52px; border-radius: 10px; }
+#dpad { pointer-events: auto; touch-action: none; position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: 156px; height: 156px; }
+#dpad button { width: 52px; height: 52px; border-radius: 10px; pointer-events: none !important; }
 #dpad .up { left: 52px; top: 0; } #dpad .down { left: 52px; bottom: 0; }
 #dpad .left { left: 0; top: 52px; } #dpad .right { right: 0; top: 52px; }
 #actions { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 170px; height: 156px; }

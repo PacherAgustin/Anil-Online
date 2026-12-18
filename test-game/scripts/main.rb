@@ -96,7 +96,77 @@ ball_dx = 4
 
 stress = []
 stress_bitmap = make_block(16, 16, Color.new(200, 80, 200), Color.new(90, 20, 90))
-message = "Flechas: mover · Correr: rápido · A: guardar (pita) · B: cargar · X: 300 sprites"
+message = "Flechas: mover · Correr: rápido · B: menú (Guardar partida) · A: elegir"
+
+# --- Menú de pausa (como en Essentials/Añil: B abre el menú, A elige, B cierra) ---
+MENU_ITEMS = ["Guardar partida", "Cargar partida", "300 sprites (prueba)", "Cerrar menú"]
+menu = Sprite.new
+menu.bitmap = Bitmap.new(260, MENU_ITEMS.size * 30 + 20)
+menu.x = 640 - 270
+menu.y = 36
+menu.z = 100
+menu.visible = false
+menu_index = 0
+
+draw_menu = lambda do
+  b = menu.bitmap
+  b.clear
+  b.fill_rect(0, 0, b.width, b.height, Color.new(255, 255, 255))
+  b.fill_rect(2, 2, b.width - 4, b.height - 4, Color.new(30, 40, 90))
+  b.font.size = 20
+  MENU_ITEMS.each_with_index do |item, i|
+    y = 10 + i * 30
+    if i == menu_index
+      b.fill_rect(8, y, b.width - 16, 28, Color.new(80, 110, 200))
+      b.font.color = Color.new(255, 230, 120)
+    else
+      b.font.color = Color.new(255, 255, 255)
+    end
+    b.draw_text(18, y + 2, b.width - 36, 24, item)
+  end
+end
+
+do_save = lambda do
+  save[:x] = player.x
+  save[:y] = player.y
+  save[:saved_at] = Time.now.strftime("%H:%M:%S")
+  Audio.se_play("Audio/SE/guardar", 80) rescue nil
+  r = "Guardar partida: " + anil_check do
+    File.open(SAVE_FILE, "wb") { |f| Marshal.dump(save, f) }
+    "posición #{save[:x]},#{save[:y]} a las #{save[:saved_at]}"
+  end
+  anil_log(r)
+  r
+end
+
+do_load = lambda do
+  Audio.se_play("Audio/SE/cargar", 80) rescue nil
+  r = "Cargar partida: " + anil_check do
+    data = File.open(SAVE_FILE, "rb") { |f| Marshal.load(f) }
+    player.x = data[:x]
+    player.y = data[:y]
+    "posición #{data[:x]},#{data[:y]} (guardada #{data[:saved_at] || '-'})"
+  end
+  anil_log(r)
+  r
+end
+
+toggle_stress = lambda do
+  if stress.empty?
+    300.times do |i|
+      s = Sprite.new
+      s.bitmap = stress_bitmap
+      s.x = (i * 37) % 640
+      s.y = 330 + (i * 13) % 100
+      s.z = 20
+      stress << s
+    end
+  else
+    stress.each(&:dispose)
+    stress.clear
+  end
+  "Sprites extra: #{stress.size}"
+end
 
 frames = 0
 fps = 0.0
@@ -107,55 +177,44 @@ loop do
   Graphics.update
   Input.update
 
-  speed = Input.press?(Input::SHIFT) ? 8 : 4
-  player.x -= speed if Input.press?(Input::LEFT)
-  player.x += speed if Input.press?(Input::RIGHT)
-  player.y -= speed if Input.press?(Input::UP)
-  player.y += speed if Input.press?(Input::DOWN)
-  player.x = [[player.x, 0].max, 640 - 32].min
-  player.y = [[player.y, 30].max, 480 - 32].min
+  if menu.visible
+    if Input.repeat?(Input::DOWN)
+      menu_index = (menu_index + 1) % MENU_ITEMS.size
+      draw_menu.call
+    elsif Input.repeat?(Input::UP)
+      menu_index = (menu_index - 1) % MENU_ITEMS.size
+      draw_menu.call
+    elsif Input.trigger?(Input::B)
+      menu.visible = false
+    elsif Input.trigger?(Input::C)
+      case menu_index
+      when 0 then message = do_save.call
+      when 1 then message = do_load.call
+      when 2 then message = toggle_stress.call
+      end
+      menu.visible = false
+      redraw = true
+    end
+  else
+    speed = Input.press?(Input::SHIFT) ? 8 : 4
+    player.x -= speed if Input.press?(Input::LEFT)
+    player.x += speed if Input.press?(Input::RIGHT)
+    player.y -= speed if Input.press?(Input::UP)
+    player.y += speed if Input.press?(Input::DOWN)
+    player.x = [[player.x, 0].max, 640 - 32].min
+    player.y = [[player.y, 30].max, 480 - 32].min
+    if Input.trigger?(Input::B)
+      menu_index = 0
+      draw_menu.call
+      menu.visible = true
+    end
+  end
 
   ball.x += ball_dx
   ball_dx = -ball_dx if ball.x <= 0 || ball.x >= 640 - 16
 
   stress.each_with_index do |s, i|
     s.x = (s.x + 1 + i % 3) % 640
-  end
-
-  if Input.trigger?(Input::C)
-    save[:x] = player.x
-    save[:y] = player.y
-    save[:saved_at] = Time.now.strftime("%H:%M:%S")
-    Audio.se_play("Audio/SE/guardar", 80) rescue nil
-    message = "Guardar: " + anil_check do
-      File.open(SAVE_FILE, "wb") { |f| Marshal.dump(save, f) }
-      "posición #{save[:x]},#{save[:y]} a las #{save[:saved_at]}"
-    end
-    redraw = true
-  elsif Input.trigger?(Input::B)
-    Audio.se_play("Audio/SE/cargar", 80) rescue nil
-    message = "Cargar: " + anil_check do
-      data = File.open(SAVE_FILE, "rb") { |f| Marshal.load(f) }
-      player.x = data[:x]
-      player.y = data[:y]
-      "posición #{data[:x]},#{data[:y]} (guardada #{data[:saved_at] || '-'})"
-    end
-    redraw = true
-  elsif Input.trigger?(Input::X)
-    if stress.empty?
-      300.times do |i|
-        s = Sprite.new
-        s.bitmap = stress_bitmap
-        s.x = (i * 37) % 640
-        s.y = 330 + (i * 13) % 100
-        s.z = 20
-        stress << s
-      end
-    else
-      stress.each(&:dispose)
-      stress.clear
-    end
-    redraw = true
   end
 
   frames += 1
@@ -173,6 +232,7 @@ loop do
   b = text.bitmap
   b.clear
   b.font.size = 18
+  b.font.color = Color.new(255, 255, 255)
   y = 0
   INFO.each do |line|
     b.draw_text(8, y, 624, 22, line)

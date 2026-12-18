@@ -67,49 +67,78 @@ function colorStats(png) {
   return { fondoAzul: pct(blue), amarillo: pct(yellow), negro: pct(black), blueFraction: blue / (w * h) };
 }
 
-const results = [];
-for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]]) {
-  for (const variant of ["threaded", "unthreaded"]) {
-    const name = `${bname}/${variant}`;
-    console.log(`\n==================== ${name} ====================`);
-    const t0 = Date.now();
-    const browser = await btype.launch();
-    let ok = false, detail = "";
-    try {
-      const page = await browser.newPage({ viewport: { width: 926, height: 428 } });
-      page.on("console", (m) => console.log(`[${((Date.now() - t0) / 1000).toFixed(1)}s] ${m.type()}: ${m.text()}`));
-      page.on("pageerror", (e) => console.log(`[pageerror] ${e.message}`));
-      page.on("worker", (w) => {
-        console.log(`[worker creado] ${w.url().slice(0, 80)}`);
-        w.on("console", (m) => console.log(`[worker] ${m.type()}: ${m.text()}`));
-      });
-      await page.goto(`http://localhost:8123/play.html?v=${variant}`);
-      await page.waitForFunction(
-        () => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"),
-        null,
-        { timeout: 240000, polling: 500 },
-      );
-      const status = await page.textContent("#status");
-      if (status.startsWith("❌")) throw new Error(status);
-      console.log(`Listo para empezar en ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-      await page.click("#start");
-      await page.waitForTimeout(25000);
-      await page.keyboard.down("ArrowRight");
-      await page.waitForTimeout(1000);
-      await page.keyboard.up("ArrowRight");
-      await page.waitForTimeout(1000);
-      const png = await page.screenshot();
-      const st = colorStats(png);
-      detail = `fondo azul ${st.fondoAzul}, amarillo ${st.amarillo}, negro ${st.negro}`;
-      ok = st.blueFraction > 0.2;
-    } catch (e) {
-      detail = String(e.message || e).split("\n")[0];
-    } finally {
-      await browser.close();
-    }
-    console.log(`RESULTADO ${name}: ${ok ? "OK" : "FALLA"} — ${detail}`);
-    results.push(`${ok ? "✅" : "❌"} ${name}: ${detail}`);
+// Una "sesión": abre play.html, toca empezar, prueba el menú (B → Guardar partida) y la cruceta,
+// y devuelve los colores de la captura + todo el texto de consola.
+async function session(context, query, t0, label) {
+  const page = await context.newPage();
+  const logs = [];
+  const log = (t) => {
+    logs.push(t);
+    console.log(`[${label} ${((Date.now() - t0) / 1000).toFixed(1)}s] ${t}`);
+  };
+  page.on("console", (m) => log(`${m.type()}: ${m.text()}`));
+  page.on("pageerror", (e) => log(`[pageerror] ${e.message}`));
+  page.on("worker", (w) => w.on("console", (m) => log(`[worker] ${m.type()}: ${m.text()}`)));
+  try {
+    await page.goto(`http://localhost:8123/play.html?${query}`);
+    await page.waitForFunction(
+      () => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"),
+      null,
+      { timeout: 240000, polling: 500 },
+    );
+    const status = await page.textContent("#status");
+    if (status.startsWith("❌")) throw new Error(status);
+    await page.click("#start");
+    for (let i = 0; i < 240 && !logs.some((l) => l.includes("[juego] FPS")); i++) await page.waitForTimeout(500);
+    await page.waitForTimeout(8000);
+    const press = async (b, ms = 150) => {
+      await page.evaluate((b) => window.__nostalgist.pressDown(b), b);
+      await page.waitForTimeout(ms);
+      await page.evaluate((b) => window.__nostalgist.pressUp(b), b);
+      await page.waitForTimeout(400);
+    };
+    await press("right", 1000); // mover el cuadrado
+    await press("b"); // abrir menú
+    await press("a"); // "Guardar partida"
+    await page.waitForTimeout(5000); // dejar que se sincronicen las partidas
+    const st = colorStats(await page.screenshot());
+    return { st, logs: logs.join("\n") };
+  } finally {
+    await page.close();
   }
+}
+
+const CASES = [
+  ["chromium", chromium, "v=threaded"],
+  ["chromium", chromium, "v=unthreaded"],
+  ["webkit", webkit, "v=threaded&opfs=0"], // el WebKit de Playwright en Linux no deja usar OPFS
+  ["webkit", webkit, "v=unthreaded"],
+];
+const results = [];
+for (const [bname, btype, query] of CASES) {
+  const name = `${bname} ${query}`;
+  console.log(`\n==================== ${name} ====================`);
+  const t0 = Date.now();
+  const browser = await btype.launch();
+  const context = await browser.newContext({ viewport: { width: 926, height: 428 } });
+  const checks = [];
+  try {
+    const a = await session(context, query, t0, "1ª");
+    checks.push(`${a.st.blueFraction > 0.2 ? "✅" : "❌"} dibuja (azul ${a.st.fondoAzul})`);
+    checks.push(`${/\[juego\] Ruby 3\./.test(a.logs) ? "✅" : "❌"} Ruby 3`);
+    checks.push(`${/\[juego\] FPS (5\d|6\d)/.test(a.logs) ? "✅" : "❌"} FPS≥50 (${(a.logs.match(/\[juego\] FPS [\d.]+/g) || ["?"]).pop()})`);
+    checks.push(`${/Guardar partida: OK/.test(a.logs) ? "✅" : "❌"} menú → Guardar partida`);
+    const b = await session(context, query, t0, "2ª");
+    checks.push(`${/\[juego\] Arranques: 2/.test(b.logs) ? "✅" : "❌"} persiste al recargar (${(b.logs.match(/\[juego\] Arranques: \d+/) || ["?"])[0]})`);
+    checks.push(`${/Cargar partida|\[juego\] Leer: OK \(leído\)/.test(b.logs) ? "✅" : "❌"} lee la partida guardada`);
+  } catch (e) {
+    checks.push("❌ " + String(e.message || e).split("\n")[0]);
+  } finally {
+    await browser.close();
+  }
+  const line = `${checks.every((c) => c.startsWith("✅")) ? "✅" : "❌"} ${name}: ${checks.join(" · ")}`;
+  console.log("RESULTADO " + line);
+  results.push(line);
 }
 server.close();
 console.log("\n==================== RESUMEN ====================\n" + results.join("\n"));

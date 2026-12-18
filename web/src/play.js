@@ -3,6 +3,7 @@ import "./play.css";
 import { Nostalgist } from "nostalgist";
 import { getBuildInfo, short } from "./build-info.js";
 import { installLog } from "./log.js";
+import { restoreSaves, startSaveSync } from "./save-sync.js";
 
 installLog();
 
@@ -11,15 +12,17 @@ const VARIANT = params.get("v") === "unthreaded" ? "unthreaded" : "threaded";
 const THREADED = VARIANT === "threaded";
 // ?mem=1024 → limita la memoria máxima de WebAssembly (en MB). Solo para pruebas (riesgo R1).
 const MEM_MB = parseInt(params.get("mem") || "", 10) || 0;
+// ?opfs=0 (solo threaded): no usar OPFS; el juego va en memoria. Sirve para aislar problemas.
+const USE_OPFS = THREADED && params.get("opfs") !== "0";
 const GAME_FILE = "anil-prueba.mkxpz";
 
 // Directorios dentro del sistema de archivos de RetroArch.
-// threaded: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta).
-// unthreaded: se monta IndexedDB (IDBFS) en las carpetas de partidas.
-const PERSIST = "/anil/opfs";
+// Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
+// Sin OPFS: disco en memoria + copia de las partidas a IndexedDB (save-sync.js).
+const PERSIST = USE_OPFS ? "/anil/opfs" : "/anil/mem";
 const SAVE_DIR = PERSIST + "/saves";
 const STATE_DIR = PERSIST + "/states";
-const SYSTEM_DIR = THREADED ? PERSIST + "/system" : "/home/web_user/retroarch/userdata/system";
+const SYSTEM_DIR = USE_OPFS ? PERSIST + "/system" : "/home/web_user/retroarch/userdata/system";
 
 const $ = (id) => document.getElementById(id);
 const setStatus = (t) => ($("status").textContent = t);
@@ -48,7 +51,7 @@ function fail(msg, err) {
   throw new Error(msg);
 }
 
-$("variant").textContent = THREADED ? "threaded + OPFS" : "unthreaded";
+$("variant").textContent = THREADED ? (USE_OPFS ? "threaded + OPFS" : "threaded sin OPFS") : "unthreaded";
 if (MEM_MB) $("variant").textContent += ` · máx ${MEM_MB} MB`;
 
 // Evitar que el "back-forward cache" de Safari restaure una página a medio cargar
@@ -160,12 +163,12 @@ async function opfsWriteWorker(path, blob) {
 
 // ---------- 4. Controles táctiles mínimos (los definitivos son la Etapa 4) ----------
 function setupPad(nostalgist) {
-  for (const btn of document.querySelectorAll("#pad button")) {
+  // Botones de acción: cada uno por separado (multitáctil).
+  for (const btn of document.querySelectorAll("#actions button")) {
     const b = btn.dataset.b;
     let active = false;
     const down = (e) => {
       e.preventDefault();
-      if (e.pointerId !== undefined) btn.setPointerCapture?.(e.pointerId);
       if (active) return;
       active = true;
       btn.classList.add("on");
@@ -179,7 +182,50 @@ function setupPad(nostalgist) {
       nostalgist.pressUp(b);
     };
     btn.addEventListener("pointerdown", down);
-    for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) btn.addEventListener(ev, up);
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) btn.addEventListener(ev, up);
+  }
+
+  // Cruceta: una sola zona que sigue al dedo; al deslizar cambia de dirección sin levantar el dedo.
+  const dpad = $("dpad");
+  const buttons = Object.fromEntries([...dpad.querySelectorAll("button")].map((b) => [b.dataset.b, b]));
+  let current = null;
+  let pointer = null;
+  const setDir = (dir) => {
+    if (dir === current) return;
+    if (current) {
+      nostalgist.pressUp(current);
+      buttons[current].classList.remove("on");
+    }
+    current = dir;
+    if (dir) {
+      nostalgist.pressDown(dir);
+      buttons[dir].classList.add("on");
+    }
+  };
+  const dirAt = (e) => {
+    const r = dpad.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    if (Math.hypot(dx, dy) < r.width * 0.12) return null; // zona muerta en el centro
+    return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up";
+  };
+  dpad.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    pointer = e.pointerId;
+    dpad.setPointerCapture?.(e.pointerId);
+    setDir(dirAt(e));
+  });
+  dpad.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== pointer) return;
+    e.preventDefault();
+    setDir(dirAt(e));
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    dpad.addEventListener(ev, (e) => {
+      if (e.pointerId !== pointer) return;
+      pointer = null;
+      setDir(null);
+    });
   }
   $("pad").hidden = false;
 }
@@ -220,7 +266,7 @@ async function main() {
   coreJs = await patchMaxMemory(coreJs);
 
   phase("descargas listas");
-  if (THREADED) {
+  if (USE_OPFS) {
     setStatus("Copiando el juego de prueba al disco del navegador (OPFS)…");
     try {
       for (const d of [SAVE_DIR, STATE_DIR, SYSTEM_DIR]) await opfsDir(d.slice(PERSIST.length));
@@ -238,12 +284,12 @@ async function main() {
     nostalgist = await Nostalgist.prepare({
       element: "#canvas",
       core: { name: "mkxp-z", js: coreJs, wasm: coreWasm },
-      rom: THREADED ? undefined : { fileName: GAME_FILE, fileContent: game },
+      rom: USE_OPFS ? undefined : { fileName: GAME_FILE, fileContent: game },
       emscriptenModule: {
         preRun: [
           (m) => {
             phase("emscripten preRun");
-            if (THREADED) m.ENV.OPFS_MOUNT = PERSIST;
+            if (USE_OPFS) m.ENV.OPFS_MOUNT = PERSIST;
           },
         ],
         onRuntimeInitialized: () => phase("emscripten runtime inicializado"),
@@ -282,22 +328,22 @@ async function main() {
   }
 
   phase("Nostalgist.prepare terminó");
-  if (THREADED) {
+  if (USE_OPFS) {
     const module = nostalgist.getEmscripten().Module;
     module.arguments = [PERSIST + "/games/" + GAME_FILE];
   } else {
-    const fs = nostalgist.getEmscriptenFS();
-    if (fs.filesystems?.IDBFS) {
-      for (const d of [SAVE_DIR, STATE_DIR]) {
-        fs.mkdirTree(d);
-        fs.mount(fs.filesystems.IDBFS, { autoPersist: true }, d);
-      }
-      await new Promise((resolve, reject) => fs.syncfs(true, (err) => (err ? reject(err) : resolve())));
-      console.log("Partidas: IndexedDB (IDBFS) montado");
-    } else {
-      console.warn("Este core no tiene IDBFS: las partidas NO se guardan al recargar");
+    try {
+      const fs = nostalgist.getEmscriptenFS();
+      fs.mkdirTree(SAVE_DIR);
+      fs.mkdirTree(STATE_DIR);
+      const n = await restoreSaves(fs, SAVE_DIR);
+      console.log(`Partidas: ${n} archivo(s) restaurado(s) desde IndexedDB`);
+      startSaveSync(fs, SAVE_DIR);
+    } catch (e) {
+      console.warn("Partidas en IndexedDB no disponibles (no se guardarán al recargar):", e);
     }
   }
+  window.__nostalgist = nostalgist; // para la prueba automática del CI
 
   setProgress(1);
   $("progress").hidden = true;
