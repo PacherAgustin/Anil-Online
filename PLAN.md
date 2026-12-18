@@ -274,7 +274,7 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
     **mantener B = correr** y botón **"Menú"** para guardar/cargar. Verificado en el código público de
     Essentials (Maruno17/pokemon-essentials, `Game_Player#can_run?` usa `Input::BACK`; `Scene_Map#update_input`
     abre el menú con `Input::ACTION` = `Input::A`, y no caminando). En mkxp-z libretro `Input::A` = botón X
-    de RetroArch → el botón "Menú" manda ese. **Etapa 3**: confirmar que Añil no cambió estas teclas.
+    de RetroArch → el botón "Menú" manda ese. **Confirmado en el iPhone.** **Etapa 3**: confirmar que Añil no cambió estas teclas.
 
 Prueba del usuario en el iPhone (video, commit `450bb28`): unthreaded ✅ (52–60 FPS, se mueve, guarda y
 carga en la sesión); threaded ❌ pantalla negra (punto 8). El usuario aclaró que en Añil la partida se
@@ -297,6 +297,12 @@ guardaba el cuadrado; ahora guarda los dos.
 - unthreaded baja a ~48 FPS con mucha carga en el iPhone (threaded no): usar threaded salvo que no haya
   `crossOriginIsolated`.
 - En vertical la imagen 4:3 queda chica arriba de los controles (el aviso de "girá el teléfono" es Etapa 4).
+- **Cuelgue ocasional en el CI** (Chromium, threaded): 2 de 20 cargas con nuestra memoria de 1 GB se
+  quedaron sin que arranque el hilo principal (sin error; la 2ª vez después de "[OPFS] Mount OPFS"),
+  0 de 12 con la memoria del core (`&wasmmem=0`). Ambas fueron el primer caso de la tanda → no concluyente.
+  En el iPhone el usuario entró/salió y cerró Safari muchas veces sin que pase. Se deja 1 GB (arregla el
+  "Out of memory"); la prueba automática sigue comparando ambos. Si vuelve a pasar: sospechar del arranque
+  de hilos (OPFS de WasmFS crea su propio hilo) y agregar un reintento automático.
 - La fuente "Arial" no existe → mkxp-z usa su fuente incluida (Liberation Sans). Añil trae sus fuentes.
 - (**Resuelto**) Safari y Brave en iPhone daban `crossOriginIsolated: false` con el service worker activo:
   coi-serviceworker 0.1.7 usa por defecto `COEP: credentialless` en todo navegador sin

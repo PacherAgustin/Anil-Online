@@ -121,14 +121,8 @@ async function session(context, query, t0, label) {
 }
 
 const CASES = [
-  // Comparación (a veces el motor threaded no arranca en el CI): memoria del core (2 GB) vs. la nuestra (1 GB),
-  // alternadas y repetidas para ver si el cuelgue depende de eso o del orden.
-  ["chromium", chromium, "v=threaded&wasmmem=0"],
   ["chromium", chromium, "v=threaded"],
-  ["chromium", chromium, "v=threaded&wasmmem=0"],
-  ["chromium", chromium, "v=threaded"],
-  ["chromium", chromium, "v=threaded&wasmmem=0"],
-  ["chromium", chromium, "v=threaded"],
+  ["chromium", chromium, "v=threaded&wasmmem=0"], // memoria del core (2 GB), para comparar si vuelve el cuelgue ocasional
   ["chromium", chromium, "v=unthreaded"],
   ["webkit", webkit, "v=threaded&opfs=0"], // el WebKit de Playwright en Linux no deja usar OPFS
   ["webkit", webkit, "v=unthreaded"],
