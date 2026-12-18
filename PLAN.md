@@ -1,7 +1,8 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 1 en curso** (código hecho, esperando compilación en GitHub Actions y prueba en el iPhone).
+> Estado actual: **Etapa 1 terminada y publicada** — falta que el usuario la pruebe en el iPhone y reporte.
+> URL: **https://pacheragustin.github.io/Anil-web/** · Próxima: **Etapa 2 (Essentials)**, después del OK.
 
 ---
 
@@ -122,7 +123,7 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
 | R7 | **Safari borra datos** de sitios no usados (7 días) y OPFS puede perderse. | Media | `navigator.storage.persist()`, usarlo como PWA (las apps de pantalla de inicio no tienen el borrado de 7 días), y **exportar partidas** (prioridad). |
 | R8 | Audio: iOS exige un toque antes de reproducir sonido; MIDI no soportado sin soundfont. | Baja | Pantalla "Tocá para empezar". Essentials usa OGG, no MIDI. |
 | R9 | El acelerador de RetroArch (fast-forward) podría no acelerar el juego porque el core usa reloj real (frame-time callback). | Media | Usar el turbo propio de Añil (ALT) o, si no existe, cambiar `Graphics.frame_rate`/ejecutar varios frames desde el preload. |
-| R10 | GitHub Pages: publicar desde la rama de trabajo requiere un ajuste en la configuración del repo. | Baja | En Etapa 1 te paso los pasos exactos desde el teléfono (Settings → Pages → Source: GitHub Actions, y permitir la rama). |
+| R10 | ~~GitHub Pages: publicar desde la rama de trabajo~~ | — | **Resuelto**: se trabaja sobre `main` y Pages está en "Source: GitHub Actions". |
 
 ---
 
@@ -168,17 +169,61 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
 
 ## 5. Qué está hecho / qué funciona / qué falta
 
-- **Hecho:** investigación y este plan (Etapa 0).
-- **Funciona:** nada todavía (no hay código).
-- **Falta:** Etapas 1 a 5.
-- **Problemas conocidos:** ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
+### Etapa 1 — hecho
+- `versions.env` con todo fijado (mkxp-z `a77623ac`, ver "Versiones fijadas").
+- `.github/workflows/build.yml` (se dispara con push a `main` o a mano):
+  1. **Sandbox Ruby** (WASI SDK 30) → caché por commit de mkxp-z.
+  2. **Core mkxp-z Emscripten** threaded y unthreaded + **RetroArch web** (emsdk 4.0.8) → caché.
+  3. **Sitio** (Vite) + juego de prueba + `build-info.json` → **GitHub Pages**.
+  - Tiempos de la 1ª compilación: sandbox ~19 min, core threaded ~17 min, core unthreaded ~55 min
+    (el enlace con Asyncify es lento). Con caché (sin tocar `versions.env` ni `CORE_RECIPE`) solo se
+    rearma la página: unos pocos minutos.
+  - Tamaños: threaded `.wasm` 42 MB (+ `.js` 258 KB); unthreaded `.wasm` 54 MB (+ `.js` 297 KB).
+- `web/index.html`: inicio con versión (commits) y enlaces.
+- `web/diag.html`: diagnóstico copiable (HTTPS, crossOriginIsolated, SharedArrayBuffer, wasm threads/
+  BigInt/SIMD, reserva de memoria wasm 2 GB/1 GB/512 MB, WebGL2, WebGL2 en OffscreenCanvas (Worker),
+  AudioWorklet, OPFS con createWritable y con createSyncAccessHandle, almacenamiento/persistencia) +
+  prueba opcional de crecer memoria hasta 1.5 GB.
+- `web/play.html?v=threaded|unthreaded`: carga el motor con Nostalgist.js.
+  - threaded: coi-serviceworker (recarga sola para activar crossOriginIsolated), juego copiado a
+    **OPFS** con un Worker (createSyncAccessHandle) y montado vía WasmFS; partidas en OPFS.
+  - unthreaded: juego en memoria; partidas en IndexedDB (IDBFS) si el core lo trae.
+  - Controles táctiles **mínimos** (cruceta, A, B, X, Correr) — los definitivos son la Etapa 4.
+  - **Log en pantalla** (botón "Log" → "Copiar log"), porque en el iPhone no hay consola.
+  - `&mem=1024` (opcional): limita la memoria máxima de WebAssembly (por si iOS no deja reservar 2 GB).
+    Sin verificar todavía contra el `.js` real del core (no pude descargar los artefactos desde la sesión).
+- `test-game/`: proyecto RMXP **propio** (sin RTP): `build.rb` genera `Data/Scripts.rxdata` y lo empaqueta
+  como `.mkxpz` (zip "store"). Muestra versión de Ruby, `System.platform`, Fiber, Zlib, Win32API,
+  FPS (medido con reloj real), contador de **arranques** (prueba de persistencia), sprite movible,
+  guardar (A) / cargar (B) posición con `Marshal` en `System.data_directory` ("/Save/"),
+  sonido WAV generado, y X = 300 sprites extra (prueba de rendimiento).
 
-## 6. Próxima etapa: **Etapa 1 — Motor mínimo**
-Modelo recomendado: **Opus, esfuerzo alto.**
+### Funciona (verificado)
+- La compilación completa en GitHub Actions y la publicación en Pages (run del commit `6ea97da`).
+- Inicio y diagnóstico probados en Chromium de escritorio (todo ✅).
+- **Sin verificar todavía**: que el motor arranque en un navegador real (no pude abrir github.io ni
+  bajar los artefactos desde la sesión de desarrollo) → lo prueba el usuario en el iPhone.
 
-Lo que vas a necesitar hacer vos durante la Etapa 1 (todo desde el iPhone, te paso los pasos):
-- Activar GitHub Pages en el repo (Settings → Pages → Source: "GitHub Actions").
-- Posiblemente permitir que la rama de trabajo publique en Pages (Settings → Environments → github-pages).
+### Falta
+- Resultado de la prueba en el iPhone 14 Plus: ¿qué variante arranca? ¿FPS? ¿persisten las partidas?
+- Etapas 2 a 5.
+- (Para más adelante) cachear el motor (~42–54 MB) en el dispositivo para no bajarlo en cada visita
+  (hoy depende de la caché HTTP del navegador); se resuelve con la PWA (Etapa 4).
+
+### Problemas conocidos
+- Ver Riesgos (sección 3). Pendiente confirmar versión exacta de Essentials de Añil.
+- El core unthreaded tarda ~55 min en compilarse la primera vez (solo vuelve a pasar si cambian versiones).
+
+## 6. Próxima etapa: **Etapa 2 — Essentials** (después del OK del usuario)
+Modelo recomendado: **Opus, esfuerzo alto** (compatibilidad de scripts Ruby + Win32API, depuración sin
+consola en el iPhone). Si la prueba de la Etapa 1 falla en el iPhone, primero se corrige eso con el
+mismo modelo/esfuerzo.
+
+Qué tiene que reportar el usuario de la Etapa 1:
+1. Diagnóstico → "Copiar resultados" → pegar en el chat.
+2. Motor threaded y unthreaded: ¿arranca? ¿qué FPS muestra? ¿se mueve el cuadrado? ¿suena al tocar A?
+   ¿"Arranques" sube al recargar? ¿anda el botón X (300 sprites) y cuántos FPS quedan?
+3. Si algo falla: "Log" → "Copiar log" → pegar en el chat.
 
 ## 7. Referencias
 - mkxp-z: https://github.com/mkxp-z/mkxp-z (PR #255: https://github.com/mkxp-z/mkxp-z/pull/255)
