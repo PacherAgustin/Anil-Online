@@ -13,5 +13,6 @@ Este repositorio **no** contiene ni distribuye archivos de ningún juego. Licenc
 
 ## Estructura
 - `.github/workflows/build.yml` — compila todo en GitHub Actions y publica en GitHub Pages.
-- `web/` — la página (Vite): `index.html`, `play.html` (motor), `diag.html` (diagnóstico).
+- `web/` — la página (Vite): `index.html`, `play.html` (motor; «Mi juego» = elegir el .zip del juego), `diag.html` (diagnóstico).
+- `web/compat/zz-anil-web.rb` — script de compatibilidad que el motor carga antes del juego (Win32API, HTTPLite).
 - `test-game/` — proyecto de prueba propio (genera `Data/Scripts.rxdata` y lo empaqueta como `.mkxpz`).

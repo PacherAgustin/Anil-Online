@@ -1,9 +1,10 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 1 terminada ✅ y verificada en el iPhone 14 Plus (Safari)** — esperando el OK del
-> usuario para empezar la Etapa 2.
-> URL: **https://pacheragustin.github.io/Anil-web/** · Próxima: **Etapa 2 (Essentials)** — Opus, esfuerzo alto.
+> Estado actual: **Etapas 2+3 unidas (pedido del usuario, 18-dic-2026) — primera versión lista para probar**:
+> elegir el .zip de Añil desde el iPhone, descomprimirlo en OPFS y arrancarlo con el motor con hilos.
+> Esperando la prueba del usuario con su **Añil v4.14 (.zip de 604 MB)**.
+> URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
 
@@ -141,7 +142,12 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
 - Página de diagnóstico: `crossOriginIsolated`, OPFS, memoria wasm, WebGL2, AudioWorklet.
 - Prueba en tu iPhone: ¿arranca? ¿cuál variante (threaded/unthreaded)? ¿FPS?
 
-### Etapa 2 — Essentials
+> **Cambio de plan (18-dic-2026, pedido del usuario):** se dejó de buscar la descarga completa de Essentials
+> (el repo oficial `Maruno17/pokemon-essentials` solo trae scripts, PBS y fuentes; no gráficos ni mapas) y
+> **las Etapas 2 y 3 se unieron**: la prioridad es que el usuario suba su **Añil v4.14 (.zip, 604 MB)** desde
+> el iPhone y lo arranque con el motor con hilos. Ver "Etapas 2+3 — hecho" en la sección 5.
+
+### Etapa 2 — Essentials (unida a la 3)
 - Probar con **Pokémon Essentials v21.1 limpio** (o la versión que use Añil) — se descarga
   en el CI desde su fuente pública si está disponible, si no, lo subís vos por la misma vía que Añil.
 - `anil-web-compat.rb` (preload): `win32_wrap.rb` de mkxp-z + stubs de Win32API faltantes
@@ -149,7 +155,7 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   `HTTPLite` falso, etc.
 - Medir rendimiento y memoria en el iPhone.
 
-### Etapa 3 — Añil
+### Etapa 3 — Añil (unida a la 2)
 - Botón "Subir juego" (`.zip/.rar/.7z`), descompresión en Worker con barra de progreso, guardado en OPFS.
 - Detectar versión de Essentials/Añil. "Reemplazar juego" sin tocar las partidas.
 - Partidas en OPFS + **Exportar / Importar** (.zip). Aviso si el almacenamiento no es persistente.
@@ -343,6 +349,71 @@ Resumen de los errores 1–12 de arriba, como reglas:
 10. **Desde la sesión de desarrollo no se pueden bajar artefactos ni abrir github.io** (proxy): la
     verificación es con la prueba automática del CI (`web/scripts/smoke.mjs`) y su log, más el iPhone.
 
+### Etapas 2+3 — hecho (primera versión, rama `claude/epic-babbage-cmr7xa` → `main`)
+- **«🎮 Mi juego»** (`play.html?v=threaded`): si no hay juego, botón **«📦 Elegir el .zip del juego»** (app Archivos).
+  - `web/src/unzip-worker.js`: descomprime en un Worker con **zip.js 2.27.0** (BSD-3) leyendo el .zip en tramos de
+    8 MB (no lo carga entero) y escribiendo cada archivo en **OPFS `game/`** con `createSyncAccessHandle`.
+    Busca la carpeta menos profunda con `Game.ini` (o `mkxp.json`) y la usa como raíz; saltea `.exe`, `.dll`,
+    `__MACOSX`, `.DS_Store`. Avisa si hay nombres con acentos/ñ. Pide `wakeLock` (pantalla encendida) y
+    `storage.persist()`. Barra de progreso con MB y tiempo restante.
+  - `web/src/game-store.js`: `anil-game.json` en OPFS (título, entrada, archivos, MB) se escribe **solo si la
+    descompresión terminó bien** → si se corta, al volver pide el .zip otra vez. «Cambiar de juego» borra `game/`
+    y el marcador; **las partidas (`saves/`) no se tocan**.
+  - El motor abre `/anil/opfs/game/Game.ini` (el core monta la carpeta; `valid_extensions` incluye `ini|json`).
+  - Medido en local (Chromium, sin motor): .zip falso de 601 MB / 1 135 archivos → **7,4 s**; 12 000 archivos
+    chicos (34 MB) → 27 s (el costo es por archivo). En el iPhone va a tardar más: falta medirlo.
+- **Script de compatibilidad `web/compat/zz-anil-web.rb`** (precarga): la página lo copia a
+  `system/mkxp-z/Scripts/Preload/` en OPFS y lo activa con la opción del core
+  `mkxp-z_preload-<nombre en hex>` = `enabled` (el core lista esa carpeta; `win32_wrap.rb` y `kgl2_wrap.rb`
+  vienen activados por defecto; el nombre "zz-" hace que corra después de `win32_wrap.rb`). Contiene:
+  - `HTTPLite` falso (lanza "Sin conexión"; Essentials lo atrapa con `rescue`).
+  - Win32API extra: `GetPrivateProfileString(A/W)` (lee el Game.ini del juego), `WritePrivateProfileString`,
+    `GetTickCount`, `QueryPerformanceCounter/Frequency`, `Sleep` (no bloquea), idioma = español,
+    `MultiByteToWideChar`/`WideCharToMultiByte` (UTF-8↔UTF-16), `GetSystemMetrics`, `MessageBox(A/W)` (al log),
+    ventana (`GetForegroundWindow`, `FindWindow`, `GetWindowRect`, `SetWindowPos`… sin efecto),
+    `GetUserName`, `ShellExecute` (al log). Lo no imitado devuelve 0 y se anota una vez (`win32_wrap`).
+  - `[anil-web] FPS …` en el log cada 10 s (FPS reales del juego).
+- **Cuadros de mensaje del juego en pantalla**: mkxp-z libretro no muestra `print`/`msgbox` (solo escribe
+  `[mkxp-z msgbox] …` en el log, ahí salen también los errores de scripts de Essentials) → la página los muestra.
+- **Memoria**: `Memoria wasm: N MB` en el log cada vez que sube, y en la barra de arriba.
+- `?debug=1` activa `$DEBUG` (core option `mkxp-z_debug`; Essentials recompila los PBS si son más nuevos).
+- Juego de prueba de la Etapa 1: ahora en `play.html?v=threaded&game=prueba` (también verifica la precarga,
+  `GetPrivateProfileString` y el `HTTPLite` falso).
+- CI: el workflow corre también en ramas `claude/**` (compila y prueba, **sin publicar**). La prueba automática
+  arma un .zip del juego de prueba "como lo sube el usuario" (con carpeta adentro y un `Game.exe` falso), lo sube
+  con el botón, y verifica que arranque desde OPFS y que persista la partida.
+- Revisado en el código de mkxp-z (`src/core.cpp`, `binding-sandbox/wasi.cpp`, `src/config.cpp`):
+  - Los nombres de archivo **no distinguen mayúsculas** (`pathCache`, activado por defecto) → OK para juegos
+    hechos en Windows.
+  - Un `mkxp.json` **sin** `syntaxTransform` usa 0 (Ruby 3 puro); solo sin `mkxp.json` se usa el modo 1.8.
+  - Las partidas van a `saves/mkxp-z/Saves/<título del juego>/` (OPFS) y esa carpeta también se monta sobre
+    `/Game`, así que lo que el juego escriba "en su carpeta" va ahí y no toca los archivos descomprimidos.
+  - Essentials v21.1 (scripts oficiales) **no usa Win32API**; la red solo en `pbPostData`/`pbDownloadData`.
+
+**Verificado en el CI** (rama `claude/epic-babbage-cmr7xa`, commit `cf1328a`, run 50410284264):
+✅ chromium/threaded **subiendo el .zip** (descomprime a OPFS, abre `/anil/opfs/game/Game.ini`, precarga cargada,
+`GetPrivateProfileString` lee el título del Game.ini, `HTTPLite` falso, ~59 FPS, guarda y la partida persiste al
+recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (con y sin memoria propia) ·
+✅ chromium/unthreaded · ✅ webkit/unthreaded · ❌ webkit/threaded (esperable, ver error 8 de la Etapa 1).
+Memoria del juego de prueba: 128 → 184 MB.
+
+**Falta (Etapas 2+3):**
+- **Prueba del usuario con Añil v4.14** en el iPhone: tiempo de descompresión, si arranca, FPS, memoria, errores.
+- Corregir lo que falle de Añil (scripts, Win32API, online/actualizador, memoria > 1 GB…).
+- Confirmar el turbo propio de Añil (tecla y velocidades) y las teclas (A/B/Menú).
+- `.rar`/`.7z` (hoy solo `.zip`; en el iPhone, Archivos → mantener apretado → «Comprimir» arma un .zip).
+- Exportar / importar partidas (.zip) y unificar con las del motor sin hilos.
+- Prueba automática con los scripts oficiales de Essentials v21.1 (del repo público; armar los datos mínimos) —
+  quedó en pausa por el cambio de plan.
+- Acelerar la descompresión con muchos archivos chicos (~2 ms por archivo en Chromium) si en el iPhone es lenta.
+
+**Problemas conocidos / riesgos nuevos:**
+- Si el .zip trae nombres con acentos o ñ codificados en una página de códigos rara (zips hechos en Windows sin
+  UTF-8), zip.js los lee como CP437; se avisa en el log ("letras no ASCII").
+- "Mi juego" solo existe en el motor con hilos (necesita OPFS). El motor sin hilos sigue solo con el juego de prueba.
+- Si iOS suspende la página durante la descompresión (pantalla bloqueada, cambiar de app), hay que volver a elegir
+  el .zip (no se reanuda).
+
 ### Variante elegida para las etapas siguientes: **threaded + OPFS**
 - **Rendimiento**: en el iPhone mantiene **60 FPS con 300 sprites**; unthreaded baja a ~48 FPS (todo el
   código pasa por Asyncify, que es más lento). Essentials/Añil con mapas, eventos y Pokémon en el mapa
@@ -354,18 +425,26 @@ Resumen de los errores 1–12 de arriba, como reglas:
 - **unthreaded queda solo de reserva** (navegadores sin `crossOriginIsolated`); no se le agregan
   funciones nuevas salvo que haga falta.
 
-## 6. Próxima etapa: **Etapa 2 — Essentials** (después del OK del usuario)
-Modelo recomendado: **Opus, esfuerzo alto** (compatibilidad de scripts Ruby + Win32API, depuración sin
-consola en el iPhone).
+## 6. Próximo paso: **prueba de Añil v4.14 en el iPhone** (Etapas 2+3)
+Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
+Win32API, memoria, depuración solo con el log del iPhone).
 
-A tener en cuenta al empezar:
-- Usar la variante **threaded + OPFS** (la Etapa 1 mostró que es la que mejor anda en el iPhone).
-- **Regla 7**: Essentials tampoco se puede publicar en la página ni subir al repo. Si existe una fuente
-  pública, el CI puede bajarlo solo para la prueba automática (sin publicarlo). Para probarlo en el
-  iPhone, el usuario tendrá que cargarlo desde el teléfono → la Etapa 2 tiene que definir cómo
-  (probablemente adelantando una versión simple del botón "Subir juego" de la Etapa 3).
-- El `mkxp.json` del juego decide la compatibilidad Ruby 1.8 (ver error corregido 5).
-- Si algo falla en el iPhone: "Log" → "Copiar log" → pegar en el chat.
+Cómo prueba el usuario:
+1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
+2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
+   (no cambiar de app) hasta que diga «Listo».
+3. **«▶ Jugar «…»»**. Las próximas veces entra directo (el juego queda guardado en el iPhone).
+4. Reportar: cuánto tardó la descompresión, si arranca, FPS (arriba), MB de memoria (arriba), cualquier
+   mensaje que aparezca en pantalla, y **Log → Copiar log** pegado en el chat.
+
+A tener en cuenta:
+- **Regla 7**: nada de Añil/Essentials en el repo ni en la página. Para probar Essentials en el CI se puede bajar
+  el repo oficial (`Maruno17/pokemon-essentials`, tag `v21.1`: scripts + PBS) dentro del job, sin publicarlo.
+- Desde la sesión de desarrollo **no** se pueden crear releases ni disparar el workflow a mano: para iterar,
+  subir a la rama `claude/**` (el CI compila y corre la prueba automática sin publicar) y leer el log del job
+  "Prueba automática del motor" con `gh api …/actions/jobs/<id>/logs`.
+- Para probar la descompresión sin el motor: armar un .zip falso y abrir `play.html` con Playwright (ver la
+  sección "Etapas 2+3 — hecho").
 
 ## 7. Referencias
 - mkxp-z: https://github.com/mkxp-z/mkxp-z (PR #255: https://github.com/mkxp-z/mkxp-z/pull/255)
