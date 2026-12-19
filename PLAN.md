@@ -464,6 +464,35 @@ Resumen de los errores 1–12 de arriba, como reglas:
     `sleep` y `Thread.new` (con el lugar), y en la revisión: usos de Thread.new, sleep, Fiddle, system(),
     Process.clock_gettime y Win32API con nombres no literales.
   - GetTickCount / QueryPerformanceCounter usan el reloj de pared (el monotónico se congela durante la carga).
+- **Cuarta prueba con Añil** (sitio `ba5b448`): la revisión y el seguimiento funcionan. Carga los 450 scripts y
+  los plugins hasta el 48 de 52; `«449:Main» tardó 2.6 s`; excepción atrapada `NameError: MiniFFI` en el plugin de Discord (sin efecto:
+  el plugin la atrapa y queda apagado). **Se traba en `[Box Auto-Sort] 002_BoxIntegration.rb`** (plugin 48),
+  memoria 404 MB, último archivo `open /Save/errorlog.txt`. Causas (las dos encontradas leyendo los scripts del
+  usuario, que quedan solo en la sesión, fuera del repo):
+  1. **Error mío de la v3**: el gancho de `Thread.new`/`sleep` llamaba `caller(1, 1)`, pero el motor web reemplaza
+     `Kernel#caller` por una versión **sin argumentos** (`binding-sandbox.cpp`; la de escritorio acepta argumentos
+     y los ignora) → `ArgumentError` dentro del `Thread.new` de Box Auto-Sort → Essentials lo trató como error de
+     plugin. Además el plugin Cable Club hace `caller(1, 1)` en su parche de RNG (solo en combates online).
+  2. Después del error, `PluginManager.pluginErrorMsg` (y también `pbPrintException`, el cartel de cualquier
+     error) espera 0,5 s con `until System.uptime - t >= 0.5; Input.update; …` **sin `Graphics.update`**: con el
+     reloj de cuadros congelado esa espera **no termina nunca** → el juego queda colgado sin avisar.
+  - Hilos en el motor web (leído en `mkxp-sandbox.c`): los hilos de Ruby avanzan solo cuando el juego dibuja
+    (`Graphics.update` llama a `mkxp_sandbox_pump_threads`) y `sleep` usa el reloj de cuadros. El `Thread.new {
+    sleep(2); …prepend… }` de Box Auto-Sort termina ~2 s después de que aparece el título (sin problema).
+    `sleep` en el hilo principal termina bien (cede cuadros).
+- **Compatibilidad v4**:
+  - Ganchos de diagnóstico seguros: el lugar de la llamada sale de `caller_locations` y nunca lanzan excepciones.
+  - **`caller` acepta argumentos** otra vez (sin argumentos devuelve lo mismo que el motor; con argumentos, lo
+    que da Ruby).
+  - **`System.uptime` no se congela** dentro de un cuadro largo: si en el mismo cuadro pasaron más de 0,1 s
+    reales, suma el tiempo real (en los cuadros normales devuelve exactamente lo del motor; nunca va hacia atrás).
+    Las esperas activas de Essentials terminan, el cartel de error aparece y el juego sigue (o se cierra avisando).
+    La primera vez se anota `espera con System.uptime dentro de un cuadro … desde <script:línea>`.
+  - Revisado en los scripts de Añil: el actualizador (`network_available?` atrapa el HTTPLite falso → no busca
+    actualizaciones), Discord (MiniFFI no existe → queda apagado), Opciones (reiniciar por vsync: solo Windows),
+    `Compiler.main` (no corre sin `$DEBUG`). Las únicas esperas activas sin `Graphics.update` son las dos de error.
+  - Juego de prueba: el plugin propio ahora también crea un hilo con `sleep` (como Box Auto-Sort) y llama a
+    `caller(1, 1)`; `main.rb` hace una espera activa con `System.uptime`. La prueba automática verifica los tres.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**

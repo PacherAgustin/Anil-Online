@@ -19,7 +19,8 @@ scripts = Dir[File.join(dir, "scripts", "*.rb")].sort.each_with_index.map do |pa
 end
 File.binwrite(File.join(stage, "Data", "Scripts.rxdata"), Marshal.dump(scripts))
 # Plugin de prueba (propio), con el formato de Data/PluginScripts.rxdata de Essentials v21:
-# [[nombre, meta, [[archivo, código comprimido], …]], …]. Prueba el socket falso y la revisión de scripts.
+# [[nombre, meta, [[archivo, código comprimido], …]], …]. Prueba el socket falso, la revisión de scripts,
+# un hilo con sleep y caller con argumentos.
 plugin_code = <<~'RUBY'
   require 'socket'
   require 'io/wait'
@@ -33,6 +34,17 @@ plugin_code = <<~'RUBY'
   end
   # Una función de Win32API que no está imitada (la revisión de scripts la tiene que anotar)
   PRUEBA_MIDI = (Win32API.new("winmm", "midiOutGetNumDevs", "", "i") rescue nil)
+  # Como Box Auto-Sort: un hilo que espera y después cambia algo (corre cuando el juego dibuja cuadros)
+  $prueba_hilo = nil
+  Thread.new do
+    sleep(0.5)
+    $prueba_hilo = "terminó"
+  end
+  # Como el parche RNG de Cable Club: caller con argumentos (en el motor web no los aceptaba)
+  def prueba_caller_interno
+    caller(1, 1).first.to_s
+  end
+  PRUEBA_CALLER = prueba_caller_interno
 RUBY
 plugins = [["Prueba Online", { name: "Prueba Online", version: "1.0", essentials: ["21.1"] },
             [["Plugins/Prueba Online/online.rb", Zlib::Deflate.deflate(plugin_code)]]]]

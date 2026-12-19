@@ -17,9 +17,12 @@
 #   5. Kernel.exit! → cierre normal (en el motor web exit! mata Ruby y deja la pantalla negra sin aviso).
 #   6. Revisa los scripts y plugins del juego y anota en el log qué bibliotecas piden (require) y qué
 #      funciones de Win32API usan que todavía no están imitadas (para corregir todo de una vez).
+#   7. Seguimiento de la carga (script actual, excepciones, actividad) para encontrar dónde se traba.
+#   8. System.uptime que no se congela dentro de un cuadro largo (si no, las esperas activas de
+#      Essentials, como la del cartel de error, no terminan nunca y el juego queda colgado).
 
 module AnilWeb
-  VERSION = "3"
+  VERSION = "4"
   @logged = {}
 
   def self.log(msg)
@@ -501,6 +504,47 @@ module Kernel
 end
 
 # ---------------------------------------------------------------------------------------------
+# 5b. Kernel#caller con argumentos
+#    El motor web reemplaza `caller` por una versión que NO acepta argumentos (la de escritorio sí
+#    los acepta). Plugins como Cable Club hacen `caller(1, 1)` y fallarían con ArgumentError.
+#    Sin argumentos devuelve lo mismo que la versión del motor; con argumentos, lo que da Ruby.
+# ---------------------------------------------------------------------------------------------
+if Kernel.respond_to?(:_mkxp_kernel_caller_alias, true) &&
+   (Kernel.instance_method(:caller).arity == 0 rescue false)
+  module Kernel
+    # Cuadros: juego → caller (abajo) → anil_web_caller → caller original de Ruby.
+    # Desde acá, el caller(1) que pidió el juego es el original con 2 cuadros más.
+    def self.anil_web_caller(args)
+      if args.empty?
+        t = _mkxp_kernel_caller_alias(3)
+        return t unless t.is_a?(Array) && !t.empty?
+        t.pop # (como el motor: quita el "eval" del fondo)
+        t[-1] = t[-1].sub(":in `<main>'", "") unless t.empty?
+        return t
+      end
+      a = args[0]
+      if a.is_a?(Range)
+        b = (a.begin || 0) + 2
+        e = a.end
+        e += 2 if e && e >= 0
+        _mkxp_kernel_caller_alias(a.exclude_end? ? (b...e) : (b..e))
+      else
+        _mkxp_kernel_caller_alias(a.to_i + 2, *args[1, 1])
+      end
+    end
+
+    def self.caller(*args)
+      Kernel.anil_web_caller(args)
+    end
+
+    def caller(*args)
+      Kernel.anil_web_caller(args)
+    end
+    private :caller
+  end
+end
+
+# ---------------------------------------------------------------------------------------------
 # 6. Revisión de los scripts y plugins del juego (solo lee; no cambia nada)
 # ---------------------------------------------------------------------------------------------
 module AnilWeb
@@ -710,6 +754,29 @@ module AnilWeb
     end
   end
 
+  # Dónde se llamó al método enganchado (archivo:línea del juego). Nunca lanza excepciones:
+  # un gancho de diagnóstico no puede romper el juego.
+  def self.called_from(depth = 2)
+    loc = caller_locations(depth, 1)
+    loc && loc.first ? "#{loc.first.path}:#{loc.first.lineno}" : "?"
+  rescue StandardError
+    "?"
+  end
+
+  # depth (para caller_locations desde called_from): 3 = el código del juego que llamó al gancho
+  def self.note_call(what, depth = 3)
+    return if @in_hook
+    @in_hook = true
+    begin
+      where = called_from(depth)
+      log_once("call:#{what}:#{where}", "#{what} desde #{short(where)}")
+    rescue StandardError
+      nil
+    ensure
+      @in_hook = false
+    end
+  end
+
   def self.first_frame
     t = wall
     @loading = false
@@ -802,10 +869,12 @@ if defined?(Win32API) && Win32API.method_defined?(:call)
   end
 end
 
+# (OJO: mkxp-z reemplaza Kernel#caller por una versión SIN argumentos; caller(1, 1) da
+#  ArgumentError. Por eso se usa AnilWeb.called_from, que usa caller_locations y nunca falla.)
 module Kernel
   alias_method(:anil_web_sleep, :sleep) unless private_method_defined?(:anil_web_sleep)
   def sleep(*args)
-    AnilWeb.log_once("sleep:#{caller(1, 1)&.first}", "sleep(#{args.join(', ')}) desde #{AnilWeb.short(caller(1, 1)&.first)}")
+    AnilWeb.note_call("sleep(#{args.join(', ')})")
     anil_web_sleep(*args)
   end
   private :sleep
@@ -814,9 +883,68 @@ end
 class << Thread
   alias_method(:anil_web_new, :new) unless method_defined?(:anil_web_new)
   def new(*args, &block)
-    AnilWeb.log_once("thr:#{caller(1, 1)&.first}", "Thread.new desde #{AnilWeb.short(caller(1, 1)&.first)}")
+    AnilWeb.note_call("Thread.new")
     anil_web_new(*args, &block)
   end
 end
 
 AnilWeb.start_tracking
+
+# ---------------------------------------------------------------------------------------------
+# 8. System.uptime que no se congela dentro de un cuadro largo
+#    En el motor web, System.uptime (y el reloj monotónico) es el tiempo de los cuadros de
+#    RetroArch: solo avanza cuando el juego llama a Graphics.update. Essentials tiene esperas
+#    activas sin Graphics.update, p. ej. al mostrar un error (pbPrintException y el error de
+#    plugins esperan 0,5 s con `until System.uptime - t >= 0.5; Input.update; …`): en la web esa
+#    espera no termina nunca y el juego queda colgado sin avisar.
+#    Arreglo: mientras el reloj del motor no cambia, si dentro del mismo cuadro ya pasaron más de
+#    0,1 s reales, System.uptime suma el tiempo real que pasó. En los cuadros normales (que duran
+#    mucho menos) devuelve exactamente lo mismo que el motor. Nunca va hacia atrás.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  UPTIME_GRACE = 0.1 # s reales dentro de un mismo cuadro antes de empezar a avanzar
+  @up_o = nil      # último valor del reloj del motor
+  @up_w0 = 0.0     # hora real en que se vio ese valor por primera vez
+  @up_off = 0.0    # ajuste acumulado (para no ir nunca hacia atrás)
+  @up_last = 0.0   # último valor devuelto
+  @up_noted = false
+
+  def self.uptime(o)
+    w = wall
+    if o != @up_o
+      @up_o = o
+      @up_w0 = w
+      @up_noted = false
+      v = o + @up_off
+      if v < @up_last
+        @up_off += @up_last - v
+        v = @up_last
+      end
+    else
+      extra = w - @up_w0 - UPTIME_GRACE
+      v = o + @up_off
+      if extra > 0
+        v += extra
+        unless @up_noted || @in_hook
+          @up_noted = true
+          note_call("espera con System.uptime dentro de un cuadro (el reloj del motor no avanza; se usa el real)", 4)
+        end
+      end
+      v = @up_last if v < @up_last
+    end
+    @up_last = v
+  rescue StandardError
+    o
+  end
+end
+
+if defined?(System) && System.respond_to?(:uptime)
+  module System
+    class << self
+      alias_method(:anil_web_uptime, :uptime) unless method_defined?(:anil_web_uptime)
+      def uptime
+        AnilWeb.uptime(anil_web_uptime)
+      end
+    end
+  end
+end

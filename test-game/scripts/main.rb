@@ -61,6 +61,18 @@ INFO << "Plugin online (socket falso): " + anil_check {
   end
   PruebaOnline.conectar
 }
+INFO << "caller con argumentos: " + anil_check { PRUEBA_CALLER.include?("online.rb") ? "da #{PRUEBA_CALLER[/[^\/]*\z/]}" : raise("dio #{PRUEBA_CALLER.inspect}") }
+# Como el cartel de error de Essentials: espera activa con System.uptime sin Graphics.update.
+# En el motor web el reloj de cuadros no avanza dentro de un cuadro (antes se colgaba acá).
+INFO << "Espera sin cuadros (System.uptime): " + anil_check {
+  t = System.uptime
+  w = Time.now
+  until System.uptime - t >= 0.3
+    Input.update
+    raise "el reloj no avanzó en 5 s" if Time.now - w > 5
+  end
+  format("terminó en %.1f s", Time.now - w)
+}
 INFO << "Leer: #{load_status}   Escribir: #{write_status}"
 
 def anil_log(msg)
@@ -233,6 +245,11 @@ loop do
 
   stress.each_with_index do |s, i|
     s.x = (s.x + 1 + i % 3) % 640
+  end
+
+  if $prueba_hilo && !$prueba_hilo_visto
+    $prueba_hilo_visto = true
+    anil_log("Hilo con sleep (como Box Auto-Sort): #{$prueba_hilo} a los #{Graphics.frame_count} cuadros")
   end
 
   frames += 1
