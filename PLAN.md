@@ -1,10 +1,9 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapas 2+3 cerradas (19-dic-2026)**: Añil v4.14 se sube desde el iPhone (.zip de 604 MB →
-> OPFS) y se juega con el motor con hilos. En la duodécima prueba (compatibilidad v11) el usuario dijo
-> «Yo creo que está todo bien ya». **Próxima: Etapa 4 (controles y pantalla)**, esperando el OK del usuario
-> (ver la sección 6).
+> Estado actual: **Etapa 4 (controles y pantalla) en prueba (19-dic-2026)**: sin «Correr», A y B más
+> grandes, sin «Respaldar»/«Importar» arriba, y la página se puede agregar a la pantalla de inicio (pantalla
+> completa). Las etapas 2+3 se cerraron el mismo día. Esperando la **decimotercera prueba** (sección 6).
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -174,9 +173,11 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   ⏩ (turbo de Añil: x1/x2/x3 con su propio cartel) y W A S D; multitáctil (eventos de puntero), sin zoom ni
   selección, zonas seguras (notch) y vertical con las teclas en una fila (no hace falta el aviso "Girá el
   teléfono": en vertical se juega).
-- **Falta**: app en la pantalla de inicio (manifest, ícono, guía de una vez; ver la sección 6, por el
-  almacenamiento aparte), mover/agrandar/esconder botones (y guardar la disposición), vibración leve si se
-  puede, y mando físico por Bluetooth (mapear «Menú»).
+- **Pedidos del usuario (19-dic-2026)**: los botones le gustan como están, salvo: quitar «Correr» (B mantenido
+  ya corre), A y B «un poquito más grandes, no mucho», y quitar «Respaldar» e «Importar». **No quiere mando
+  Bluetooth.** No pidió poder mover los botones (no se hace salvo que lo pida).
+- **Hecho en la Etapa 4** (ver la sección 5): lo pedido + app en la pantalla de inicio (pantalla completa).
+- **Queda**: confirmar en el iPhone la app de la pantalla de inicio; vibración leve solo si el usuario la quiere.
 
 ### Etapa 5 — Retoques finales
 - Tamaño/posición/estilo en iPhone 14 Plus (926×428 pt en horizontal; notch a un costado).
@@ -823,7 +824,8 @@ Resumen de los errores 1–12 de arriba, como reglas:
     - **En combate**: tirones de ~210 ms con 170–190 ms dentro del motor (no Ruby), varios por combate
       (¿`Graphics.snap_to_bitmap`, que en WebGL espera a la GPU? Sin confirmar).
     - Cambio de mapa: como en la v10 (`Spriteset_Map.new` 250–280 ms; tiles 9 cargas, ~205 ms).
-- **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
+- **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`. **En la Etapa 4 el usuario
+  pidió quitar los botones**: el código quedó para llevar las partidas a la app de la pantalla de inicio.
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
     (Web Share API, `navigator.share({files})`) → «Guardar en Archivos» / iCloud Drive. Nombre con fecha y hora
@@ -850,7 +852,7 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Etapa 4** (controles y pantalla): ver la sección 6.
+- **Decimotercera prueba del usuario** (Etapa 4): ver la sección 6.
 - **Tirones de la duodécima prueba** (GC de Ruby, Pokémon salvajes visibles, mochila, `expicon.png`, ~190 ms
   del motor en combate): ver arriba. Para la Etapa 5 o antes si molestan.
 - **Tirones al cambiar de mapa** (250–670 ms, ver la undécima prueba): lo que pesa es `Spriteset_Map.new`:
@@ -877,8 +879,6 @@ Memoria del juego de prueba: 128 → 184 MB.
   descartar el búfer en cada lectura (p. ej. `PHYSFS_setBuffer` en los archivos que abre `wasi.cpp`, o no hacer
   `PHYSFS_seek` si ya está en esa posición).
 - Corregir lo que falle de Añil (scripts, Win32API, online/actualizador, memoria > 1 GB…).
-- Etapa 4 (controles definitivos): ya hay A, B, Menú, Correr, ⏩ (turbo) y W A S D; falta poder moverlos o
-  esconderlos, y un mando físico (Bluetooth: Start = `Input::ALT` = turbo en Añil; habría que mapear "Menú").
 - `.rar`/`.7z` (hoy solo `.zip`; en el iPhone, Archivos → mantener apretado → «Comprimir» arma un .zip).
 - Respaldo/importación para el motor sin hilos (IndexedDB), si hace falta.
 - Prueba automática con los scripts oficiales de Essentials v21.1 (del repo público; armar los datos mínimos) —
@@ -892,6 +892,43 @@ Memoria del juego de prueba: 128 → 184 MB.
 - Si iOS suspende la página durante la descompresión (pantalla bloqueada, cambiar de app), hay que volver a elegir
   el .zip (no se reanuda).
 
+### Etapa 4 — hecho (rama `claude/epic-babbage-cmr7xa` → `main`)
+- **Botones** (pedido del usuario): sin «Correr» (B mantenido corre, como en Game Boy; la tecla Shift del motor
+  sigue siendo `Input::A`), A y B de 60 → **68 px** (y letra de 20 px), y sin «💾 Respaldar» ni «📥 Importar»
+  en la barra de arriba (quedan ✕, FPS y Log).
+- **Pantalla completa = app en la pantalla de inicio**: en el iPhone Safari no deja pantalla completa en una
+  página (la API Fullscreen no existe para páginas en iPhone); una página agregada a la pantalla de inicio se
+  abre sin las barras de Safari. `web/public/manifest.webmanifest` («Añil», `display: standalone`,
+  `start_url: ./play.html?v=threaded`), ícono propio (`web/scripts/make-icons.mjs`: fondo añil, cruceta y dos
+  botones; nada de Pokémon) y metas de Apple (`apple-mobile-web-app-capable`, título «Añil», barra de estado
+  `black-translucent`) en `index.html` y `play.html`. `web/src/app-mode.js` detecta la app
+  (`navigator.standalone` / `display-mode: standalone`); el log dice `Modo: app de la pantalla de inicio`.
+- **Almacenamiento aparte**: en el iPhone la app de la pantalla de inicio guarda sus datos aparte de Safari →
+  adentro hay que elegir el .zip otra vez y traer las partidas. Sin botones durante el juego:
+  - En Safari, el Inicio muestra la guía **«📲 Pantalla completa»** (no aparece en la app): 1) «📤 Guardar mis
+    partidas en Archivos» (arma el .zip al abrir el Inicio, así la hoja de compartir se abre enseguida
+    después del toque; si no hay partidas dice que el paso no hace falta), 2) Compartir → «Agregar a
+    inicio», 3) abrir la app, elegir el .zip y traer las partidas.
+  - En la app, mientras no tenga partidas, el menú del juego muestra **«📥 Traer mis partidas de Safari»**
+    (se va después de traerlas). Ya no se importa con el juego andando (se quitó la recarga con importación
+    pendiente; si quedó una de antes, se aplica igual al abrir).
+  - En Safari, si no hay almacenamiento persistente, el menú del juego avisa que Safari puede borrar todo a
+    los 7 días sin abrir la página y sugiere la pantalla de inicio. En la app se espera `Almacenamiento
+    persistente: sí` (para confirmar en el iPhone).
+- Prueba automática: botones (sin Correr ni respaldo arriba, A y B de 68 px), manifest e íconos servidos,
+  «Guardar mis partidas» desde el Inicio (se descarga el .zip), y en un navegador limpio con
+  `navigator.standalone = true`: el Inicio sin la guía, «Traer mis partidas» en el menú del juego, que se
+  vaya al traerlas y que el juego diga «Arranques: 2».
+- **Verificado en el CI** (commit `9c7fc61`, run 50549347685): ✅ manifest e íconos (3/3 + apple-touch-icon) ·
+  ✅ botones (sin Correr ni respaldo arriba, A y B de 68 px) en todas las variantes que arrancan · ✅ guardar
+  partidas desde el Inicio (`anil-partida-….zip`) · ✅ app: el Inicio sin la guía · ✅ app: «Traer mis
+  partidas de Safari» (botón sí → se va · Arranques: 2) · ✅ todo lo anterior con el .zip subido.
+  ❌ webkit con hilos (esperable) y ❌ chromium juego de prueba con hilos: **el montaje de OPFS se trabó dos
+  veces seguidas** (el vigía avisó, recargó y volvió a trabarse). Es una falla intermitente del Chromium del
+  CI que ya había aparecido (run 50529598201: en el juego grande; este run: también en el .zip subido, que
+  al recargar arrancó); ese camino no cambió en esta etapa. Si se vuelve frecuente: investigar el montaje
+  de OPFS del core (en el iPhone nunca pasó).
+
 ### Variante elegida para las etapas siguientes: **threaded + OPFS**
 - **Rendimiento**: en el iPhone mantiene **60 FPS con 300 sprites**; unthreaded baja a ~48 FPS (todo el
   código pasa por Asyncify, que es más lento). Essentials/Añil con mapas, eventos y Pokémon en el mapa
@@ -904,31 +941,29 @@ Memoria del juego de prueba: 128 → 184 MB.
   funciones nuevas salvo que haga falta. El usuario confirmó (19-dic-2026) que casi no la usa: solo el motor
   con hilos. En la prueba automática se mantiene para que no se rompa, sin invertir más en ella.
 
-## 6. Próximo paso: **Etapa 4 — controles y pantalla** (esperando el OK del usuario)
-Modelo recomendado: **Opus, esfuerzo medio** (página, CSS y PWA; con cuidado por las rarezas de iOS: almacenamiento
-de las apps de la pantalla de inicio, service worker de aislamiento, gestos).
+## 6. Próximo paso: **decimotercera prueba (Etapa 4: botones y pantalla completa)**
+Modelo recomendado para seguir: **Opus, esfuerzo medio** (página, CSS y app de pantalla de inicio; rarezas de iOS).
 
-Plan propuesto (lo ya hecho está en la sección 4):
-1. **App en la pantalla de inicio**: manifest, ícono propio (sin nada de Pokémon), pantalla completa sin barras
-   de Safari y una guía de una vez («Compartir → Agregar a inicio»). Ventaja: iOS no borra sus datos a los 7
-   días sin uso y la pantalla queda más grande. **Ojo**: en iOS la app de la pantalla de inicio tiene su
-   **propio almacenamiento**, separado del de Safari → hay que elegir el .zip otra vez adentro de la app y
-   pasar las partidas con «💾 Respaldar» (en Safari) → «📥 Importar» (en la app). Probar que el aislamiento
-   (`crossOriginIsolated`, motor con hilos) siga andando en la app.
-2. **Editar controles**: un modo «✏️ Botones» para mover, agrandar/achicar y esconder cada botón (cruceta,
-   A, B, Menú, Correr, ⏩, W A S D), con transparencia ajustable; se guarda en el iPhone; «Restaurar».
-3. **Vibración leve** al tocar (si el truco del interruptor de iOS 18 funciona sin molestar; si no, se descarta).
-4. **Mando Bluetooth**: que los botones del mando lleguen al juego, incluido «Menú» (hoy Start = turbo).
-Qué tendría que probar el usuario al terminar: agregar la app al inicio, pasar el juego y las partidas, mover
-los botones a su gusto, y jugar un rato.
+Cómo prueba el usuario:
+1. **Botones** (en Safari, como siempre): recargar https://pacheragustin.github.io/Anil-web/ → «🎮 Mi juego» →
+   «▶ Jugar». Ya no están «Correr» ni «Respaldar»/«Importar»; A y B son un poco más grandes.
+2. **Pantalla completa**: en el Inicio de la página (en Safari), la guía «📲 Pantalla completa»:
+   1. «📤 Guardar mis partidas en Archivos» → «Guardar en Archivos».
+   2. Compartir (cuadrado con flecha) → «Agregar a inicio» → «Agregar». Aparece el ícono «Añil» (añil, con una
+      cruceta y dos botones).
+   3. Abrir «Añil» desde el ícono (la 1ª vez se recarga sola una vez) → «📦 Elegir el .zip del juego» (esperar
+      con la pantalla encendida) → «📥 Traer mis partidas de Safari» → el .zip guardado en el paso 1 → «▶ Jugar».
+3. Reportar: si se ve a pantalla completa, si cargó la partida, y **Log → Copiar log** desde la app (tiene que
+   decir `Modo: app de la pantalla de inicio` y, ojalá, `Almacenamiento persistente (al abrir): sí`).
+4. Opcional, después: borrar la copia de Safari para liberar espacio (Ajustes → Apps → Safari → Avanzado →
+   Datos de sitios web → pacheragustin.github.io). Solo cuando la app ya ande con las partidas.
 
-Pasos si hay que volver a cargar el juego (versión actual, en Safari):
-1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
+Pasos si hay que volver a cargar el juego (en Safari o en la app):
+1. Abrir la página (o la app «Añil») → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».
 3. **«▶ Jugar «…»»**. Las próximas veces entra directo (el juego queda guardado en el iPhone).
-4. Probar **«💾 Respaldar»** (guardar en Archivos) y **«📥 Importar»** después de guardar en el juego.
-5. Reportar: cuánto tardó la descompresión, si arranca, FPS (arriba), MB de memoria (arriba), cualquier
+4. Reportar: cuánto tardó la descompresión, si arranca, FPS (arriba), MB de memoria (arriba), cualquier
    mensaje que aparezca en pantalla, y **Log → Copiar log** pegado en el chat.
 
 A tener en cuenta:
