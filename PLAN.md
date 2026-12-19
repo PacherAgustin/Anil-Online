@@ -419,6 +419,9 @@ Resumen de los errores 1–12 de arriba, como reglas:
     está en la entrada siguiente). Probado en Linux con PhysFS 3.2.0 y un zip de 26 001 archivos: mismos resultados
     de `stat`/lectura, 260 000 lecturas y 26 000 seeks menos. La caché del motor en el CI incluye el hash de
     `core-patches/`.
+  - **Resultado en el CI** (commit `272be06`): abrir el archivo 14.8 → **2.4 s**, índice 26.2 → **0.8 s**, total hasta
+    el primer cuadro 42 → **5.5 s**. El resto de la prueba automática sigue igual (✅). La copia del .zip en el CI
+    varía mucho (41–77 s para 26 000 archivos chicos); en el iPhone la descompresión de Añil tardó ~16 s.
   - **Vigía del arranque**: en una corrida del CI el motor se trabó para siempre justo después de
     `[OPFS] Mount OPFS` (dentro de `wasmfs_create_opfs_backend()` de RetroArch, antes de su cartel). Pasó 1 vez en
     ~20 arranques; causa no encontrada todavía. Si en 15 s no aparece el cartel de RetroArch, la página avisa y
@@ -450,7 +453,8 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Prueba del usuario con Añil v4.14** en el iPhone: tiempo de descompresión, si arranca, FPS, memoria, errores.
+- **Prueba del usuario con Añil v4.14** en el iPhone (de nuevo, con `game.mkxpz` y el parche del motor): tiempo de
+  copia, tiempos de carga del log, si llega a la pantalla de título, FPS, memoria, errores.
 - Corregir lo que falle de Añil (scripts, Win32API, online/actualizador, memoria > 1 GB…).
 - Confirmar el turbo propio de Añil (tecla y velocidades) y las teclas (A/B/Menú).
 - `.rar`/`.7z` (hoy solo `.zip`; en el iPhone, Archivos → mantener apretado → «Comprimir» arma un .zip).
