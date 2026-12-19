@@ -523,6 +523,10 @@ Resumen de los errores 1–12 de arriba, como reglas:
     y muestra el script que espera.
   - Juego de prueba: `mkxp.json` con comentarios (leído con `HTTPLite::JSON`), `rescue MKXPError` alrededor de
     `HTTPLite.get` y `Data/PruebaGrande.rxdata` (~2 MB, generado) leído con `load_data` y cronometrado.
+  - **Verificado en el CI** (commit `b21ba00`, run 50441619335): ✅ HTTPLite falso atrapado por `rescue MKXPError`,
+    ✅ `HTTPLite::JSON` lee el `mkxp.json` con comentarios (`vsync=true`), ✅ `load_data` de 2 MB en 0.66–0.84 s
+    (threaded/OPFS) y 1.2 s (unthreaded, desde memoria: o sea que ese tiempo ya es casi todo CPU de Ruby, no
+    lectura). Todo lo demás igual (webkit threaded ❌ esperable; el montaje de OPFS se trabó una vez y recargó).
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
