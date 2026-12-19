@@ -951,8 +951,8 @@ Memoria del juego de prueba: 128 → 184 MB.
   6 archivos, 1 MB, con `saves/mkxp.json`) y la página lo aceptó como juego (la raíz se elegía solo por tener
   Game.ini o mkxp.json) → el motor: `Failed to parse mkxp.json`, `Could not read Game.ini`, `Errno::EINVAL` en
   Marshal y «Game threw an exception». El usuario eligió después el .zip correcto: **«Ya funciona»**.
-- **Arreglo preparado, NO publicado** (el usuario pidió no seguir arreglando lo que ya anda; decidir en la
-  Etapa 5 si se incluye): commit `a919128` de la rama `claude/epic-babbage-cmr7xa`, deshecho en el commit
+- **Arreglo preparado, NO publicado y descartado** (el usuario pidió no seguir arreglando lo que ya anda y
+  después decidió no incluirlo): commit `a919128` de la rama `claude/epic-babbage-cmr7xa`, deshecho en el commit
   siguiente. Recuperarlo con `git checkout a919128 -- web/src/unzip-worker.js web/src/play.js
   web/scripts/smoke.mjs`. Qué hace: la raíz del juego tiene que tener Game.ini (o mkxp.json) **y** los datos
   del juego (`Data/*.rxdata`/`.rvdata`/`.rvdata2` o `Game.rgssad`/`.rgss2a`/`.rgss3a`); un respaldo de partidas
@@ -994,12 +994,8 @@ Modelo recomendado: **Opus, esfuerzo medio** (página, CSS y app de la pantalla 
    que delate que existe (ni botón, ni ícono, ni aviso, ni pista al tocar los FPS normalmente). Al abrirse,
    la ventana del log puede ser la de siempre (con «Copiar log»). Cuidar que mantener apretado no seleccione
    texto ni abra el menú de iOS (lupa/copiar): `user-select: none`, `-webkit-touch-callout: none`.
-5. **Pendiente de respuesta — arreglo del respaldo**: el usuario no entendió a qué se refería. Explicación
-   que se le dio: en la decimotercera prueba eligió el archivo de partidas (`anil-partida-….zip`) en vez del
-   juego en «📦 Elegir el .zip del juego»; la página lo aceptó y el juego no arrancó. El arreglo hace que la
-   página lo rechace con un mensaje claro («es un respaldo de partidas, no el juego»). Preguntarle al
-   empezar si lo quiere (recomendado: sí, es chico y ya está hecho; ver «Etapa 4 — hecho» para recuperarlo
-   del commit `a919128`).
+5. **Arreglo del respaldo: NO incluirlo** (el usuario, 19-dic-2026: «No lo incluyas»). No recuperar el
+   commit `a919128` ni volver a proponerlo.
 6. Al terminar: prueba automática (ajustar los chequeos que buscan `#variant`, `#mem` o el botón Log), CI,
    PLAN.md, publicar, y darle al usuario qué probar en el iPhone (cerrar la app del todo y abrirla).
 
