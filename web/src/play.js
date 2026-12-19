@@ -335,8 +335,12 @@ let scriptCount = 0;
 let lastEngineAt = Date.now();
 function quietLine(t) {
   lastEngineAt = Date.now();
-  const m = /\[anil-web\] »([sf]) (.*)$/.exec(t);
+  const m = /\[anil-web\] »([sfp]) (.*)$/.exec(t);
   if (!m) return false;
+  if (m[1] === "p") {
+    showFps(m[2]);
+    return true;
+  }
   if (m[1] === "s") {
     lastScript = m[2];
     scriptCount++;
@@ -396,6 +400,37 @@ function onEngineLine(t) {
 
 // ---------- 6. Memoria (para medir cuánto usa el juego) ----------
 let memTimer = 0;
+// FPS del juego (los manda zz-anil-web.rb cada 1 s: "»p <fps> <objetivo>") y Hz de la pantalla
+// (requestAnimationFrame de la página: en modo de bajo consumo Safari lo baja a 30).
+let screenHz = 0;
+function showFps(text) {
+  const [fps, target] = text.split(" ").map(Number);
+  if (!Number.isFinite(fps)) return;
+  const el = $("fps");
+  el.textContent = `${fps.toFixed(0)} FPS` + (target ? ` / ${target}` : "");
+  el.className = target && fps < target * 0.75 ? "low" : "";
+  el.title = screenHz ? `pantalla ${screenHz} Hz` : "";
+}
+function startScreenHzReport() {
+  let frames = 0;
+  let t0 = performance.now();
+  let logged = 0;
+  const tick = (t) => {
+    frames++;
+    if (t - t0 >= 5000) {
+      screenHz = Math.round((frames * 1000) / (t - t0));
+      if (Math.abs(screenHz - logged) >= 5) {
+        console.log(`Pantalla: ${screenHz} Hz (requestAnimationFrame de la página)`);
+        logged = screenHz;
+      }
+      frames = 0;
+      t0 = t;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
 function startMemoryReport(mem) {
   if (!mem || memTimer) return;
   let peak = 0;
@@ -820,6 +855,7 @@ async function main() {
       engineStarted = true;
       phase("jugando");
       startMemoryReport(wasmMemory);
+      startScreenHzReport();
       setTimeout(() => {
         if (engineLines === before) console.warn("El motor no escribió nada 15 s después de empezar (¿hilo principal sin arrancar?)");
       }, 15000);

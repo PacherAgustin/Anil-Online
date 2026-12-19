@@ -1,5 +1,7 @@
 {
   // Como el mkxp.json de Añil: con comentarios (las Opciones lo leen con HTTPLite::JSON)
   "syntaxTransform": 0,
-  "vsync": true // la versión de escritorio (JSON5) también admite comas de más
+  "vsync": true, // la versión de escritorio (JSON5) también admite comas de más
+  // Como Essentials v21 y Añil: en escritorio corre a la frecuencia de la pantalla (60)
+  "syncToRefreshrate": true,
 }

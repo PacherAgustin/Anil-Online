@@ -11,7 +11,8 @@
 #      juegos (actualizador, modo online) lo atrapan con `rescue`. Más HTTPLite::JSON (JSON5).
 #   2. Más funciones de Win32API que usan los juegos de Essentials (leer Game.ini, tamaño de
 #      pantalla, cuadros de mensaje, conversión de texto, temporizadores…).
-#   3. Mide los FPS reales y los escribe en el log cada 10 s ("[anil-web] FPS …").
+#   3. Mide los FPS reales (con el reloj real) y los escribe en el log cada 10 s ("[anil-web] FPS …"),
+#      con cuánto tarda Ruby en cada cuadro; cada 1 s se los pasa a la página (barra de arriba).
 #   4. Bibliotecas nativas que el Ruby web no trae (socket, io/wait, io/console): versiones falsas
 #      para que los plugins online (p. ej. Cable Club) carguen; al conectarse fallan como "sin conexión".
 #   5. Kernel.exit! → cierre normal (en el motor web exit! mata Ruby y deja la pantalla negra sin aviso).
@@ -22,9 +23,12 @@
 #      Essentials, como la del cartel de error, no terminan nunca y el juego queda colgado).
 #   9. Marshal.load de un archivo lo lee entero de una vez (en la web cada lectura chica es una
 #      operación lenta del disco del sitio; un archivo de datos grande tardaba 40 s en el iPhone).
+#  10. Ajustes para la web: los cuadros por segundo como en escritorio (mkxp.json), Graphics.scale
+#      sin efecto (achicaba la imagen), y en Essentials: sin las opciones de tamaño de pantalla, VSync
+#      y entrada de texto, y los textos (nombres, búsquedas) siempre con la grilla de letras.
 
 module AnilWeb
-  VERSION = "5"
+  VERSION = "6"
   @logged = {}
 
   def self.log(msg)
@@ -51,6 +55,8 @@ module AnilWeb
   # System.uptime) solo avanza entre cuadros: dentro de una carga larga sin Graphics.update queda
   # congelado. Para medir duraciones y para GetTickCount se usa este.
   def self.wall
+    Process.clock_gettime(Process::CLOCK_REALTIME)
+  rescue StandardError
     Time.now.to_f
   end
 
@@ -204,6 +210,11 @@ if defined?(HTTPLite) && !HTTPLite.const_defined?(:JSON, false)
             if @s[@i] == "}"
               @i += 1
               return h
+            end
+            if @s[@i] == ","
+              # coma de más («,,»): la opción VSync de Añil la deja al reescribir mkxp.json; se ignora
+              @i += 1
+              next
             end
             k = (@s[@i] == "\"" || @s[@i] == "'") ? string : ident
             skip
@@ -558,8 +569,61 @@ else
 end
 
 # ---------------------------------------------------------------------------------------------
-# 3. FPS reales en el log (cada 10 s)
+# 3. FPS reales (log cada 10 s; página cada 1 s)
+#    Se mide con el reloj real: el del motor no avanza dentro de un cuadro. Por cada Graphics.update:
+#    - Ruby: tiempo desde que terminó el update anterior (lo que tarda el juego en armar el cuadro);
+#    - motor: tiempo dentro del update (esperando al siguiente cuadro de RetroArch y dibujando);
+#    - cuadros: los que el motor dibujó de verdad (Graphics.frame_count; también cuenta transiciones);
+#    - sin cuadro: updates que vuelven sin dibujar (entre Graphics.freeze y transition).
 # ---------------------------------------------------------------------------------------------
+module AnilWeb
+  PERF_LOG_EVERY = 10.0 # s reales entre líneas "FPS" del log
+  PERF_SHOW_EVERY = 1.0 # s reales entre avisos a la página ("»p", no se guardan en el log)
+  LONG_FRAME = 0.1      # s: un cuadro más largo que esto es un tirón
+  HAS_FRAME_COUNT = Graphics.respond_to?(:frame_count)
+  @pf = nil
+
+  def self.perf_reset(t, fc)
+    @pf = { t0: t, fc0: fc, calls: 0, ruby: 0.0, ruby_max: 0.0, eng: 0.0, long: 0, nodraw: 0,
+            st0: t, sfc0: fc, last: nil }
+  end
+
+  # t1/t2: reloj real antes y después del update; fc1/fc2: Graphics.frame_count antes y después
+  def self.perf_frame(t1, t2, fc1, fc2)
+    pf = @pf
+    return perf_reset(t2, fc2) unless pf
+    if (last = pf[:last])
+      ruby = t1 - last
+      pf[:ruby] += ruby
+      pf[:ruby_max] = ruby if ruby > pf[:ruby_max]
+      pf[:long] += 1 if t2 - last > LONG_FRAME
+    end
+    pf[:eng] += t2 - t1
+    pf[:calls] += 1
+    pf[:nodraw] += 1 if fc1 == fc2
+    pf[:last] = t2
+    if t2 - pf[:st0] >= PERF_SHOW_EVERY
+      fps = (fc2 - pf[:sfc0]) / (t2 - pf[:st0])
+      $stdout.puts(format("[anil-web] »p %.1f %d", fps, (Graphics.frame_rate rescue 0)))
+      $stdout.flush rescue nil
+      pf[:st0] = t2
+      pf[:sfc0] = fc2
+    end
+    dt = t2 - pf[:t0]
+    return if dt < PERF_LOG_EVERY
+    n = [pf[:calls], 1].max
+    log(format("FPS %.1f (objetivo %d) · Ruby %.1f ms por cuadro (máx %.0f) · motor %.1f ms · tirones (>%d ms) %d%s",
+               (fc2 - pf[:fc0]) / dt, (Graphics.frame_rate rescue 0), pf[:ruby] * 1000 / n, pf[:ruby_max] * 1000,
+               pf[:eng] * 1000 / n, (LONG_FRAME * 1000).round, pf[:long],
+               pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
+    last = pf[:last]
+    perf_reset(t2, fc2)
+    @pf[:last] = last
+  rescue StandardError
+    nil
+  end
+end
+
 module Graphics
   class << self
     alias_method(:anil_web_update, :update) unless method_defined?(:anil_web_update)
@@ -569,15 +633,11 @@ module Graphics
         @anil_first = true
         AnilWeb.first_frame
       end
+      t1 = AnilWeb.wall
+      fc1 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 0
       r = anil_web_update(*args)
-      @anil_frames = (@anil_frames || 0) + 1
-      t = AnilWeb.now
-      @anil_t0 ||= t
-      if t - @anil_t0 >= 10
-        AnilWeb.log(format("FPS %.1f (objetivo %d)", @anil_frames / (t - @anil_t0), (frame_rate rescue 0)))
-        @anil_frames = 0
-        @anil_t0 = t
-      end
+      AnilWeb.perf_frame(t1, AnilWeb.wall, fc1, AnilWeb::HAS_FRAME_COUNT ? frame_count : 1)
+      AnilWeb.adjust_game_tick
       r
     end
   end
@@ -997,13 +1057,19 @@ module AnilWeb
 
   def self.on_raise(e, path, line)
     return if @in_hook
+    if @pr[:raises] >= MAX_RAISE_LOG
+      # ya no se anotan: solo se cuentan (rápido; hay juegos que lanzan excepciones en cada cuadro)
+      @pr[:raises] += 1
+      @pr[:last_raise] = e.class
+      return
+    end
     @in_hook = true
     begin
       @pr[:raises] += 1
       msg = e.is_a?(NameError) ? e.name.to_s : e.message.to_s
       desc = "#{e.class}: #{short(msg, 100)} (#{short(path, 60)}:#{line})"
       @pr[:last_raise] = desc
-      log("excepción ##{@pr[:raises]}: #{desc}") if @pr[:raises] <= MAX_RAISE_LOG
+      log("excepción ##{@pr[:raises]}: #{desc}")
       log("(no se anotan más excepciones; se siguen contando)") if @pr[:raises] == MAX_RAISE_LOG
       beat
     rescue StandardError
@@ -1170,12 +1236,15 @@ module AnilWeb
   @up_off = 0.0    # ajuste acumulado (para no ir nunca hacia atrás)
   @up_last = 0.0   # último valor devuelto
   @up_noted = false
+  @up_n = 0
+  @up_extra = 0.0
 
   def self.uptime(o)
-    w = wall
     if o != @up_o
       @up_o = o
-      @up_w0 = w
+      @up_n = 0
+      @up_w0 = wall # (una vez por cuadro)
+      @up_extra = 0.0
       @up_noted = false
       v = o + @up_off
       if v < @up_last
@@ -1183,15 +1252,19 @@ module AnilWeb
         v = @up_last
       end
     else
-      extra = w - @up_w0 - UPTIME_GRACE
-      v = o + @up_off
-      if extra > 0
-        v += extra
-        unless @up_noted || @in_hook
-          @up_noted = true
-          note_call("espera con System.uptime dentro de un cuadro (el reloj del motor no avanza; se usa el real)", 4, UPTIME_WRAPPERS)
+      # Essentials lo llama cientos de veces por cuadro: el reloj real se mira cada 64 llamadas
+      @up_n += 1
+      if (@up_n & 63).zero?
+        extra = wall - @up_w0 - UPTIME_GRACE
+        if extra > @up_extra
+          @up_extra = extra
+          unless @up_noted || @in_hook
+            @up_noted = true
+            note_call("cuadro largo: el reloj del motor no avanzó en más de #{UPTIME_GRACE} s; System.uptime usa el real", 4, UPTIME_WRAPPERS)
+          end
         end
       end
+      v = o + @up_off + @up_extra
       v = @up_last if v < @up_last
     end
     @up_last = v
@@ -1210,3 +1283,185 @@ if defined?(System) && System.respond_to?(:uptime)
     end
   end
 end
+
+# ---------------------------------------------------------------------------------------------
+# 10. Ajustes para la versión web
+#    a) Cuadros por segundo como en escritorio. En escritorio, con "syncToRefreshrate": true en
+#       mkxp.json (lo trae Essentials v21 y Añil), el juego corre a la frecuencia de la pantalla
+#       (60) y con "fixedFramerate" a ese número. El motor web ignora esas dos opciones y usa el
+#       valor de RGSS1 (40 cuadros por segundo). Acá se lee mkxp.json y se fija ese valor; si un
+#       script cambia Graphics.frame_rate se ignora (en escritorio tampoco cambia la velocidad).
+#    b) Graphics.scale= y Graphics.resize_window sin efecto: en la web cambian el tamaño de la imagen
+#       que sale del motor y la imagen se achica o se corta. La página ya ajusta la imagen a la pantalla.
+#    c) Essentials (cuando ya cargaron los scripts del juego):
+#       - las opciones «Tamaño Pantalla», «VSync» y «Entrada de Texto» se quitan del menú: en la web no
+#         funcionan (VSync reescribe mkxp.json y pide reiniciar el juego);
+#       - escribir texto usa siempre la grilla de letras (flechas + A): el teclado del iPhone todavía no
+#         llega al juego, y con «Teclado» no se podía poner nombre al personaje ni buscar en la PC.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  WEB_HIDDEN_OPTIONS = %i[screen_size vsync text_input_style].freeze
+
+  # mkxp.json del juego (JSON5, con comentarios). Si no se entiende, se buscan las dos claves a mano.
+  def self.game_config
+    text = (File.open("mkxp.json", "rb") { |f| f.read } rescue nil)
+    return nil unless text
+    text = text.force_encoding("UTF-8")
+    cfg = (HTTPLite::JSON.parse(text) rescue nil)
+    return cfg if cfg.is_a?(Hash)
+    plain = text.gsub(%r{^\s*//[^\n]*}, "")
+    cfg = {}
+    cfg["syncToRefreshrate"] = ($1 == "true") if plain =~ /"syncToRefreshrate"\s*:\s*(true|false)/
+    cfg["fixedFramerate"] = $1.to_i if plain =~ /"fixedFramerate"\s*:\s*(-?\d+)/
+    cfg
+  rescue StandardError
+    nil
+  end
+
+  def self.desktop_frame_rate
+    cfg = game_config
+    return nil unless cfg.is_a?(Hash)
+    return [60, "syncToRefreshrate"] if cfg["syncToRefreshrate"] == true
+    return [cfg["fixedFramerate"].to_i, "fixedFramerate"] if cfg["fixedFramerate"].to_i > 0
+    nil
+  end
+
+  FRAME_RATE, FRAME_RATE_WHY = (desktop_frame_rate rescue nil)
+
+  def self.apply_frame_rate
+    return unless FRAME_RATE && Graphics.respond_to?(:anil_web_set_frame_rate)
+    before = (Graphics.frame_rate rescue 0)
+    Graphics.anil_web_set_frame_rate(FRAME_RATE)
+    log("cuadros por segundo: #{FRAME_RATE} (como en escritorio: \"#{FRAME_RATE_WHY}\" en mkxp.json; el motor web usaba #{before})")
+  rescue StandardError => e
+    log("no se pudo fijar los cuadros por segundo: #{e.class}: #{e.message}")
+  end
+
+  # --- c) Ajustes a Essentials, una vez cargados los scripts del juego ---
+  ADJUST_AT = [1, 30, 120, 600].freeze # cuadros en que se revisa (algunos plugins se cargan tarde)
+  @adj_n = 0
+  @adj_i = 0
+  @adjusted = {}
+
+  def self.adjust_game_tick
+    return if @adj_i >= ADJUST_AT.size
+    @adj_n += 1
+    return if @adj_n < ADJUST_AT[@adj_i]
+    @adj_i += 1
+    adjust_game
+  end
+
+  def self.adjust_game
+    hide_web_options
+    grid_text_entry
+    no_vsync_rewrite
+  rescue StandardError => e
+    log_once("adjust:#{e.class}", "ajustes para la web: #{e.class}: #{e.message}")
+  end
+
+  def self.hide_web_options
+    return unless defined?(MenuHandlers) && MenuHandlers.respond_to?(:each)
+    found = []
+    MenuHandlers.each(:options_menu) { |opt, _h| found << opt if WEB_HIDDEN_OPTIONS.include?(opt) }
+    return if found.empty?
+    found.each do |opt|
+      if MenuHandlers.respond_to?(:remove)
+        MenuHandlers.remove(:options_menu, opt)
+      else
+        MenuHandlers.each(:options_menu) { |o, h| h["condition"] = proc { false } if o == opt && h.is_a?(Hash) }
+      end
+    end
+    log("opciones quitadas del menú (no funcionan en la web): #{found.join(', ')}")
+  end
+
+  # Texto del cuadro de mensaje (sin códigos de formato) para usarlo de título en la grilla
+  def self.plain_message(msgwindow)
+    t = (msgwindow.text.to_s rescue "")
+    t = t.gsub(/\\[A-Za-z]+\[[^\]]*\]|\\[A-Za-z]|<[^>]*>/, "").gsub(/\s+/, " ").strip
+    t.size > 60 ? t[0, 60] : t
+  rescue StandardError
+    ""
+  end
+
+  # Pide un texto con la grilla de letras de Essentials (en lugar del teclado)
+  def self.grid_text(msgwindow, currenttext, maxlength)
+    ret = pbEnterText(plain_message(msgwindow), 0, maxlength.to_i > 0 ? maxlength.to_i : 32, currenttext.to_s)
+    ret.nil? ? currenttext.to_s : ret
+  end
+
+  def self.grid_text_entry
+    if !@adjusted[:entry] && defined?(PokemonEntryScene) && defined?(PokemonEntryScene2) &&
+       !(PokemonEntryScene2 <= PokemonEntryScene)
+      @adjusted[:entry] = true
+      class << PokemonEntryScene
+        alias_method(:anil_web_new, :new) unless method_defined?(:anil_web_new)
+        def new(*args, &blk)
+          AnilWeb.log_once(:entry_grid, "escribir texto: se abrió la grilla de letras")
+          PokemonEntryScene2.new(*args, &blk)
+        end
+      end
+      log("escribir texto: siempre con la grilla de letras (el teclado del iPhone todavía no llega al juego)")
+    end
+    # Cuadros de texto libre dentro de un mensaje (búsquedas en la PC, la Bolsa y la Pokédex, regalo misterioso)
+    if !@adjusted[:free] && Object.private_method_defined?(:pbFreeText) && Object.private_method_defined?(:pbEnterText)
+      @adjusted[:free] = true
+      Object.class_eval do
+        alias_method(:anil_web_pbFreeText, :pbFreeText)
+        def pbFreeText(msgwindow, currenttext, _passwordbox, maxlength, _width = 240)
+          AnilWeb.grid_text(msgwindow, currenttext, maxlength)
+        end
+        private :pbFreeText
+        if private_method_defined?(:pb_free_text_with_on_input)
+          alias_method(:anil_web_pb_free_text_with_on_input, :pb_free_text_with_on_input)
+          def pb_free_text_with_on_input(msg_window, current_text, _password_box, max_length, _width = 240, _on_input = nil)
+            AnilWeb.grid_text(msg_window, current_text, max_length)
+          end
+          private :pb_free_text_with_on_input
+        end
+      end
+    end
+  end
+
+  # La opción VSync reescribe mkxp.json y cierra el juego para reiniciarlo: en la web no sirve
+  def self.no_vsync_rewrite
+    return if @adjusted[:vsync]
+    return unless defined?(PokemonSystem) && PokemonSystem.method_defined?(:update_vsync)
+    @adjusted[:vsync] = true
+    PokemonSystem.class_eval do
+      alias_method(:anil_web_update_vsync, :update_vsync)
+      def update_vsync(*_args)
+        AnilWeb.log_once(:vsync, "VSync: no se cambia en la web (no reescribe mkxp.json ni reinicia el juego)")
+        nil
+      end
+    end
+  end
+end
+
+module Graphics
+  class << self
+    if method_defined?(:frame_rate=)
+      alias_method(:anil_web_set_frame_rate, :frame_rate=) unless method_defined?(:anil_web_set_frame_rate)
+
+      def frame_rate=(value)
+        if AnilWeb::FRAME_RATE
+          if value.to_i != AnilWeb::FRAME_RATE
+            AnilWeb.log_once("fr:#{value}", "Graphics.frame_rate = #{value}: se mantiene #{AnilWeb::FRAME_RATE} (como en escritorio con \"#{AnilWeb::FRAME_RATE_WHY}\")")
+          end
+          return value
+        end
+        anil_web_set_frame_rate(value)
+      end
+    end
+
+    %i[scale= resize_window].each do |m|
+      next unless method_defined?(m)
+      alias_method(:"anil_web_#{m.to_s.delete('=')}", m) unless method_defined?(:"anil_web_#{m.to_s.delete('=')}")
+      define_method(m) do |*args|
+        AnilWeb.log_once("size:#{m}", "Graphics.#{m}(#{args.map(&:inspect).join(', ')}): sin efecto en la web (la página ajusta la imagen a la pantalla)")
+        m == :scale= ? args[0] : nil
+      end
+    end
+  end
+end
+
+AnilWeb.apply_frame_rate

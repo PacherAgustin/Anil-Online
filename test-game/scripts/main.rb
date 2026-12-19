@@ -4,7 +4,9 @@
 # Muestra texto, un sprite que se mueve con las flechas, FPS, versión de Ruby
 # y prueba guardar/cargar un archivo (igual que hace Essentials con las partidas).
 
-Graphics.frame_rate = 60 # Essentials v20/v21 corre a 60 fps
+# Como un juego RGSS1 que pide 40: con "syncToRefreshrate" en mkxp.json (como Essentials v21 y Añil)
+# en escritorio igual corre a 60, y la compatibilidad web hace lo mismo.
+Graphics.frame_rate = 40
 
 def anil_now
   Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -91,6 +93,17 @@ INFO << "Espera sin cuadros (System.uptime): " + anil_check {
     raise "el reloj no avanzó en 5 s" if Time.now - w > 5
   end
   format("terminó en %.1f s", Time.now - w)
+}
+INFO << "Cuadros por segundo (syncToRefreshrate): " + anil_check {
+  raise "frame_rate #{Graphics.frame_rate}" unless Graphics.frame_rate == 60
+  Graphics.frame_rate
+}
+# Las Opciones de Essentials cambian Graphics.scale: en la web achicaba la imagen
+INFO << "Graphics.scale sin efecto: " + anil_check {
+  s0 = Graphics.scale
+  Graphics.scale = 2
+  raise "cambió a #{Graphics.scale}" unless Graphics.scale == s0
+  "sigue en #{s0}"
 }
 INFO << "Leer: #{load_status}   Escribir: #{write_status}"
 

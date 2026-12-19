@@ -156,7 +156,8 @@ async function session(context, query, t0, label, upload) {
     } catch (e) {
       copy = "error: " + e.message.split("\n")[0];
     }
-    return { st, copy, backup, mountStall, logs: logs.join("\n") };
+    const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
+    return { st, copy, backup, mountStall, fps, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -300,6 +301,9 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/caller con argumentos: OK da online\.rb/.test(a.logs) ? "✅" : "❌"} caller con argumentos (${(a.logs.match(/caller con argumentos: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Espera sin cuadros \(System\.uptime\): OK/.test(a.logs) ? "✅" : "❌"} espera activa sin cuadros (${(a.logs.match(/Espera sin cuadros[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Hilo con sleep \(como Box Auto-Sort\): terminó/.test(a.logs) ? "✅" : "❌"} hilo con sleep (${(a.logs.match(/Hilo con sleep[^\n]*/) || ["?"])[0]})`);
+    checks.push(`${/Cuadros por segundo \(syncToRefreshrate\): OK 60/.test(a.logs) && /\[anil-web\] cuadros por segundo: 60/.test(a.logs) ? "✅" : "❌"} 60 FPS como en escritorio (${(a.logs.match(/Cuadros por segundo \(sync[^\n]*/) || ["?"])[0]})`);
+    checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
+    checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/) || ["?"])[0].slice(10, 90)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} respaldar (${a.backup?.name || a.backup?.error})`);
     if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a game.mkxpz y abierto desde OPFS`);
