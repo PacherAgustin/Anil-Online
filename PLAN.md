@@ -426,6 +426,25 @@ Resumen de los errores 1–12 de arriba, como reglas:
     `[OPFS] Mount OPFS` (dentro de `wasmfs_create_opfs_backend()` de RetroArch, antes de su cartel). Pasó 1 vez en
     ~20 arranques; causa no encontrada todavía. Si en 15 s no aparece el cartel de RetroArch, la página avisa y
     ofrece **«🔄 Recargar»**; la prueba automática recarga una vez y lo anota como ⚠️.
+- **Segunda prueba con Añil v4.14 en el iPhone** (sitio `149b7e1`, iOS 18.7): copia del .zip a `game.mkxpz`
+  **9.7 s** (704 MB, 26 535 archivos, 73 MB/s); abrir el juego 3.1 s; índice **0.2 s**; Ruby 2.9 s → total 6.2 s hasta
+  los scripts (antes: trabado para siempre). Memoria 184 → 283 MB. Essentials v21.1 + Hotfixes 1.0.9 arranca
+  (avisa que fue hecho para mkxp-z `d13f35c`, es solo un aviso) y **se cae en el primer plugin con red**:
+  `[Cable Club] … require 'socket'` → `LoadError: cannot load such file -- socket.so` (el Ruby web de mkxp-z no
+  trae `socket`, `openssl`, `io/wait`, `io/console` ni `fiddle`; sí trae zlib, json, digest, date, stringio,
+  strscan, bigdecimal, psych, nkf, pathname, fiber, monitor…). Essentials muestra el error y llama a
+  `Kernel.exit!`, que en el motor web mata Ruby sin escribir nada: pantalla negra con «Cargando los scripts…».
+- **Compatibilidad v2** (`web/compat/zz-anil-web.rb`):
+  - `require "socket"`, `"io/wait"`, `"io/nonblock"`, `"io/console"` cargan **versiones falsas**: las clases
+    existen (TCPSocket, Socket::Constants…) y conectarse lanza `Errno::ECONNREFUSED` ("sin conexión"), que es lo
+    que los plugins online atrapan. Si falta otra biblioteca se anota `falta la biblioteca "…"`.
+  - `Kernel.exit!` → `exit`: el juego se cierra normalmente, mkxp-z escribe "Game exited" y la página avisa
+    («El juego se cerró por un error… mandame el Log») en vez de quedar en negro.
+  - **Revisión de scripts y plugins** al arrancar: lee `Data/Scripts.rxdata` y `Data/PluginScripts.rxdata` y
+    anota la lista de plugins, todos los `require` (marcando los que faltan en la web) y las funciones de
+    Win32API que todavía no están imitadas. Así un solo log muestra todos los arreglos pendientes.
+  - Juego de prueba: un plugin propio en `Data/PluginScripts.rxdata` (require socket/io/wait + una Win32API sin
+    imitar), evaluado como lo hace Essentials; la prueba automática verifica el socket falso y la revisión.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**

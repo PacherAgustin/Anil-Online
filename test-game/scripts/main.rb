@@ -54,6 +54,13 @@ INFO << "Game.ini vía Win32API: " + anil_check {
   buf[0, n].inspect
 }
 INFO << "HTTPLite (sin red): " + anil_check { HTTPLite.get("https://example.com/") }
+# Como hace Essentials con los plugins: descomprimir y evaluar Data/PluginScripts.rxdata
+INFO << "Plugin online (socket falso): " + anil_check {
+  load_data("Data/PluginScripts.rxdata").each do |name, _meta, files|
+    files.each { |f, z| eval(Zlib::Inflate.inflate(z).force_encoding("UTF-8"), TOPLEVEL_BINDING, "[#{name}] #{f}") }
+  end
+  PruebaOnline.conectar
+}
 INFO << "Leer: #{load_status}   Escribir: #{write_status}"
 
 def anil_log(msg)

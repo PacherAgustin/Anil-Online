@@ -325,8 +325,31 @@ function watchMount(t) {
   }
 }
 
+// El juego terminó (lo escribe mkxp-z): sin esto la pantalla queda negra y el indicador de carga sigue contando.
+const GAME_END = /Game exited; terminating|Game threw an exception; terminating|Fatal error: |Ruby VM terminated/;
+let gameEnded = false;
+function onGameEnd(t) {
+  if (gameEnded) return;
+  gameEnded = true;
+  const error = !/Game exited; terminating/.test(t) || toastLines.length > 0 || !$("toast").hidden;
+  console.log(`Fase: el juego se cerró${error ? " con un error" : ""} (${((performance.now()) / 1000).toFixed(1)} s desde que se abrió la página)`);
+  clearInterval(loadTimer);
+  $("loading").hidden = true;
+  loadT0 = 0;
+  notice(
+    error
+      ? "El juego se cerró por un error (el mensaje está arriba).\nMandame el Log: botón «Log» → «Copiar log»."
+      : "El juego se cerró.",
+    [
+      { label: "📋 Log", onClick: () => $("logbtn").click() },
+      { label: "🔄 Recargar", onClick: () => location.reload() },
+    ],
+  );
+}
+
 function onEngineLine(t) {
   watchMount(t);
+  if (GAME_END.test(t)) onGameEnd(t);
   loadingStep(t);
   const m = /\[mkxp-z msgbox\] ?(.*)$/.exec(t);
   if (!m) return;

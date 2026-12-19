@@ -18,6 +18,25 @@ scripts = Dir[File.join(dir, "scripts", "*.rb")].sort.each_with_index.map do |pa
   [i + 1, File.basename(path, ".rb"), Zlib::Deflate.deflate(code)]
 end
 File.binwrite(File.join(stage, "Data", "Scripts.rxdata"), Marshal.dump(scripts))
+# Plugin de prueba (propio), con el formato de Data/PluginScripts.rxdata de Essentials v21:
+# [[nombre, meta, [[archivo, código comprimido], …]], …]. Prueba el socket falso y la revisión de scripts.
+plugin_code = <<~'RUBY'
+  require 'socket'
+  require 'io/wait'
+  module PruebaOnline
+    def self.conectar
+      TCPSocket.open("servidor.invalid", 9999) { |s| s.ready? }
+      "conectó (no debería)"
+    rescue Errno::ECONNREFUSED => e
+      "sin conexión como se esperaba (#{e.class})"
+    end
+  end
+  # Una función de Win32API que no está imitada (la revisión de scripts la tiene que anotar)
+  PRUEBA_MIDI = (Win32API.new("winmm", "midiOutGetNumDevs", "", "i") rescue nil)
+RUBY
+plugins = [["Prueba Online", { name: "Prueba Online", version: "1.0", essentials: ["21.1"] },
+            [["Plugins/Prueba Online/online.rb", Zlib::Deflate.deflate(plugin_code)]]]]
+File.binwrite(File.join(stage, "Data", "PluginScripts.rxdata"), Marshal.dump(plugins))
 FileUtils.cp(File.join(dir, "Game.ini"), stage)
 # Como Añil/Essentials: con mkxp.json propio (sin modo de compatibilidad Ruby 1.8)
 FileUtils.cp(File.join(dir, "mkxp.json"), stage)

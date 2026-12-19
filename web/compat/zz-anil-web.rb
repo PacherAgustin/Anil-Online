@@ -6,15 +6,20 @@
 # con mkxp-z y ya imita parte de Win32API): por eso el nombre empieza con "zz-".
 # No modifica ningún archivo del juego.
 #
-# Hace tres cosas:
+# Qué hace:
 #   1. HTTPLite falso (en el navegador el motor no tiene red): falla como "sin conexión", y los
 #      juegos (actualizador, modo online) lo atrapan con `rescue`.
 #   2. Más funciones de Win32API que usan los juegos de Essentials (leer Game.ini, tamaño de
 #      pantalla, cuadros de mensaje, conversión de texto, temporizadores…).
 #   3. Mide los FPS reales y los escribe en el log cada 10 s ("[anil-web] FPS …").
+#   4. Bibliotecas nativas que el Ruby web no trae (socket, io/wait, io/console): versiones falsas
+#      para que los plugins online (p. ej. Cable Club) carguen; al conectarse fallan como "sin conexión".
+#   5. Kernel.exit! → cierre normal (en el motor web exit! mata Ruby y deja la pantalla negra sin aviso).
+#   6. Revisa los scripts y plugins del juego y anota en el log qué bibliotecas piden (require) y qué
+#      funciones de Win32API usan que todavía no están imitadas (para corregir todo de una vez).
 
 module AnilWeb
-  VERSION = "1"
+  VERSION = "2"
   @logged = {}
 
   def self.log(msg)
@@ -352,3 +357,226 @@ module Graphics
     end
   end
 end
+
+# ---------------------------------------------------------------------------------------------
+# 4. Bibliotecas nativas que faltan en el Ruby web (versiones falsas, sin red)
+#    Ruby de mkxp-z para WebAssembly no incluye socket, openssl, io/wait, io/console, fiddle…
+#    `require` de las que tienen versión falsa la carga; si falta otra, se anota en el log.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  NO_NET = "Sin conexión (versión web: el navegador no permite conexiones directas)"
+  STUBS = %w[socket io/wait io/nonblock io/console].freeze
+  @stubs_loaded = {}
+
+  def self.net_error
+    defined?(Errno::ECONNREFUSED) ? Errno::ECONNREFUSED.new(NO_NET) : RuntimeError.new(NO_NET)
+  end
+
+  def self.stub_name(name)
+    n = name.to_s.sub(/\.(so|rb|bundle)\z/, "")
+    STUBS.include?(n) ? n : nil
+  end
+
+  # Carga la versión falsa (una sola vez). Devuelve true la primera vez, como `require`.
+  def self.load_stub(name)
+    return false if @stubs_loaded[name]
+    @stubs_loaded[name] = true
+    case name
+    when "socket"
+      eval(SOCKET_STUB, TOPLEVEL_BINDING, "anil-web socket falso")
+      log("require \"socket\": versión falsa sin red (el modo online no funciona en la web)")
+    when "io/wait", "io/nonblock"
+      IO.class_eval do
+        def ready?; false; end unless method_defined?(:ready?)
+        def nread; 0; end unless method_defined?(:nread)
+        def nonblock?; false; end unless method_defined?(:nonblock?)
+        def nonblock=(v); v; end unless method_defined?(:nonblock=)
+        def nonblock(*); block_given? ? yield(self) : self; end unless method_defined?(:nonblock)
+      end
+      log_once("stub:#{name}", "require \"#{name}\": versión falsa")
+    when "io/console"
+      IO.class_eval do
+        def winsize; [24, 80]; end unless method_defined?(:winsize)
+        def raw(*); yield self; end unless method_defined?(:raw)
+        def noecho(*); yield self; end unless method_defined?(:noecho)
+        def getch(*); nil; end unless method_defined?(:getch)
+      end
+      IO.define_singleton_method(:console) { |*| nil } unless IO.respond_to?(:console)
+      log_once("stub:#{name}", "require \"#{name}\": versión falsa")
+    end
+    true
+  end
+
+  SOCKET_STUB = <<~'RUBY'
+    class SocketError < StandardError; end unless defined?(SocketError)
+    class BasicSocket < IO
+      def self.do_not_reverse_lookup; true; end
+      def self.do_not_reverse_lookup=(v); v; end
+      def initialize(*)
+        AnilWeb.log_once("sock:connect", "conexión a internet pedida por el juego: no disponible en la web")
+        raise AnilWeb.net_error
+      end
+    end
+    class IPSocket < BasicSocket
+      def self.getaddress(*); raise SocketError, AnilWeb::NO_NET; end
+    end
+    class TCPSocket < IPSocket
+      def self.gethostbyname(*); raise SocketError, AnilWeb::NO_NET; end
+    end
+    class TCPServer < TCPSocket; end
+    class UDPSocket < IPSocket; end
+    class UNIXSocket < BasicSocket; end
+    class UNIXServer < UNIXSocket; end
+    class Socket < BasicSocket
+      module Constants
+        AF_UNSPEC = 0; AF_INET = 2; AF_INET6 = 10; PF_UNSPEC = 0; PF_INET = 2; PF_INET6 = 10
+        SOCK_STREAM = 1; SOCK_DGRAM = 2; IPPROTO_IP = 0; IPPROTO_TCP = 6; IPPROTO_UDP = 17
+        SOL_SOCKET = 1; SO_REUSEADDR = 2; SO_KEEPALIVE = 9; SO_LINGER = 13; SO_SNDBUF = 7; SO_RCVBUF = 8
+        TCP_NODELAY = 1; MSG_PEEK = 2; MSG_DONTWAIT = 64; INADDR_ANY = 0; AI_PASSIVE = 1
+        SHUT_RD = 0; SHUT_WR = 1; SHUT_RDWR = 2
+      end
+      include Constants
+      def self.const_missing(name)
+        AnilWeb.log_once("sock:#{name}", "socket falso: Socket::#{name} no existe, se usa 0")
+        0
+      end
+      def self.gethostname; "iphone"; end
+      def self.ip_address_list; []; end
+      def self.getifaddrs; []; end
+      def self.getaddrinfo(*); raise SocketError, AnilWeb::NO_NET; end
+      def self.tcp(*); raise AnilWeb.net_error; end
+      def self.udp_server_sockets(*); raise AnilWeb.net_error; end
+      def self.tcp_server_sockets(*); raise AnilWeb.net_error; end
+    end
+    class Addrinfo
+      def self.tcp(*); raise SocketError, AnilWeb::NO_NET; end
+      def self.udp(*); raise SocketError, AnilWeb::NO_NET; end
+      def self.getaddrinfo(*); raise SocketError, AnilWeb::NO_NET; end
+      def self.foreach(*); raise SocketError, AnilWeb::NO_NET; end
+    end
+  RUBY
+end
+
+module Kernel
+  alias_method(:anil_web_require, :require) unless method_defined?(:anil_web_require) || private_method_defined?(:anil_web_require)
+
+  def require(name)
+    stub = AnilWeb.stub_name(name)
+    return AnilWeb.load_stub(stub) if stub
+    begin
+      anil_web_require(name)
+    rescue LoadError => e
+      AnilWeb.log_once("req:#{name}", "falta la biblioteca \"#{name}\" en el Ruby web (#{e.message})")
+      raise
+    end
+  end
+  private :require
+end
+
+# ---------------------------------------------------------------------------------------------
+# 5. Kernel.exit! → cierre normal
+#    En el motor web, exit! termina Ruby de golpe y el motor se cae sin escribir nada (pantalla
+#    negra). Essentials lo usa después de mostrar un error de plugin. Con `exit` el juego se cierra
+#    "bien": el motor escribe "Game exited" y la página avisa.
+# ---------------------------------------------------------------------------------------------
+module Kernel
+  def self.exit!(status = false)
+    AnilWeb.log("el juego llamó a Kernel.exit!(#{status.inspect}): se cierra el juego")
+    exit(status)
+  end
+
+  def exit!(status = false)
+    Kernel.exit!(status)
+  end
+  private :exit!
+end
+
+# ---------------------------------------------------------------------------------------------
+# 6. Revisión de los scripts y plugins del juego (solo lee; no cambia nada)
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  NATIVE_MISSING = %w[socket openssl io/wait io/console io/nonblock fiddle win32ole pty readline
+                      dbm gdbm syslog].freeze
+
+  # Texto de los scripts → UTF-8 válido (para poder juntarlo en el log)
+  def self.utf8(s)
+    s = s.to_s.dup.force_encoding("UTF-8")
+    s.valid_encoding? ? s : s.scrub("?")
+  end
+
+  def self.kappa(s)
+    s = s.to_s
+    s.empty? ? s : s[0].upcase + s[1..-1]
+  end
+
+  def self.win32_imitated?(dll, func)
+    return false unless defined?(Win32API_Impl)
+    d = kappa(dll.to_s.chomp(".dll"))
+    f = kappa(func)
+    Win32API_Impl.const_defined?(d, false) && Win32API_Impl.const_get(d).const_defined?(f, false)
+  rescue NameError
+    false
+  end
+
+  def self.where(list)
+    list = list.uniq
+    list.size > 2 ? "#{list[0, 2].join(', ')} y #{list.size - 2} más" : list.join(", ")
+  end
+
+  def self.scan_game_scripts
+    t = now
+    sections = []
+    main = (load_data("Data/Scripts.rxdata") rescue nil)
+    if main.is_a?(Array)
+      main.each { |s| sections << [s[1].to_s, s[2]] if s.is_a?(Array) && s[2].is_a?(String) }
+    end
+    nmain = sections.size
+    plugins = (load_data("Data/PluginScripts.rxdata") rescue nil)
+    names = []
+    if plugins.is_a?(Array)
+      plugins.each do |pl|
+        next unless pl.is_a?(Array) && pl[2].is_a?(Array)
+        names << utf8(pl[0])
+        pl[2].each do |scr|
+          next unless scr.is_a?(Array) && scr[1].is_a?(String)
+          sections << ["[#{pl[0]}] #{scr[0].to_s.tr('\\', '/').split('/')[-1]}", scr[1]]
+        end
+      end
+    end
+    reqs = {}
+    apis = {}
+    bytes = 0
+    sections.each do |label, z|
+      code = (Zlib::Inflate.inflate(z) rescue nil)
+      next unless code
+      code = code.b
+      bytes += code.bytesize
+      label = utf8(label)
+      code.scan(/^[ \t]*require[ \t(]+["']([^"'\n]+)["']/) { |m| (reqs[utf8(m[0])] ||= []) << label }
+      code.scan(/Win32API\.new\(\s*["']([^"'\n]+)["']\s*,\s*["']([^"'\n]+)["']/) { |m| (apis[[utf8(m[0]), utf8(m[1])]] ||= []) << label }
+    end
+    log(format("scripts del juego: %d secciones + %d plugins (%d archivos), %.1f MB de código, revisados en %.1f s",
+               nmain, names.size, sections.size - nmain, bytes / 1048576.0, now - t))
+    log("plugins: #{names.join(', ')}") unless names.empty?
+    unless reqs.empty?
+      list = reqs.map do |name, where_|
+        n = name.sub(/\.(so|rb)\z/, "")
+        tag = if STUBS.include?(n) then " (falsa)"
+              elsif NATIVE_MISSING.include?(n) then " (FALTA en la web)"
+              else ""
+              end
+        "#{name}#{tag} ← #{where(where_)}"
+      end
+      log("require en los scripts: #{list.join(' · ')}")
+    end
+    missing = apis.reject { |(dll, func), _| win32_imitated?(dll, func) }
+    log("Win32API usadas: #{apis.size}, sin imitar: #{missing.size}")
+    unless missing.empty?
+      log("Win32API sin imitar: " + missing.map { |(dll, func), w| "#{dll}/#{func} ← #{where(w)}" }.join(" · "))
+    end
+  rescue StandardError, ScriptError => e
+    log("no se pudieron revisar los scripts: #{e.class}: #{e.message}")
+  end
+end
+
+AnilWeb.scan_game_scripts
