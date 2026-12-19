@@ -493,6 +493,14 @@ Resumen de los errores 1–12 de arriba, como reglas:
     `Compiler.main` (no corre sin `$DEBUG`). Las únicas esperas activas sin `Graphics.update` son las dos de error.
   - Juego de prueba: el plugin propio ahora también crea un hilo con `sleep` (como Box Auto-Sort) y llama a
     `caller(1, 1)`; `main.rb` hace una espera activa con `System.uptime`. La prueba automática verifica los tres.
+  - **Verificado en el CI** (commit `230a29e`, run 50439113192): ✅ `caller con argumentos: OK da online.rb:23`,
+    ✅ `Espera sin cuadros (System.uptime): OK terminó en 0.4 s` (y el log anota `espera con System.uptime dentro de
+    un cuadro … desde 000:main:70`), ✅ `Hilo con sleep (como Box Auto-Sort): terminó`, en chromium threaded
+    (con y sin .zip subido), unthreaded y webkit unthreaded. El resto igual (webkit threaded ❌ esperable; una vez
+    se trabó el montaje de OPFS y el vigía lo resolvió recargando). Juego grande: 5.0 s hasta el primer cuadro.
+  - Para la Etapa 4 (controles), leído en los scripts de Añil: el **turbo** (`425_Turbo.rb`) se cambia con
+    `Input::ALT` o `Input::AUX1` (velocidades ×1, ×2, ×2,5; redefine `System.uptime` encima del nuestro, sin
+    problema) y los nombres se escriben con `Input.text_input` (teclado) → en el iPhone hará falta otra forma.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -520,10 +528,11 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Prueba del usuario con Añil v4.14** en el iPhone (de nuevo, con `game.mkxpz` y el parche del motor): tiempo de
-  copia, tiempos de carga del log, si llega a la pantalla de título, FPS, memoria, errores.
+- **Quinta prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v4): si pasa de Box Auto-Sort y llega
+  a la pantalla de título; si aparece un error, ahora tiene que verse el cartel (y el log lo trae completo).
 - Corregir lo que falle de Añil (scripts, Win32API, online/actualizador, memoria > 1 GB…).
-- Confirmar el turbo propio de Añil (tecla y velocidades) y las teclas (A/B/Menú).
+- Turbo de Añil: ya se sabe que es `Input::ALT`/`AUX1` (×1/×2/×2,5); falta un botón en el iPhone (Etapa 4) y
+  confirmar las teclas (A/B/Menú). Escribir nombres (`Input.text_input`) en el iPhone.
 - `.rar`/`.7z` (hoy solo `.zip`; en el iPhone, Archivos → mantener apretado → «Comprimir» arma un .zip).
 - Respaldo/importación para el motor sin hilos (IndexedDB), si hace falta.
 - Prueba automática con los scripts oficiales de Essentials v21.1 (del repo público; armar los datos mínimos) —
@@ -552,7 +561,8 @@ Memoria del juego de prueba: 128 → 184 MB.
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario:
+Cómo prueba el usuario (quinta prueba, compatibilidad v4: el juego ya está guardado en el iPhone, así que
+alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v4`, recargar otra vez):
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».
