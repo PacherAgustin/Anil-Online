@@ -22,6 +22,16 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #actions .menu { right: 0; top: -36px; width: 76px; height: 36px; border-radius: 18px; font-size: 14px; }
 #actions .turbo { right: 86px; top: -36px; width: 56px; height: 36px; border-radius: 18px; font-size: 16px; }
 #actions .run { right: 70px; top: 22px; width: 56px; height: 56px; font-size: 12px; }
+/* Teclas de Añil (W arriba, A S D abajo, como en el teclado): cuadradas, para no confundirlas con A y B */
+#keys { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 168px); width: 150px; height: 84px; }
+#keys button { width: 46px; height: 38px; border-radius: 7px; border-width: 1px 1px 4px; font: 700 16px ui-monospace, Menlo, monospace; background: #0000004d; }
+#keys button.on { background: #ffffff66; border-bottom-width: 2px; }
+#keys .kw { left: 52px; top: 0; } #keys .ka { left: 0; top: 44px; } #keys .ks { left: 52px; top: 44px; } #keys .kd { left: 104px; top: 44px; }
+/* En vertical, en una sola fila (A S D W) para no tapar el borde de abajo de la imagen del juego */
+@media (orientation: portrait) {
+  #keys { width: 202px; height: 38px; }
+  #keys .ka { left: 0; top: 0; } #keys .ks { left: 52px; top: 0; } #keys .kd { left: 104px; top: 0; } #keys .kw { left: 156px; top: 0; }
+}
 #log { position: fixed; z-index: 20; inset: 0; background: #050816f2; display: flex; flex-direction: column; padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); }
 #log .logbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
 #loginfo { flex: 1; color: var(--muted); font-size: 13px; }

@@ -41,14 +41,26 @@
         <button data-b="right" class="right">▶</button>
         <button data-b="down" class="down">▼</button>
       </div>
+      <!-- Teclas de Añil, con las letras que muestra el juego (las del teclado de escritorio):
+           [A] Vial / INFO en combate / caja anterior en la PC → Input::X (JUMPUP; botón Y de RetroArch)
+           [S] Volar / BALL en combate / caja siguiente en la PC → Input::Y (JUMPDOWN; botón L3)
+           [D] Radar / menú rápido de objetos clave en el mapa → Input::Z (SPECIAL; botón R3)
+           [W] Repelente infinito / nombre de la caja en la PC → Input::R (AUX2; botón R) -->
+      <div id="keys">
+        <button data-b="r" class="kw">W</button>
+        <button data-b="y" class="ka">A</button>
+        <button data-b="l3" class="ks">S</button>
+        <button data-b="r3" class="kd">D</button>
+      </div>
       <div id="actions">
-        <!-- Como en Essentials v21 (teclado de escritorio):
+        <!-- Como en los Pokémon de Game Boy, sobre Essentials v21:
              A = USE (aceptar, hablar) → botón A de RetroArch (Input::C)
-             B = BACK (cancelar; en el mapa abre el menú, como la X o Esc del teclado) → botón B (Input::B)
-             «Menú» = BACK también (en el mapa abre el menú)
+             B = BACK (cancelar) → botón B (Input::B). En el mapa no abre el menú: mantenido corre.
+             «Menú» = BACK + Input::SHIFT (botón R2, una marca): en el mapa abre el menú; en menús, cancela.
              «Correr» = ACTION mantenido (Input::A, botón X de RetroArch)
-             «⏩» = AUX1 (Input::L, botón L): el turbo propio de Añil (×1 → ×2 → ×2,5) -->
-        <button data-b="b" class="menu">Menú</button>
+             «⏩» = AUX1 (Input::L, botón L): el turbo propio de Añil (×1 → ×2 → ×2,5)
+             Varios botones en data-b: se aprietan en ese orden y se sueltan al revés. -->
+        <button data-b="r2 b" class="menu">Menú</button>
         <button data-b="l" class="turbo" title="Velocidad (turbo de Añil)">⏩</button>
         <button data-b="x" class="run">Correr</button>
         <button data-b="b" class="b">B</button>

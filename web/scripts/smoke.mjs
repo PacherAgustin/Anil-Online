@@ -126,10 +126,24 @@ async function session(context, query, t0, label, upload) {
       await page.evaluate((b) => window.__nostalgist.pressUp(b), b);
       await page.waitForTimeout(400);
     };
+    // Tocar un botón de la página (como el dedo: pointerdown … pointerup), para probar también lo que
+    // mandan ("Menú" = marca + BACK)
+    const tap = async (sel, ms = 150) => {
+      await page.dispatchEvent(sel, "pointerdown");
+      await page.waitForTimeout(ms);
+      await page.dispatchEvent(sel, "pointerup");
+      await page.waitForTimeout(400);
+    };
     await press("right", 1000); // mover el cuadrado
-    await press("l"); // botón «⏩» (turbo de Añil)
-    await press("x"); // botón «Correr»
-    await press("b"); // botones "B"/"Menú" (Input::B = BACK de Essentials: en el mapa abre el menú)
+    await tap("#actions .turbo"); // «⏩» (turbo de Añil)
+    await tap("#actions .run"); // «Correr»
+    for (const k of ["kw", "ka", "ks", "kd"]) await tap(`#keys .${k}`); // teclas [W] [A] [S] [D]
+    await tap("#actions .b"); // B solo en el mapa: no abre el menú (como en Game Boy)
+    await page.dispatchEvent("#actions .b", "pointerdown"); // B mantenido + derecha: corre
+    await press("right", 700);
+    await page.dispatchEvent("#actions .b", "pointerup");
+    await page.waitForTimeout(400);
+    await tap("#actions .menu"); // «Menú»: abre el menú
     await press("a"); // "Guardar partida"
     await page.waitForTimeout(5000); // dejar que se sincronicen las partidas
     const st = colorStats(await page.screenshot());
@@ -306,6 +320,14 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Cuadros por segundo \(syncToRefreshrate\): OK 60/.test(a.logs) && /\[anil-web\] cuadros por segundo: 60/.test(a.logs) ? "✅" : "❌"} 60 FPS como en escritorio (${(a.logs.match(/Cuadros por segundo \(sync[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Ruby 3\.1 \(File\.exists\?, Fixnum\): OK sí/.test(a.logs) && /Ruby 3\.1 en los scripts \(en la web se imita\): File\/Dir\.exists\? ← [^\n]*\[Prueba Online\]/.test(a.logs) ? "✅" : "❌"} funciones de Ruby 3.1 (File.exists?…)`);
     checks.push(`${/Botón ⏩ \(Input::L, turbo de Añil\): OK/.test(a.logs) && /Botón Correr \(Input::A = ACTION\): OK/.test(a.logs) ? "✅" : "❌"} botones ⏩ (turbo) y Correr`);
+    const teclas = ["A (Input::X)", "S (Input::Y)", "D (Input::Z)", "W (Input::R)"].filter((t) => !a.logs.includes(`Tecla ${t}: OK`));
+    checks.push(`${teclas.length ? "❌" : "✅"} teclas [W] [A] [S] [D]${teclas.length ? " (faltan: " + teclas.join(", ") + ")" : ""}`);
+    const mapa = [["B solo no abre el menú", /Mapa: B solo no abre el menú: OK/], ["«Menú» abre el menú", /Mapa: «Menú» abre el menú: OK/], ["B mantenido corre", /Mapa: B mantenido corre: OK/]];
+    const mapaMal = mapa.filter(([, re]) => !re.test(a.logs)).map(([n]) => n);
+    checks.push(`${mapaMal.length ? "❌" : "✅"} mapa: B solo no abre el menú, «Menú» sí, B mantenido corre${mapaMal.length ? " (falla: " + mapaMal.join(", ") + ")" : ""}`);
+    checks.push(`${/Modo ahorro \(opción de la web\): OK 30 → 60/.test(a.logs) ? "✅" : "❌"} modo ahorro (${(a.logs.match(/Modo ahorro \(opción de la web\): [^\n]*/) || ["sin línea"])[0].slice(30, 90)})`);
+    const perfil = a.logs.match(/\[anil-web\] mapa \(ms de Ruby por cuadro\)[^\n]*/);
+    checks.push(`${perfil ? "✅" : "❌"} perfil del mapa${perfil ? " (" + perfil[0].slice(46, 150) + ")" : ""}`);
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);

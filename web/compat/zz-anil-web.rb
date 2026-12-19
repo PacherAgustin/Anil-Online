@@ -28,9 +28,11 @@
 #  10. Ajustes para la web: los cuadros por segundo como en escritorio (mkxp.json), Graphics.scale
 #      sin efecto (achicaba la imagen), y en Essentials: sin las opciones de tamaño de pantalla, VSync
 #      y entrada de texto, y los textos (nombres, búsquedas) siempre con la grilla de letras.
+#  12. Botones de la página en el mapa (B no abre el menú y mantenido corre; «Menú» lo abre, como en
+#      Game Boy), opción «Modo ahorro (web)» (30 cuadros por segundo) y perfil del mapa en el log.
 
 module AnilWeb
-  VERSION = "7"
+  VERSION = "8"
   @logged = {}
 
   def self.log(msg)
@@ -586,6 +588,12 @@ module AnilWeb
   @pf = nil
   @up_calls = 0 # llamadas a System.uptime (las cuenta la sección 8)
 
+  @gu = 0 # cantidad de Graphics.update (el perfil del mapa descarta lo que abarca más de un cuadro)
+
+  def self.gu
+    @gu
+  end
+
   def self.perf_reset(t, fc)
     fr = (Graphics.frame_rate rescue 60).to_f
     @pf = { t0: t, frames: 0, calls: 0, ruby: 0.0, ruby_max: 0.0, eng: 0.0, long: 0, nodraw: 0, double: 0,
@@ -594,6 +602,7 @@ module AnilWeb
 
   # t1/t2: reloj real antes y después del update; fc1/fc2: Graphics.frame_count antes y después
   def self.perf_frame(t1, t2, fc1, fc2)
+    @gu += 1
     pf = @pf
     return perf_reset(t2, fc2) unless pf
     # Cuadros dibujados: dentro del update (0 o 1) + entre updates (transiciones, Graphics.wait). Si el
@@ -631,6 +640,7 @@ module AnilWeb
                pf[:frames] / dt, (Graphics.frame_rate rescue 0), pf[:ruby] * 1000 / n, pf[:ruby_max] * 1000,
                pf[:eng] * 1000 / n, (100.0 * pf[:double] / n).round, (LONG_FRAME * 1000).round, pf[:long],
                (@up_calls - pf[:up0]) / n, pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
+    map_profile_flush if respond_to?(:map_profile_flush)
     last = pf[:last]
     perf_reset(t2, fc2)
     @pf[:last] = last
@@ -1356,14 +1366,74 @@ module AnilWeb
   end
 
   FRAME_RATE, FRAME_RATE_WHY = (desktop_frame_rate rescue nil)
+  ENGINE_FRAME_RATE = (Graphics.frame_rate rescue 40)
+
+  # Ajustes propios de la web, en la carpeta de partidas (anil-web-ajustes.txt, líneas "clave=valor").
+  # Multi Save y Essentials solo miran los .rxdata, así que no lo confunden con una partida.
+  SETTINGS_FILE = "anil-web-ajustes.txt"
+
+  def self.settings_path
+    dir = (System.data_directory rescue nil)
+    return nil unless dir.is_a?(String) && !dir.empty?
+    File.join(dir, SETTINGS_FILE)
+  end
+
+  def self.read_settings
+    path = settings_path
+    text = path && File.file?(path) ? (File.open(path, "rb") { |f| f.read } rescue nil) : nil
+    h = {}
+    text.to_s.each_line { |l| h[$1] = $2.strip if l.chomp =~ /\A\s*([a-z_]+)\s*=\s*(.*)\z/ }
+    h
+  end
+
+  def self.write_settings(h)
+    path = settings_path or return
+    File.open(path, "wb") { |f| h.each { |k, v| f.write("#{k}=#{v}\n") } }
+  rescue StandardError => e
+    log("no se pudo guardar #{SETTINGS_FILE}: #{e.class}: #{e.message}")
+  end
+
+  # Modo ahorro (opción del juego, sección 12): 30 cuadros por segundo
+  SAVER_FPS = 30
+  @saver = (read_settings["ahorro"] == "1" rescue false)
+
+  def self.saver?
+    @saver
+  end
+
+  # Cuadros por segundo que se mantienen (nil: los que ponga el juego)
+  def self.target_fps
+    return SAVER_FPS if @saver && (FRAME_RATE.nil? || FRAME_RATE > SAVER_FPS)
+    FRAME_RATE
+  end
 
   def self.apply_frame_rate
-    return unless FRAME_RATE && Graphics.respond_to?(:anil_web_set_frame_rate)
+    fps = target_fps
+    return unless fps && Graphics.respond_to?(:anil_web_set_frame_rate)
     before = (Graphics.frame_rate rescue 0)
-    Graphics.anil_web_set_frame_rate(FRAME_RATE)
-    log("cuadros por segundo: #{FRAME_RATE} (como en escritorio: \"#{FRAME_RATE_WHY}\" en mkxp.json; el motor web usaba #{before})")
+    Graphics.anil_web_set_frame_rate(fps)
+    if @saver
+      log("cuadros por segundo: #{fps} (modo ahorro activado en Opciones; sin él, #{FRAME_RATE || before})")
+    else
+      log("cuadros por segundo: #{fps} (como en escritorio: \"#{FRAME_RATE_WHY}\" en mkxp.json; el motor web usaba #{before})")
+    end
   rescue StandardError => e
     log("no se pudo fijar los cuadros por segundo: #{e.class}: #{e.message}")
+  end
+
+  def self.set_saver(on)
+    on = on ? true : false
+    return if on == @saver
+    @saver = on
+    s = read_settings
+    s["ahorro"] = on ? "1" : "0"
+    write_settings(s)
+    fps = target_fps || ENGINE_FRAME_RATE
+    Graphics.anil_web_set_frame_rate(fps) if Graphics.respond_to?(:anil_web_set_frame_rate)
+    perf_reset(wall, (Graphics.frame_count rescue 0))
+    log("modo ahorro #{on ? 'activado' : 'desactivado'}: #{fps} cuadros por segundo")
+  rescue StandardError => e
+    log("modo ahorro: #{e.class}: #{e.message}")
   end
 
   # --- c) Ajustes a Essentials, una vez cargados los scripts del juego ---
@@ -1380,12 +1450,16 @@ module AnilWeb
     adjust_game
   end
 
+  ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option map_profile].freeze
+
   def self.adjust_game
-    hide_web_options
-    grid_text_entry
-    no_vsync_rewrite
-  rescue StandardError => e
-    log_once("adjust:#{e.class}", "ajustes para la web: #{e.class}: #{e.message}")
+    ADJUSTMENTS.each do |m|
+      begin
+        send(m) if respond_to?(m)
+      rescue StandardError => e
+        log_once("adjust:#{m}:#{e.class}", "ajustes para la web (#{m}): #{e.class}: #{e.message}")
+      end
+    end
   end
 
   def self.hide_web_options
@@ -1472,9 +1546,10 @@ module Graphics
       alias_method(:anil_web_set_frame_rate, :frame_rate=) unless method_defined?(:anil_web_set_frame_rate)
 
       def frame_rate=(value)
-        if AnilWeb::FRAME_RATE
-          if value.to_i != AnilWeb::FRAME_RATE
-            AnilWeb.log_once("fr:#{value}", "Graphics.frame_rate = #{value}: se mantiene #{AnilWeb::FRAME_RATE} (como en escritorio con \"#{AnilWeb::FRAME_RATE_WHY}\")")
+        if (fps = AnilWeb.target_fps)
+          if value.to_i != fps
+            why = AnilWeb.saver? ? "modo ahorro" : "como en escritorio con \"#{AnilWeb::FRAME_RATE_WHY}\""
+            AnilWeb.log_once("fr:#{value}", "Graphics.frame_rate = #{value}: se mantiene #{fps} (#{why})")
           end
           return value
         end
@@ -1574,3 +1649,168 @@ end
 Object.const_set(:Fixnum, Integer) unless Object.const_defined?(:Fixnum)
 Object.const_set(:Bignum, Integer) unless Object.const_defined?(:Bignum)
 Random.const_set(:DEFAULT, Random) unless Random.const_defined?(:DEFAULT, false)
+
+# ---------------------------------------------------------------------------------------------
+# 12. Botones de la página en el mapa, modo ahorro y perfil del mapa
+#    a) Como en los Pokémon de Game Boy: la página manda «Menú» como BACK + Input::SHIFT (una marca
+#       que los juegos de Essentials no usan) y «B» como BACK solo. En el mapa (Scene_Map#call_menu)
+#       el menú se abre solo con «Menú»; B no lo abre y, mantenido, corre (Game_Player#can_run? lo
+#       toma como ACTION, igual que «Correr»). En menús y combates B y «Menú» siguen siendo BACK.
+#    b) Opción «Modo ahorro (web)» en Opciones: 30 cuadros por segundo (el celular calienta menos).
+#       Essentials v21 mide el tiempo con el reloj: el juego va a la misma velocidad, menos suave.
+#    c) Perfil del mapa: cada 10 s, si se estuvo en el mapa, el log dice cuánto tarda cada parte del
+#       cuadro (eventos, sprites, jugador…), para saber qué conviene optimizar.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  MENU_MARK = (Input::SHIFT rescue nil)
+  RUN_KEY = (Input::A rescue nil) # ACTION en Essentials v21 (mantener = correr)
+  $anil_web_fake_run = false
+
+  # Envuelve un método ya definido, una sola vez: alias + método nuevo que llama al original.
+  # (No se usa prepend: si un script hiciera alias del método después, quedaría en un bucle infinito.)
+  def self.wrap(klass, meth, tag, &body)
+    priv = klass.private_method_defined?(meth)
+    return false unless priv || klass.method_defined?(meth)
+    orig = :"anil_web_#{tag}_#{meth.to_s.delete('?')}"
+    return false if klass.method_defined?(orig) || klass.private_method_defined?(orig)
+    klass.send(:alias_method, orig, meth)
+    klass.send(:define_method, meth) { |*args, &blk| instance_exec(orig, args, blk, &body) }
+    klass.send(:private, meth) if priv
+    true
+  end
+
+  def self.menu_mark?
+    Input.press?(MENU_MARK)
+  end
+
+  def self.b_alone_trigger?
+    Input.trigger?(Input::B) && !menu_mark?
+  end
+
+  def self.b_alone_press?
+    Input.press?(Input::B) && !menu_mark?
+  end
+
+  def self.map_buttons
+    return unless MENU_MARK && RUN_KEY
+    if !@adjusted[:menu_b] && defined?(Scene_Map)
+      @adjusted[:menu_b] = true
+      ok = wrap(Scene_Map, :call_menu, "menu") do |orig, args, blk|
+        if AnilWeb.b_alone_trigger?
+          $game_temp.menu_calling = false if $game_temp.respond_to?(:menu_calling=)
+          $game_temp.menu_beep = false if $game_temp.respond_to?(:menu_beep=)
+          AnilWeb.log_once(:b_map, "B en el mapa: no abre el menú (lo abre «Menú»)")
+          next nil
+        end
+        __send__(orig, *args, &blk)
+      end
+      log("botones: en el mapa B no abre el menú (lo abre «Menú») y mantenido corre, como en Game Boy") if ok
+    end
+    if !@adjusted[:run_b] && defined?(Game_Player)
+      @adjusted[:run_b] = true
+      # Mientras can_run? pregunta con B mantenido (sin «Menú»), ACTION cuenta como apretado
+      wrap(Input.singleton_class, :press?, "run") do |orig, args, blk|
+        next true if $anil_web_fake_run && args[0] == AnilWeb::RUN_KEY
+        __send__(orig, *args, &blk)
+      end
+      wrap(Game_Player, :can_run?, "run") do |orig, args, blk|
+        next __send__(orig, *args, &blk) if $anil_web_fake_run || !AnilWeb.b_alone_press? || Input.press?(AnilWeb::RUN_KEY)
+        $anil_web_fake_run = true
+        begin
+          r = __send__(orig, *args, &blk)
+        ensure
+          $anil_web_fake_run = false
+        end
+        AnilWeb.log_once(:b_run, "B mantenido en el mapa: corre") if r
+        r
+      end
+    end
+  end
+
+  # --- b) Modo ahorro ---
+  def self.saver_option
+    return if @adjusted[:saver_opt]
+    return unless defined?(MenuHandlers) && MenuHandlers.respond_to?(:add) && defined?(EnumOption)
+    @adjusted[:saver_opt] = true
+    MenuHandlers.add(:options_menu, :anil_web_saver, {
+      "name"        => "Modo ahorro (web)",
+      "order"       => 135,
+      "type"        => EnumOption,
+      "parameters"  => ["No", "Sí"],
+      "description" => "Sí: 30 cuadros por segundo. El celular calienta menos y gasta menos batería.\n" \
+                       "El juego va a la misma velocidad, pero se ve menos suave.",
+      "get_proc"    => proc { next AnilWeb.saver? ? 1 : 0 },
+      "set_proc"    => proc { |value, _scene| AnilWeb.set_saver(value == 1) }
+    })
+    log("opción «Modo ahorro (web)» en Opciones: #{saver? ? 'activado (30 FPS)' : 'desactivado'}")
+  end
+
+  # --- c) Perfil del mapa ---
+  @mp = Hash.new(0.0)
+
+  def self.mp_reset
+    @mp = Hash.new(0.0)
+  end
+
+  # Suma el tiempo desde t0 si no hubo un Graphics.update en el medio (un combate o el menú de pausa
+  # corren dentro de Scene_Map#update durante muchos cuadros: eso no es el costo del mapa)
+  def self.mp_add(key, t0, g0)
+    return false unless g0 == @gu
+    @mp[key] += wall - t0
+    true
+  end
+
+  def self.mp_frame
+    @mp[:frames] += 1
+  end
+
+  def self.map_profile_flush
+    mp = @mp
+    return unless mp[:frames] >= 30
+    n = mp[:frames]
+    ms = ->(k) { mp[k] * 1000 / n }
+    rest = [ms.(:total) - ms.(:eventos) - ms.(:jugador) - ms.(:sprites), 0.0].max
+    evs = ($game_map.events.size rescue "?")
+    log(format("mapa (ms de Ruby por cuadro): total %.1f · eventos %.1f · sprites %.1f (tiles %.1f · on_frame_update %.1f) · " \
+               "jugador %.1f · resto %.1f · %s eventos en el mapa · %d cuadros",
+               ms.(:total), ms.(:eventos), ms.(:sprites), ms.(:tiles), ms.(:frame_upd), ms.(:jugador), rest, evs, n))
+  ensure
+    mp_reset
+  end
+
+  def self.timed(klass, meth, key, frame = false)
+    wrap(klass, meth, "prof") do |orig, args, blk|
+      g = AnilWeb.gu
+      t = AnilWeb.wall
+      begin
+        __send__(orig, *args, &blk)
+      ensure
+        AnilWeb.mp_frame if AnilWeb.mp_add(key, t, g) && frame
+      end
+    end
+  end
+
+  def self.map_profile
+    return if @adjusted[:map_prof]
+    return unless defined?(Scene_Map) && Scene_Map.method_defined?(:updateSpritesets) && Scene_Map.method_defined?(:updateMaps)
+    @adjusted[:map_prof] = true
+    timed(Scene_Map, :update, :total, true)
+    timed(Scene_Map, :updateMaps, :eventos)
+    timed(Scene_Map, :updateSpritesets, :sprites)
+    timed(Game_Player, :update, :jugador) if defined?(Game_Player)
+    timed(TilemapRenderer, :update, :tiles) if defined?(TilemapRenderer)
+    if defined?(EventHandlers) && EventHandlers.respond_to?(:trigger)
+      wrap(EventHandlers.singleton_class, :trigger, "prof") do |orig, args, blk|
+        next __send__(orig, *args, &blk) unless args[0] == :on_frame_update
+        g = AnilWeb.gu
+        t = AnilWeb.wall
+        begin
+          __send__(orig, *args, &blk)
+        ensure
+          AnilWeb.mp_add(:frame_upd, t, g)
+        end
+      end
+    end
+    mp_reset
+  end
+end

@@ -8,6 +8,55 @@
 # en escritorio igual corre a 60, y la compatibilidad web hace lo mismo.
 Graphics.frame_rate = 40
 
+# --- Imitación mínima de Essentials v21: las piezas que ajusta la compatibilidad web (sección 12) ---
+#     Scene_Map#call_menu (B solo no abre el menú; «Menú» sí), Game_Player#can_run? (B mantenido corre),
+#     la opción «Modo ahorro (web)» (MenuHandlers + EnumOption) y el perfil del mapa (updateMaps/updateSpritesets).
+class Game_Temp_Prueba
+  attr_accessor :menu_calling, :menu_beep
+end
+$game_temp = Game_Temp_Prueba.new
+
+class Scene_Map
+  def call_menu
+    $game_temp.menu_calling = false
+    $prueba_abrir_menu = true
+  end
+
+  def update
+    updateMaps
+    updateSpritesets
+  end
+
+  def updateMaps; end
+
+  def updateSpritesets; end
+end
+
+class Game_Player
+  def can_run?
+    (0 == 1) ^ Input.press?(Input::A) # Essentials: ($PokemonSystem.runstyle == 1) ^ Input.press?(Input::ACTION)
+  end
+end
+
+class EnumOption
+  def initialize(*_args); end
+end
+
+module MenuHandlers
+  @@handlers = {}
+  def self.add(menu, option, hash)
+    (@@handlers[menu] ||= {})[option] = hash
+  end
+
+  def self.get(menu, option)
+    (@@handlers[menu] || {})[option]
+  end
+
+  def self.each(menu)
+    (@@handlers[menu] || {}).each { |o, h| yield o, h }
+  end
+end
+
 def anil_now
   Process.clock_gettime(Process::CLOCK_MONOTONIC)
 rescue StandardError
@@ -160,10 +209,11 @@ ball_dx = save[:ball_dx] || 4
 
 stress = []
 stress_bitmap = make_block(16, 16, Color.new(200, 80, 200), Color.new(90, 20, 90))
-message = "Flechas: mover · mantener Correr: correr · B o Menú: guardar/cargar · A: elegir"
+message = "Flechas: mover · mantener B o Correr: correr · Menú: guardar/cargar · A: elegir"
 
-# --- Menú de pausa (como en Essentials v21: BACK (Input::B, botones "B" y "Menú") lo abre en el mapa y lo
-#     cierra, USE (C) elige; ACTION (Input::A, botón "Correr") mantenido = correr) ---
+# --- Menú de pausa (como en Essentials v21: BACK (Input::B) lo abre en el mapa y lo cierra, USE (C) elige;
+#     ACTION (Input::A, botón "Correr") mantenido = correr. En la web, como en Game Boy: en el mapa B
+#     no lo abre (lo abre «Menú») y mantenido corre) ---
 MENU_ITEMS = ["Guardar partida", "Cargar partida", "300 sprites (prueba)", "Cerrar menú"]
 menu = Sprite.new
 menu.bitmap = Bitmap.new(260, MENU_ITEMS.size * 30 + 20)
@@ -237,6 +287,12 @@ toggle_stress = lambda do
   "Sprites extra: #{stress.size}"
 end
 
+scene_map = Scene_Map.new
+game_player = Game_Player.new
+PRUEBA_TECLAS = { Input::X => "Tecla A (Input::X)", Input::Y => "Tecla S (Input::Y)",
+                  Input::Z => "Tecla D (Input::Z)", Input::R => "Tecla W (Input::R)" }.freeze
+prueba_teclas = {}
+
 frames = 0
 fps = 0.0
 t0 = anil_now
@@ -265,7 +321,8 @@ loop do
       redraw = true
     end
   else
-    speed = Input.press?(Input::A) ? 8 : 4 # mantener ACTION = correr (Essentials v21: can_run?)
+    running = game_player.can_run? # Essentials v21: mantener ACTION = correr (en la web, también B)
+    speed = running ? 8 : 4
     player.x -= speed if Input.press?(Input::LEFT)
     player.x += speed if Input.press?(Input::RIGHT)
     player.y -= speed if Input.press?(Input::UP)
@@ -273,10 +330,28 @@ loop do
     player.x = [[player.x, 0].max, 640 - 32].min
     player.y = [[player.y, 30].max, 480 - 32].min
     moving = Input.press?(Input::LEFT) || Input.press?(Input::RIGHT) || Input.press?(Input::UP) || Input.press?(Input::DOWN)
-    if Input.trigger?(Input::B) && !moving # Essentials: BACK abre el menú, pero no caminando
-      menu_index = 0
-      draw_menu.call
-      menu.visible = true
+    if running && moving && Input.press?(Input::B) && !Input.press?(Input::A) && !$prueba_b_corre
+      $prueba_b_corre = true
+      anil_log("Mapa: B mantenido corre: OK")
+    end
+    scene_map.update
+    # Essentials (Scene_Map#update): BACK sin caminar pide el menú y call_menu lo abre
+    $game_temp.menu_calling = true if Input.trigger?(Input::B) && !moving
+    if $game_temp.menu_calling
+      $prueba_abrir_menu = false
+      scene_map.call_menu
+      if $prueba_abrir_menu
+        menu_index = 0
+        draw_menu.call
+        menu.visible = true
+        if Input.press?(Input::SHIFT) && !$prueba_menu_log
+          $prueba_menu_log = true
+          anil_log("Mapa: «Menú» abre el menú: OK")
+        end
+      elsif !$prueba_b_log
+        $prueba_b_log = true
+        anil_log("Mapa: B solo no abre el menú: OK")
+      end
     end
   end
 
@@ -299,6 +374,25 @@ loop do
   if Input.press?(Input::A) && !$prueba_correr
     $prueba_correr = true
     anil_log("Botón Correr (Input::A = ACTION): OK")
+  end
+  # Teclas de Añil en la página: [A] [S] [D] [W]
+  PRUEBA_TECLAS.each do |k, name|
+    next unless Input.trigger?(k) && !prueba_teclas[k]
+    prueba_teclas[k] = true
+    anil_log("#{name}: OK")
+  end
+  # Opción «Modo ahorro (web)» que agrega la compatibilidad: 30 cuadros por segundo y vuelta a 60
+  if !$prueba_ahorro && Graphics.frame_count > 90
+    $prueba_ahorro = true
+    anil_log("Modo ahorro (opción de la web): " + anil_check {
+      h = MenuHandlers.get(:options_menu, :anil_web_saver) or raise "no está en Opciones"
+      h["set_proc"].call(1, nil)
+      fr1 = Graphics.frame_rate
+      h["set_proc"].call(0, nil)
+      fr0 = Graphics.frame_rate
+      raise "#{fr1} → #{fr0}" unless fr1 == 30 && fr0 == 60
+      "#{fr1} → #{fr0}"
+    })
   end
 
   frames += 1

@@ -185,23 +185,25 @@ async function opfsWriteWorker(path, blob) {
 
 // ---------- 4. Controles táctiles mínimos (los definitivos son la Etapa 4) ----------
 function setupPad(nostalgist) {
-  // Botones de acción: cada uno por separado (multitáctil).
-  for (const btn of document.querySelectorAll("#actions button")) {
-    const b = btn.dataset.b;
+  // Botones de acción y teclas de Añil: cada uno por separado (multitáctil). Un botón puede mandar
+  // varios (data-b="r2 b": «Menú» = marca + BACK): se aprietan en orden y se sueltan al revés, así la
+  // marca ya está apretada cuando el juego ve el BACK.
+  for (const btn of document.querySelectorAll("#actions button, #keys button")) {
+    const bs = btn.dataset.b.split(" ");
     let active = false;
     const down = (e) => {
       e.preventDefault();
       if (active) return;
       active = true;
       btn.classList.add("on");
-      nostalgist.pressDown(b);
+      for (const b of bs) nostalgist.pressDown(b);
     };
     const up = (e) => {
       e.preventDefault();
       if (!active) return;
       active = false;
       btn.classList.remove("on");
-      nostalgist.pressUp(b);
+      for (const b of [...bs].reverse()) nostalgist.pressUp(b);
     };
     btn.addEventListener("pointerdown", down);
     for (const ev of ["pointerup", "pointercancel", "pointerleave"]) btn.addEventListener(ev, up);
@@ -789,15 +791,20 @@ async function main() {
         libretro_log_level: 1,
         frontend_log_level: 1,
         fps_show: false, // (no se ve en la web y cuesta un poco por cuadro: los FPS los muestra la barra de arriba)
-        input_player1_a: "z", // Input::C = USE en Essentials (aceptar)
-        input_player1_b: "x", // Input::B = BACK (cancelar; en el mapa abre el menú) → botones "B" y "Menú"
-        input_player1_x: "s", // Input::A = ACTION (mantenido: correr) → botón "Correr"
-        input_player1_y: "a", // Input::X
+        // Teclas iguales a las que el motor ya entiende del teclado (A→Input::X, S→Input::Y, Shift→Input::A…),
+        // así lo que el juego lea del teclado coincide con el botón.
+        input_player1_a: "z", // Input::C = USE en Essentials (aceptar) → botón "A"
+        input_player1_b: "x", // Input::B = BACK (cancelar) → botones "B" y "Menú"
+        input_player1_x: "shift", // Input::A = ACTION (mantenido: correr) → botón "Correr"
+        input_player1_y: "a", // Input::X = JUMPUP → tecla [A] (Vial, INFO en combate)
+        input_player1_l3: "s", // Input::Y = JUMPDOWN → tecla [S] (Volar, BALL en combate)
+        input_player1_r3: "d", // Input::Z = SPECIAL → tecla [D] (Radar, menú rápido)
         input_player1_l: "q", // Input::L = AUX1: turbo de Añil → botón "⏩"
-        input_player1_r: "w", // Input::R = AUX2
+        input_player1_r: "w", // Input::R = AUX2 → tecla [W] (repelente, nombre de la caja)
         input_player1_l2: "ctrl",
-        input_player1_r2: "rshift", // Input::SHIFT (correr)
+        input_player1_r2: "rshift", // Input::SHIFT: marca del botón "Menú" (en el mapa abre el menú; B no)
         input_player1_start: "alt", // Input::ALT
+        input_player1_select: "nul", // (RetroArch le pone "rshift", que acá es la marca de "Menú")
         input_menu_toggle: "f1",
       },
       retroarchCoreConfig: {
