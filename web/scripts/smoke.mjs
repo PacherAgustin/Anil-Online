@@ -13,6 +13,7 @@ import { chromium, webkit } from "playwright";
 
 const root = process.argv[2] || "dist";
 const UPLOAD_ZIP = process.argv[3] || "";
+const BIG_ZIP = process.argv[4] || ""; // el mismo juego con 26 000 archivos de relleno (como Añil)
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm" };
 const server = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -148,6 +149,34 @@ async function session(context, query, t0, label, upload) {
   }
 }
 
+// Juego "del tamaño de Añil": subir, copiar a game.mkxpz y medir cuánto tarda en abrir (índice de archivos, etc.)
+async function bigSession(context, t0) {
+  const page = await context.newPage();
+  const logs = [];
+  page.on("console", (m) => {
+    const t = m.text();
+    logs.push(t);
+    if (/\[zip\]|Carga:|Juego instalado|primer cuadro|❌|Path cache|\[juego\] FPS/.test(t)) console.log(`[grande ${((Date.now() - t0) / 1000).toFixed(1)}s] ${t}`);
+  });
+  try {
+    await page.goto("http://localhost:8123/play.html?v=threaded");
+    await page.waitForSelector("#pick:not([hidden])", { timeout: 120000 });
+    await page.setInputFiles("#file", BIG_ZIP);
+    await page.waitForFunction(() => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"), null, { timeout: 900000, polling: 1000 });
+    await page.click("#start");
+    for (let i = 0; i < 360 && !logs.some((l) => l.includes("[juego] FPS")); i++) await page.waitForTimeout(500);
+    const copy = (logs.join("\n").match(/\[zip\] Copiado en ([\d.]+) s/) || [])[1];
+    const cache = (logs.join("\n").match(/Carga: «Armando el índice[^»]*» tardó ([\d.]+) s/) || [])[1];
+    const total = (logs.join("\n").match(/Carga: [^\n]*total ([\d.]+) s\)/g) || []).pop();
+    const ok = logs.some((l) => l.includes("[juego] FPS"));
+    return `${ok ? "✅" : "❌"} juego con 26 000 archivos: copia ${copy ?? "?"} s · índice de archivos ${cache ?? "?"} s · ${total ?? "sin primer cuadro"}`;
+  } catch (e) {
+    return "❌ juego con 26 000 archivos: " + String(e.message || e).split("\n")[0];
+  } finally {
+    await page.close();
+  }
+}
+
 // Restaurar un respaldo en un navegador "limpio": (1) importar antes de jugar y (2) importar con el juego andando
 // (la página lo deja pendiente, recarga y lo aplica antes de abrir el motor). El respaldo se hizo después del
 // 1er arranque, así que al restaurarlo el juego tiene que decir "Arranques: 2".
@@ -263,6 +292,18 @@ for (const [bname, btype, query, upload] of CASES) {
   const line = `${checks.every((c) => c.startsWith("✅")) ? "✅" : "❌"} ${name}: ${checks.join(" · ")}`;
   console.log("RESULTADO " + line);
   results.push(line);
+}
+if (BIG_ZIP) {
+  console.log("\n==================== chromium v=threaded (juego grande) ====================");
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 926, height: 428 } });
+  try {
+    const line = await bigSession(context, Date.now());
+    console.log("RESULTADO " + line);
+    results.push(line);
+  } finally {
+    await browser.close();
+  }
 }
 server.close();
 console.log("\n==================== RESUMEN ====================\n" + results.join("\n"));

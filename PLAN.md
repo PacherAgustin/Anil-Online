@@ -390,6 +390,24 @@ Resumen de los errores 1–12 de arriba, como reglas:
     `/Game`, así que lo que el juego escriba "en su carpeta" va ahí y no toca los archivos descomprimidos.
   - Essentials v21.1 (scripts oficiales) **no usa Win32API**; la red solo en `pbPostData`/`pbDownloadData`.
 
+- **Primera prueba con Añil v4.14 en el iPhone** (19-dic, sitio `ce1e683`): .zip de 604 MB → **26 535 archivos,
+  704 MB, descomprimido en ~16 s** ✅; título «Pokémon Añil 4.0», entrada `Game.ini`; el motor arrancó
+  (WebGL2/GLES3, memoria 128 MB) pero **se quedó en «Loading path cache...»** con pantalla negra.
+  - **Causa** (leyendo el código de WasmFS 4.0.8 `opfs_backend.cpp` / `libwasmfs_opfs.js` y de RetroArch
+    `vfs_implementation.c`): con OPFS cada archivo que el motor consulta o abre es una operación **asíncrona**
+    (`getChild` → `getFileHandle`, `stat` → `getFile().size`, abrir en solo lectura → `getFile()` y cada lectura →
+    `blob.slice().arrayBuffer()`). El `pathCache` de mkxp-z hace `PHYSFS_stat` de **cada** archivo del juego →
+    26 535 × varias operaciones asíncronas = minutos.
+  - **Arreglo** (sin tocar el motor): el .zip ya no se descomprime en archivos sueltos sino que se copia a
+    **OPFS `game.mkxpz`, un zip SIN compresión** con la carpeta raíz quitada (cabeceras escritas por nosotros,
+    CRC del .zip original, nombres UTF-8). El core monta archivos `.mkxpz` con PhysFS: el índice (directorio central)
+    se arma en memoria y cada archivo del juego se lee dentro del mismo archivo (lecturas con el búfer de stdio).
+    Es como ya corría el juego de prueba. Límite actual: < 65 535 archivos y < 4 GB (sin ZIP64).
+    El formato viejo (carpeta `game/`) se borra solo y se pide el .zip otra vez.
+  - Indicador **«Cargando el juego… N s»** después de «Jugar», con la fase (índice de archivos → Ruby → scripts →
+    primer cuadro) y `Carga: «…» tardó X s` en el log (el script de precarga avisa el primer `Graphics.update`).
+  - Prueba automática nueva: el juego de prueba **con 26 000 archivos de relleno** (como Añil), mide copia, índice
+    y tiempo hasta el primer cuadro con el motor real.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**

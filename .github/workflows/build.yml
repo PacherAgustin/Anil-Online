@@ -278,9 +278,17 @@ jobs:
           # .zip del juego de prueba "como lo sube el usuario" (no se publica: solo para esta prueba)
           which ruby zip || (sudo apt-get update && sudo apt-get install -y ruby zip)
           ruby ../test-game/build.rb "$RUNNER_TEMP/prueba.mkxpz" "$RUNNER_TEMP/anil-prueba-subir.zip"
+          # Versión "del tamaño de Añil": el mismo juego + 26 000 archivos de relleno (mide cuánto tarda en abrir)
+          python3 -I - "$RUNNER_TEMP/anil-prueba-subir.zip" "$RUNNER_TEMP/anil-prueba-grande.zip" <<'PY'
+          import shutil, sys, zipfile, os
+          shutil.copy(sys.argv[1], sys.argv[2])
+          with zipfile.ZipFile(sys.argv[2], "a", zipfile.ZIP_DEFLATED) as z:
+              for i in range(26000):
+                  z.writestr(f"Anil Prueba/Graphics/Relleno{i // 1000:02d}/f{i:05d}.png", os.urandom(512) + bytes(1536))
+          PY
           npm install --no-save playwright@1.66.1
           npx playwright install --with-deps chromium webkit
-          node scripts/smoke.mjs dist "$RUNNER_TEMP/anil-prueba-subir.zip"
+          node scripts/smoke.mjs dist "$RUNNER_TEMP/anil-prueba-subir.zip" "$RUNNER_TEMP/anil-prueba-grande.zip"
 
   deploy:
     name: Publicar en GitHub Pages
