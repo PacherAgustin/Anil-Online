@@ -2,7 +2,7 @@ import "./common.css";
 import "./play.css";
 import { Nostalgist } from "nostalgist";
 import { getBuildInfo, short } from "./build-info.js";
-import { installLog } from "./log.js";
+import { installLog, openLog } from "./log.js";
 import { restoreSaves, startSaveSync } from "./save-sync.js";
 import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
 import { listSaveFiles, readBackup, applyBackup, takePendingImport } from "./backup.js";
@@ -37,7 +37,11 @@ const STATE_DIR = PERSIST + "/states";
 const SYSTEM_DIR = USE_OPFS ? PERSIST + "/system" : "/home/web_user/retroarch/userdata/system";
 
 const $ = (id) => document.getElementById(id);
-const setStatus = (t) => ($("status").textContent = t);
+// Con un mensaje de error aparece «📋 Ver el log» (antes de jugar no hay contador de FPS para abrirlo).
+const setStatus = (t) => {
+  $("status").textContent = t;
+  $("logopen").hidden = !t.startsWith("❌");
+};
 const setProgress = (f) => ($("bar").style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`);
 
 // Fases de carga: se registran en el log y un "perro guardián" avisa si una fase se cuelga.
@@ -57,14 +61,25 @@ setInterval(() => {
 
 function fail(msg, err) {
   phase("error");
-  setStatus("❌ " + msg + "\n\nTocá «Log» (arriba a la derecha) y copiámelo.");
+  setStatus("❌ " + msg + "\n\nTocá «📋 Ver el log» y copiámelo.");
   $("progress").hidden = true;
   console.error(msg, err ?? "");
   throw new Error(msg);
 }
 
-$("variant").textContent = (THREADED ? (USE_OPFS ? "threaded + OPFS" : "threaded sin OPFS") : "unthreaded") + (USER_GAME ? "" : " · prueba");
-if (MEM_MB) $("variant").textContent += ` · máx ${MEM_MB} MB`;
+// Log escondido (pedido del usuario): se abre manteniendo apretado el contador de FPS ~2 s. Nada en pantalla
+// lo delata: un toque corto no hace nada. Con un error, también desde «📋 Ver el log» o el botón del aviso.
+$("logopen").onclick = openLog;
+{
+  let timer = 0;
+  const cancel = () => clearTimeout(timer);
+  $("fps").addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    cancel();
+    timer = setTimeout(openLog, 2000);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("fps").addEventListener(ev, cancel);
+}
 
 // Evitar que el "back-forward cache" de Safari restaure una página a medio cargar
 addEventListener("pageshow", (ev) => ev.persisted && location.reload());
@@ -76,7 +91,7 @@ document.addEventListener("dblclick", (e) => outsideLog(e) && e.preventDefault()
 // eso viene de los eventos táctiles "nativos" (no alcanza con cancelar los de puntero). Sobre los
 // controles y la imagen del juego se cancelan touchstart/touchmove/touchend; los eventos de puntero
 // (que usa la cruceta y los botones) siguen llegando igual.
-const onGame = (e) => e.target?.closest?.("#pad, canvas.game");
+const onGame = (e) => e.target?.closest?.("#pad, canvas.game, #fps");
 for (const ev of ["touchstart", "touchmove", "touchend"]) {
   document.addEventListener(ev, (e) => onGame(e) && e.cancelable && e.preventDefault(), { passive: false });
 }
@@ -321,6 +336,7 @@ function watchMount(t) {
       console.warn(`⚠️ El motor se trabó al montar el disco del sitio (OPFS): ${MOUNT_WATCH_MS / 1000} s sin respuesta`);
       notice("El motor se trabó al arrancar (pasa pocas veces). Tocá «Recargar» y después «Jugar» otra vez.", [
         { label: "🔄 Recargar", onClick: () => location.reload() },
+        { label: "📋 Log", onClick: openLog },
       ]);
     }, MOUNT_WATCH_MS);
   } else if (mountWatch && /RetroArch \d/.test(t)) {
@@ -378,10 +394,10 @@ function onGameEnd(t) {
   loadT0 = 0;
   notice(
     error
-      ? "El juego se cerró por un error (el mensaje está arriba).\nMandame el Log: botón «Log» → «Copiar log»."
+      ? "El juego se cerró por un error (el mensaje está arriba).\nMandame el log: «📋 Log» → «Copiar log»."
       : "El juego se cerró.",
     [
-      { label: "📋 Log", onClick: () => $("logbtn").click() },
+      { label: "📋 Log", onClick: openLog },
       { label: "🔄 Recargar", onClick: () => location.reload() },
     ],
   );
@@ -447,7 +463,6 @@ function startMemoryReport(mem) {
       peak = mb;
       console.log(`Memoria wasm: ${mb} MB (máximo permitido ${MEM_MAX_MB} MB)`);
     }
-    $("mem").textContent = `${mb} MB`;
   };
   report();
   memTimer = setInterval(report, 5000);
@@ -466,7 +481,7 @@ async function chooseGame() {
     if (game) return game;
     phase("menú del juego");
     setStatus(
-      (error ? "❌ " + error + "\n\nProbá de nuevo. Si vuelve a fallar, tocá «Log» y copiámelo.\n\n" : "Todavía no cargaste ningún juego.\n\n") +
+      (error ? "❌ " + error + "\n\nProbá de nuevo. Si vuelve a fallar, tocá «📋 Ver el log» y copiámelo.\n\n" : "Todavía no cargaste ningún juego.\n\n") +
         "Elegí el .zip del juego (por ejemplo, Pokémon Añil) desde la app Archivos.\n" +
         "Se descomprime una sola vez y queda guardado en el iPhone.",
     );
@@ -741,13 +756,13 @@ async function main() {
           if (/Failed to initialize webgl/i.test(t)) {
             engineError(
               "El motor no pudo iniciar los gráficos (WebGL) desde su hilo.\n" +
-                "Probá «Motor sin hilos» y mandame el Log (botón arriba a la derecha).",
+                "Probá «Motor sin hilos» y mandame el log («📋 Ver el log»).",
             );
           }
         },
         onAbort: (what) => {
           console.error("El motor abortó:", what);
-          setStatus("❌ El motor se detuvo: " + what + "\n\nTocá «Log» y copiámelo.");
+          setStatus("❌ El motor se detuvo: " + what + "\n\nTocá «📋 Ver el log» y copiámelo.");
           $("overlay").hidden = false;
         },
       },

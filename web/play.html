@@ -24,6 +24,8 @@
     <div id="overlay">
       <div id="status">Cargando…</div>
       <div id="progress"><div id="bar"></div></div>
+      <!-- Solo junto a un mensaje de error (antes de que el juego muestre los FPS) -->
+      <button class="btn secondary" id="logopen" hidden>📋 Ver el log</button>
       <label class="btn" id="pick" hidden>📦 Elegir el .zip del juego<input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
       <button class="btn" id="start" hidden>▶ Tocá para empezar</button>
       <button class="btn secondary" id="change" hidden>Cambiar de juego (otro .zip)</button>
@@ -35,11 +37,8 @@
 
     <div id="topbar">
       <!-- FPS al lado de la ✕ (pedido del usuario), en verde suave -->
+      <!-- El log se abre manteniendo apretado el contador de FPS ~2 s (pedido del usuario: bien escondido, sin botón) -->
       <span class="tleft"><a href="./">✕</a><span id="fps"></span></span>
-      <span><span id="variant"></span> <span id="mem"></span></span>
-      <span class="tbtns">
-        <button id="logbtn">Log</button>
-      </span>
     </div>
 
     <div id="pad" hidden>

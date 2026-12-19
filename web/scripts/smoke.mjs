@@ -152,6 +152,9 @@ async function session(context, query, t0, label, upload) {
       const size = (sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().width || 0);
       return {
         extra: ["#actions .run", "#backup", "#importbtn"].filter((sel) => document.querySelector(sel)),
+        // Etapa 5: la barra de arriba solo tiene la ✕ y los FPS (sin variante, memoria ni botón «Log»)
+        topbar: ["#variant", "#mem", "#logbtn"].filter((sel) => document.querySelector(sel)),
+        topText: document.getElementById("topbar").innerText.replace(/\s+/g, " ").trim(),
         a: size("#actions .a"),
         b: size("#actions .b"),
         bring: !document.getElementById("bring").hidden,
@@ -179,9 +182,22 @@ async function session(context, query, t0, label, upload) {
       }
     }
     // Panel de Log: "Copiar log" tiene que confirmar la copia (el usuario manda el log desde el iPhone).
+    // Etapa 5: el log está escondido: se abre manteniendo apretado el contador de FPS ~2 s (un toque corto no).
     let copy = "?";
+    let hidden = "?";
     try {
-      await page.click("#logbtn");
+      await page.dispatchEvent("#fps", "pointerdown");
+      await page.waitForTimeout(300);
+      await page.dispatchEvent("#fps", "pointerup");
+      await page.waitForTimeout(2200);
+      const afterTap = await page.isHidden("#log");
+      await page.dispatchEvent("#fps", "pointerdown");
+      await page.waitForTimeout(1200);
+      const at1s = await page.isHidden("#log");
+      await page.waitForTimeout(1300);
+      const at2s = await page.isVisible("#log");
+      await page.dispatchEvent("#fps", "pointerup");
+      hidden = afterTap && at1s && at2s ? "OK" : `toque corto ${afterTap ? "no abre" : "ABRE"} · 1,2 s ${at1s ? "cerrado" : "ABIERTO"} · 2,5 s ${at2s ? "abierto" : "CERRADO"}`;
       await page.click("#logcopy");
       await page.waitForTimeout(500);
       copy = (await page.textContent("#logcopy")).trim();
@@ -189,7 +205,7 @@ async function session(context, query, t0, label, upload) {
       copy = "error: " + e.message.split("\n")[0];
     }
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
-    return { st, copy, backup, mountStall, fps, ui, logs: logs.join("\n") };
+    return { st, copy, hidden, backup, mountStall, fps, ui, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -351,7 +367,9 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/\[juego\] Ruby 3\./.test(a.logs) ? "✅" : "❌"} Ruby 3`);
     checks.push(`${/\[juego\] FPS (5\d|6\d)/.test(a.logs) ? "✅" : "❌"} FPS≥50 (${(a.logs.match(/\[juego\] FPS [\d.]+/g) || ["?"]).pop()})`);
     checks.push(`${/Guardar partida: OK/.test(a.logs) ? "✅" : "❌"} menú → Guardar partida`);
+    checks.push(`${a.hidden === "OK" ? "✅" : "❌"} log escondido: se abre manteniendo apretados los FPS 2 s (${a.hidden})`);
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
+    checks.push(`${!a.ui.topbar.length ? "✅" : "❌"} barra de arriba: solo ✕ y FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR AnilWeb::NoNetworkError/.test(a.logs) && /HTTPLite con rescue MKXPError: OK atrapado/.test(a.logs) ? "✅" : "❌"} HTTPLite falso (también lo atrapa \`rescue MKXPError\`)`);

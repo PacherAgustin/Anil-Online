@@ -135,6 +135,11 @@ async function copyLog() {
   flash("Mantené apretado el texto → Copiar", 8000);
 }
 
+export function openLog() {
+  box.hidden = false;
+  showSnapshot();
+}
+
 export function installLog() {
   for (const level of ["log", "info", "warn", "error", "debug"]) {
     const orig = console[level].bind(console);
@@ -150,10 +155,6 @@ export function installLog() {
   ta = document.getElementById("logtext");
   info = document.getElementById("loginfo");
   copyBtn = document.getElementById("logcopy");
-  document.getElementById("logbtn").onclick = () => {
-    box.hidden = false;
-    showSnapshot();
-  };
   document.getElementById("logrefresh").onclick = () => showSnapshot();
   document.getElementById("logclose").onclick = () => (box.hidden = true);
   copyBtn.onclick = copyLog;
