@@ -292,7 +292,9 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
-    checks.push(`${/HTTPLite \(sin red\): ERROR RuntimeError/.test(a.logs) ? "✅" : "❌"} HTTPLite falso`);
+    checks.push(`${/HTTPLite \(sin red\): ERROR AnilWeb::NoNetworkError/.test(a.logs) && /HTTPLite con rescue MKXPError: OK atrapado/.test(a.logs) ? "✅" : "❌"} HTTPLite falso (también lo atrapa \`rescue MKXPError\`)`);
+    checks.push(`${/HTTPLite::JSON \(mkxp\.json con comentarios\): OK vsync=true/.test(a.logs) ? "✅" : "❌"} HTTPLite::JSON (${(a.logs.match(/HTTPLite::JSON \([^\n]*/) || ["?"])[0]})`);
+    checks.push(`${/Datos grandes \(load_data\): OK/.test(a.logs) ? "✅" : "❌"} load_data grande, leído de una vez (${(a.logs.match(/Datos grandes[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Plugin online \(socket falso\): OK sin conexión como se esperaba/.test(a.logs) ? "✅" : "❌"} plugin con socket (falso, sin red)`);
     checks.push(`${/primer cuadro \([\d.]+ s desde la precarga; [1-9]\d* scripts/.test(a.logs) && !/\[anil-web\] »/.test(a.logs) ? "✅" : "❌"} seguimiento de la carga (${(a.logs.match(/primer cuadro \([^)]*\)/) || ["?"])[0]})`);
     checks.push(`${/caller con argumentos: OK da online\.rb/.test(a.logs) ? "✅" : "❌"} caller con argumentos (${(a.logs.match(/caller con argumentos: [^\n]*/) || ["?"])[0]})`);

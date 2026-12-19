@@ -54,6 +54,25 @@ INFO << "Game.ini vía Win32API: " + anil_check {
   buf[0, n].inspect
 }
 INFO << "HTTPLite (sin red): " + anil_check { HTTPLite.get("https://example.com/") }
+INFO << "HTTPLite con rescue MKXPError: " + anil_check {
+  begin
+    HTTPLite.get("https://example.com/")
+    raise "no falló"
+  rescue MKXPError => e
+    "atrapado (#{e.class})"
+  end
+}
+INFO << "HTTPLite::JSON (mkxp.json con comentarios): " + anil_check {
+  c = HTTPLite::JSON.parse(File.read("mkxp.json"))
+  raise "dio #{c.inspect}" unless c["vsync"] == true && c["syntaxTransform"] == 0
+  "vsync=#{c['vsync']}"
+}
+INFO << "Datos grandes (load_data): " + anil_check {
+  w = Time.now
+  d = load_data("Data/PruebaGrande.rxdata")
+  raise "distinto" unless d.size == 40_000 && d[-1][1] == "animación 40000"
+  format("leídos en %.2f s", Time.now - w)
+}
 # Como hace Essentials con los plugins: descomprimir y evaluar Data/PluginScripts.rxdata
 INFO << "Plugin online (socket falso): " + anil_check {
   load_data("Data/PluginScripts.rxdata").each do |name, _meta, files|

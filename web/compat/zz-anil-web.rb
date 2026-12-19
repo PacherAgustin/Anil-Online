@@ -8,7 +8,7 @@
 #
 # Qué hace:
 #   1. HTTPLite falso (en el navegador el motor no tiene red): falla como "sin conexión", y los
-#      juegos (actualizador, modo online) lo atrapan con `rescue`.
+#      juegos (actualizador, modo online) lo atrapan con `rescue`. Más HTTPLite::JSON (JSON5).
 #   2. Más funciones de Win32API que usan los juegos de Essentials (leer Game.ini, tamaño de
 #      pantalla, cuadros de mensaje, conversión de texto, temporizadores…).
 #   3. Mide los FPS reales y los escribe en el log cada 10 s ("[anil-web] FPS …").
@@ -20,9 +20,11 @@
 #   7. Seguimiento de la carga (script actual, excepciones, actividad) para encontrar dónde se traba.
 #   8. System.uptime que no se congela dentro de un cuadro largo (si no, las esperas activas de
 #      Essentials, como la del cartel de error, no terminan nunca y el juego queda colgado).
+#   9. Marshal.load de un archivo lo lee entero de una vez (en la web cada lectura chica es una
+#      operación lenta del disco del sitio; un archivo de datos grande tardaba 40 s en el iPhone).
 
 module AnilWeb
-  VERSION = "4"
+  VERSION = "5"
   @logged = {}
 
   def self.log(msg)
@@ -95,13 +97,32 @@ end
 AnilWeb.log("compatibilidad v#{AnilWeb::VERSION} cargada · Ruby #{RUBY_VERSION}")
 
 # ---------------------------------------------------------------------------------------------
-# 1. HTTPLite falso (sin red)
+# 1. HTTPLite falso (sin red) + HTTPLite::JSON
+#    En escritorio, HTTPLite sin conexión lanza MKXPError (que NO es StandardError). Los juegos lo
+#    atrapan de varias formas: `rescue MKXPError`, `rescue => e` o `… rescue ""`. El error de acá
+#    (AnilWeb::NoNetworkError) es un RuntimeError y además `rescue MKXPError` también lo atrapa,
+#    así sirve para las tres.
+#    HTTPLite::JSON existe en escritorio (JSON5: admite comentarios y comas de más); las Opciones de
+#    Añil lo usan para leer mkxp.json. Se agrega ParserError (escritorio no lo tiene, pero hay
+#    juegos que lo nombran en un `rescue`).
 # ---------------------------------------------------------------------------------------------
+module AnilWeb
+  class NoNetworkError < RuntimeError; end
+end
+
+if defined?(MKXPError)
+  class << MKXPError
+    def ===(other)
+      super || other.is_a?(AnilWeb::NoNetworkError)
+    end
+  end
+end
+
 unless defined?(HTTPLite)
   module HTTPLite
     def self.anil_no_network(url)
-      AnilWeb.log("sin red en la versión web: se ignora #{url.to_s[0, 120]}")
-      raise RuntimeError, "Sin conexión (versión web)"
+      AnilWeb.log_once("http:#{url.to_s[0, 120]}", "sin red en la versión web: se ignora #{url.to_s[0, 120]}")
+      raise AnilWeb::NoNetworkError, "Sin conexión (versión web)"
     end
 
     def self.get(url, *_args)
@@ -114,6 +135,198 @@ unless defined?(HTTPLite)
 
     def self.post_body(url, *_args)
       anil_no_network(url)
+    end
+  end
+end
+
+if defined?(HTTPLite) && !HTTPLite.const_defined?(:JSON, false)
+  module HTTPLite
+    module JSON
+      class ParserError < AnilWeb::NoNetworkError; end
+
+      # Lector de JSON5 chico (sin bibliotecas: no define ::JSON ni cambia nada del juego)
+      class Reader
+        # Trabaja con bytes (los caracteres de JSON son ASCII; los de UTF-8 nunca se confunden con
+        # ellos) para que leer por posición sea instantáneo también con acentos.
+        def initialize(text)
+          @s = text.to_s.b
+          @i = @s.start_with?("\xEF\xBB\xBF".b) ? 3 : 0
+        end
+
+        def run
+          v = value
+          skip
+          fail_at("sobra texto") if @i < @s.size
+          v
+        end
+
+        private
+
+        def fail_at(msg)
+          raise ParserError, "Failed to parse JSON: #{msg} (posición #{@i})"
+        end
+
+        def skip
+          loop do
+            c = @s[@i]
+            if c == " " || c == "\n" || c == "\r" || c == "\t" || c == "\f" || c == "\v"
+              @i += 1
+            elsif c == "/" && @s[@i + 1] == "/"
+              j = @s.index("\n", @i)
+              @i = j ? j + 1 : @s.size
+            elsif c == "/" && @s[@i + 1] == "*"
+              j = @s.index("*/", @i + 2)
+              fail_at("comentario sin cerrar") unless j
+              @i = j + 2
+            else
+              break
+            end
+          end
+        end
+
+        def value
+          skip
+          c = @s[@i]
+          case c
+          when "{" then object
+          when "[" then array
+          when "\"", "'" then string
+          when nil then fail_at("falta un valor")
+          else word
+          end
+        end
+
+        def object
+          @i += 1
+          h = {}
+          loop do
+            skip
+            if @s[@i] == "}"
+              @i += 1
+              return h
+            end
+            k = (@s[@i] == "\"" || @s[@i] == "'") ? string : ident
+            skip
+            fail_at("falta ':'") unless @s[@i] == ":"
+            @i += 1
+            h[k] = value
+            skip
+            if @s[@i] == ","
+              @i += 1
+            elsif @s[@i] == "}"
+              @i += 1
+              return h
+            else
+              fail_at("falta ',' o '}'")
+            end
+          end
+        end
+
+        def array
+          @i += 1
+          a = []
+          loop do
+            skip
+            if @s[@i] == "]"
+              @i += 1
+              return a
+            end
+            a << value
+            skip
+            if @s[@i] == ","
+              @i += 1
+            elsif @s[@i] == "]"
+              @i += 1
+              return a
+            else
+              fail_at("falta ',' o ']'")
+            end
+          end
+        end
+
+        ESCAPES = { "b" => "\b", "f" => "\f", "n" => "\n", "r" => "\r", "t" => "\t", "v" => "\v", "0" => "\0" }.freeze
+
+        def string
+          q = @s[@i]
+          @i += 1
+          out = "".b
+          loop do
+            c = @s[@i]
+            fail_at("texto sin cerrar") if c.nil?
+            @i += 1
+            if c == q
+              return out.force_encoding(Encoding::UTF_8)
+            elsif c == "\\"
+              e = @s[@i]
+              @i += 1
+              if e == "u"
+                cp = @s[@i, 4].to_i(16)
+                @i += 4
+                if cp.between?(0xD800, 0xDBFF) && @s[@i, 2] == "\\u"
+                  lo = @s[@i + 2, 4].to_i(16)
+                  if lo.between?(0xDC00, 0xDFFF)
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00)
+                    @i += 6
+                  end
+                end
+                out << (cp.between?(0xD800, 0xDFFF) ? 0xFFFD : cp).chr(Encoding::UTF_8).b
+              elsif e == "\n"
+                nil # línea continuada (JSON5)
+              elsif e == "\r"
+                @i += 1 if @s[@i] == "\n"
+              else
+                out << (ESCAPES[e] || e.to_s)
+              end
+            else
+              out << c
+            end
+          end
+        end
+
+        def ident
+          m = /\G[A-Za-z_$][\w$]*/n.match(@s, @i)
+          fail_at("clave inválida") unless m
+          @i = m.end(0)
+          m[0].force_encoding(Encoding::UTF_8)
+        end
+
+        def word
+          m = /\G(?:true|false|null|[+-]?(?:Infinity|NaN)|[+-]?0[xX]\h+|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/n.match(@s, @i)
+          fail_at("valor inválido") unless m
+          @i = m.end(0)
+          t = m[0]
+          case t
+          when "true" then true
+          when "false" then false
+          when "null" then nil
+          when /Infinity/ then t.start_with?("-") ? -Float::INFINITY : Float::INFINITY
+          when /NaN/ then Float::NAN
+          when /0[xX]/ then t.sub(/\A\+/, "").to_i(16)
+          when /[.eE]/ then t.to_f
+          else t.to_i
+          end
+        end
+      end
+
+      def self.parse(text)
+        Reader.new(text).run
+      end
+
+      def self.stringify(obj, depth = 0)
+        pad = "  " * (depth + 1)
+        case obj
+        when Hash
+          return "{}" if obj.empty?
+          "{\n" + obj.map { |k, v| "#{pad}#{k.to_s.inspect}: #{stringify(v, depth + 1)}" }.join(",\n") + "\n#{'  ' * depth}}"
+        when Array
+          return "[]" if obj.empty?
+          "[\n" + obj.map { |v| pad + stringify(v, depth + 1) }.join(",\n") + "\n#{'  ' * depth}]"
+        when String, Symbol then obj.to_s.encode("UTF-8").inspect
+        when nil then "null"
+        when true, false, Numeric then obj.to_s
+        else obj.to_s.inspect
+        end
+      end
     end
   end
 end
@@ -647,6 +860,52 @@ module AnilWeb
   end
 end
 
+# ---------------------------------------------------------------------------------------------
+# 9. Marshal.load de un archivo: leerlo entero de una vez
+#    En el motor web cada lectura de un archivo del juego vuelve a posicionarse (eso descarta el
+#    búfer) y termina en una operación del disco del sitio (OPFS), que en el iPhone es lenta.
+#    Marshal.load (y load_data, que lo usa) lee de a ~1 KB: un archivo de datos de varios MB son
+#    decenas de miles de operaciones (en Añil, PkmnAnimations.rxdata tardaba 41 s).
+#    Arreglo: si le pasan un archivo abierto, se lee de una vez lo que falta, se carga desde
+#    memoria (StringIO) y el archivo queda en la misma posición que habría dejado Marshal (sirve
+#    para los juegos que guardan varios objetos seguidos en un archivo).
+#    (Está antes de la revisión de scripts para que también la acelere.)
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  def self.stringio?
+    return @stringio unless @stringio.nil?
+    @stringio = begin
+      require "stringio" unless defined?(StringIO)
+      true
+    rescue LoadError, StandardError => e
+      log("sin StringIO (#{e.class}): Marshal.load lee como siempre")
+      false
+    end
+  end
+end
+
+class << Marshal
+  alias_method(:anil_web_load, :load) unless method_defined?(:anil_web_load)
+
+  def load(src, *rest, **kw)
+    return anil_web_load(src, *rest, **kw) unless src.is_a?(File) && AnilWeb.stringio?
+    begin
+      pos = src.pos
+      data = src.read
+    rescue StandardError
+      return anil_web_load(src, *rest, **kw)
+    end
+    io = StringIO.new(data)
+    begin
+      anil_web_load(io, *rest, **kw)
+    ensure
+      (src.pos = pos + io.pos) rescue nil
+    end
+  end
+
+  alias_method(:restore, :load)
+end
+
 AnilWeb.scan_game_scripts
 
 # ---------------------------------------------------------------------------------------------
@@ -756,19 +1015,21 @@ module AnilWeb
 
   # Dónde se llamó al método enganchado (archivo:línea del juego). Nunca lanza excepciones:
   # un gancho de diagnóstico no puede romper el juego.
-  def self.called_from(depth = 2)
-    loc = caller_locations(depth, 1)
-    loc && loc.first ? "#{loc.first.path}:#{loc.first.lineno}" : "?"
+  # skip: nombres de métodos que no cuentan (p. ej. los que envuelven a System.uptime, como el turbo)
+  def self.called_from(depth = 2, skip = nil)
+    locs = caller_locations(depth, skip ? 8 : 1) || []
+    loc = skip ? locs.find { |l| !skip.include?(l.base_label.to_s) } : locs.first
+    loc ? "#{loc.path}:#{loc.lineno}" : "?"
   rescue StandardError
     "?"
   end
 
   # depth (para caller_locations desde called_from): 3 = el código del juego que llamó al gancho
-  def self.note_call(what, depth = 3)
+  def self.note_call(what, depth = 3, skip = nil)
     return if @in_hook
     @in_hook = true
     begin
-      where = called_from(depth)
+      where = called_from(depth, skip)
       log_once("call:#{what}:#{where}", "#{what} desde #{short(where)}")
     rescue StandardError
       nil
@@ -903,6 +1164,7 @@ AnilWeb.start_tracking
 # ---------------------------------------------------------------------------------------------
 module AnilWeb
   UPTIME_GRACE = 0.1 # s reales dentro de un mismo cuadro antes de empezar a avanzar
+  UPTIME_WRAPPERS = %w[uptime real_uptime unscaled_uptime].freeze # (el turbo de Añil envuelve System.uptime)
   @up_o = nil      # último valor del reloj del motor
   @up_w0 = 0.0     # hora real en que se vio ese valor por primera vez
   @up_off = 0.0    # ajuste acumulado (para no ir nunca hacia atrás)
@@ -927,7 +1189,7 @@ module AnilWeb
         v += extra
         unless @up_noted || @in_hook
           @up_noted = true
-          note_call("espera con System.uptime dentro de un cuadro (el reloj del motor no avanza; se usa el real)", 4)
+          note_call("espera con System.uptime dentro de un cuadro (el reloj del motor no avanza; se usa el real)", 4, UPTIME_WRAPPERS)
         end
       end
       v = @up_last if v < @up_last

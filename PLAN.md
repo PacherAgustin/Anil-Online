@@ -501,6 +501,28 @@ Resumen de los errores 1–12 de arriba, como reglas:
   - Para la Etapa 4 (controles), leído en los scripts de Añil: el **turbo** (`425_Turbo.rb`) se cambia con
     `Input::ALT` o `Input::AUX1` (velocidades ×1, ×2, ×2,5; redefine `System.uptime` encima del nuestro, sin
     problema) y los nombres se escriben con `Input.text_input` (teclado) → en el iPhone hará falta otra forma.
+- **Quinta prueba con Añil** (sitio `34598b6`, compatibilidad v4): **pasa todos los plugins** (Box Auto-Sort ya
+  no falla) y entra a `Game.initialize`. Dos problemas:
+  1. `load_data Data/PkmnAnimations.rxdata tardó 41.5 s` (y `Animations.rxdata` 1.6 s, la revisión de scripts
+     4.9 s). Leyendo `wasi.cpp` del motor: **cada lectura** de Ruby hace `PHYSFS_seek` + `PHYSFS_readBytes`; el
+     seek llega a `fseek`, que tira el búfer de stdio → cada lectura es una operación de OPFS. `Marshal.load`
+     de un archivo lee de a ~1 KB (BUFSIZ de wasi-libc) → decenas de miles de operaciones por archivo.
+  2. Error al crear las opciones (`PokemonSystem#vsync_initial_value?`, 312:UI_Options): `HTTPLite::JSON.parse`
+     de `mkxp.json` → `NameError: uninitialized constant HTTPLite::JSON` (nuestro HTTPLite falso no lo tenía; en
+     escritorio existe y es JSON5). El cartel de error **se mostró** (la espera con `System.uptime` de la v4
+     terminó, vía el turbo de Añil) y el juego se cerró avisando.
+- **Compatibilidad v5**:
+  - **`Marshal.load` de un archivo lo lee entero de una vez** (`File#read` → una sola lectura) y carga desde un
+    `StringIO`; el archivo queda en la posición en que lo dejaría Marshal (sirve para varios objetos seguidos).
+    `load_data` del motor llama a `Marshal.load`, así que también se acelera (y la revisión de scripts).
+  - **`HTTPLite::JSON`** (`parse` JSON5: comentarios, comas de más, comillas simples, claves sin comillas;
+    `stringify`; `ParserError`), propio y sin `require "json"` (no define `::JSON` ni cambia nada del juego).
+  - El HTTPLite falso lanza `AnilWeb::NoNetworkError` (un `RuntimeError`) y **`rescue MKXPError` también lo
+    atrapa** (como en escritorio, donde la falta de red da `MKXPError`); el aviso del log sale una vez por URL.
+  - El aviso `espera con System.uptime …` saltea los métodos que envuelven `System.uptime` (el turbo de Añil)
+    y muestra el script que espera.
+  - Juego de prueba: `mkxp.json` con comentarios (leído con `HTTPLite::JSON`), `rescue MKXPError` alrededor de
+    `HTTPLite.get` y `Data/PruebaGrande.rxdata` (~2 MB, generado) leído con `load_data` y cronometrado.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -528,8 +550,11 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Quinta prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v4): si pasa de Box Auto-Sort y llega
-  a la pantalla de título; si aparece un error, ahora tiene que verse el cartel (y el log lo trae completo).
+- **Sexta prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v5): tiempo de `PkmnAnimations.rxdata`
+  y de toda la carga, si llega a la pantalla de título; si aparece un error, el cartel y el log.
+- Si las lecturas de imágenes/sonido (lado C++ del motor) también resultan lentas: parche del motor para no
+  descartar el búfer en cada lectura (p. ej. `PHYSFS_setBuffer` en los archivos que abre `wasi.cpp`, o no hacer
+  `PHYSFS_seek` si ya está en esa posición).
 - Corregir lo que falle de Añil (scripts, Win32API, online/actualizador, memoria > 1 GB…).
 - Turbo de Añil: ya se sabe que es `Input::ALT`/`AUX1` (×1/×2/×2,5); falta un botón en el iPhone (Etapa 4) y
   confirmar las teclas (A/B/Menú). Escribir nombres (`Input.text_input`) en el iPhone.
@@ -561,8 +586,8 @@ Memoria del juego de prueba: 128 → 184 MB.
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario (quinta prueba, compatibilidad v4: el juego ya está guardado en el iPhone, así que
-alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v4`, recargar otra vez):
+Cómo prueba el usuario (sexta prueba, compatibilidad v5: el juego ya está guardado en el iPhone, así que
+alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v5`, recargar otra vez):
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».

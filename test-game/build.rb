@@ -49,6 +49,9 @@ RUBY
 plugins = [["Prueba Online", { name: "Prueba Online", version: "1.0", essentials: ["21.1"] },
             [["Plugins/Prueba Online/online.rb", Zlib::Deflate.deflate(plugin_code)]]]]
 File.binwrite(File.join(stage, "Data", "PluginScripts.rxdata"), Marshal.dump(plugins))
+# Datos grandes propios (~2 MB, como un .rxdata de animaciones) para medir load_data en el motor web
+big = (1..40_000).map { |i| [i, "animación #{i}", [i % 7, i % 13, i * 0.5], { "x" => i % 255 }] }
+File.binwrite(File.join(stage, "Data", "PruebaGrande.rxdata"), Marshal.dump(big))
 FileUtils.cp(File.join(dir, "Game.ini"), stage)
 # Como Añil/Essentials: con mkxp.json propio (sin modo de compatibilidad Ruby 1.8)
 FileUtils.cp(File.join(dir, "mkxp.json"), stage)
