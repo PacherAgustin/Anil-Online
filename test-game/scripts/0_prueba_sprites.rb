@@ -29,6 +29,15 @@ module PruebaSprites
     Time.now.to_f
   end
 
+  # Dibuja un cuadro cada 50 ms: sin esto la página no responde mientras dura la prueba (en el motor sin
+  # hilos el juego corre en el hilo de la página y la prueba tarda ~20 s). No cambia el estado de los sprites.
+  def self.breathe
+    t = wall
+    return if @breath && t - @breath < 0.05
+    Graphics.update
+    @breath = wall
+  end
+
   def self.rv
     @rng.rand < 0.75 ? SMALL[@rng.rand(SMALL.size)] : VALS[@rng.rand(VALS.size)]
   end
@@ -310,6 +319,7 @@ module PruebaSprites
             @fail ||= "#{p} de #{v1.inspect} a #{v2.inspect}: la capa contesta #{c.inspect}, el motor #{ta.inspect}" unless same_res?(c, ta)
             return @fail if @fail
             n += 1
+            breathe
           end
         end
       end
@@ -327,6 +337,7 @@ module PruebaSprites
             @fail ||= check_obj(oa, "#{oa.class} (bordes)")
             return @fail if @fail
             n += 1
+            breathe
           end
           cmp(res { oa.send(:"#{c0}=", v2) }, res { ob.send(:"#{c0}=", v2) }, "#{oa.class}.#{c0}= #{v2.inspect}")
           @fail ||= "#{oa.class}.#{c0}= de #{v1.inspect} a #{v2.inspect}: distinto en el motor" unless same_list?(vals(oa), vals(ob))
@@ -351,6 +362,8 @@ module PruebaSprites
     start = wall
     @rng = Random.new(11)
     @vp = Viewport.new(0, 0, 64, 64)
+    @vp.visible = false # se dibujan cuadros en el medio (breathe): que no se vean los sprites de la prueba
+    @breath = nil
     @bitmaps = Array.new(4) { |q| Bitmap.new(16 * (q + 1), 8 * (q + 2)) }
     @sprites = Array.new(4) { [Sprite.new(@vp), Sprite.new(@vp)] }
     @objs = []
@@ -361,6 +374,7 @@ module PruebaSprites
     steps.times do |s|
       r = op
       ops += 1
+      breathe
       return "FALLA: #{@fail} (operación #{s})" if @fail
       if r
         err = check(r[0], r[1]) || (@also && check(@also, r[1]))

@@ -2739,7 +2739,9 @@ module AnilWeb
       d = det ? ", #{{ imagenes: 'última ', datos: 'último ', setup: 'mapa ' }[k]}#{short(det.to_s, 60)}" : ""
       [secs, format("%s %d (%.0f ms%s)", LF_NAMES[k] || k, n, secs * 1000, d)]
     end
-    items << [gc_ms / 1000.0, format("limpieza de memoria de Ruby (GC) %d (%d ms)", ngc, gc_ms)] if ngc > 0
+    # En la web Ruby no puede medir cuánto tarda el GC (GC.stat(:time) queda en 0): entonces solo cuántas veces
+    gct = gc_ms > 0 ? format("limpieza de memoria de Ruby (GC) %d (%d ms)", ngc, gc_ms) : "limpieza de memoria de Ruby (GC) #{ngc}"
+    items << [gc_ms / 1000.0, gct] if ngc > 0
     items << [0, "excepciones #{raises}"] if raises > 0
     items = items.sort_by { |x| -x[0] }.map { |x| x[1] }
     scene = ($scene ? $scene.class.name : "sin escena") rescue "?"
