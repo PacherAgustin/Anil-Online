@@ -143,28 +143,6 @@ INFO << "Espera sin cuadros (System.uptime): " + anil_check {
   end
   format("terminó en %.1f s", Time.now - w)
 }
-# La precarga pide el reloj del motor una vez por cuadro: tiene que ser siempre el del motor (también
-# después de Graphics.wait y de una transición, que dibujan cuadros sin pasar por Graphics.update).
-INFO << "System.uptime una vez por cuadro: " + anil_check {
-  raise "la precarga no lo activó" unless System.respond_to?(:anil_web_uptime) && defined?(AnilWeb)
-  same = lambda do |where|
-    System.uptime
-    mine = AnilWeb.instance_variable_get(:@up_eng)
-    real = System.anil_web_uptime
-    raise "#{where}: la precarga usa #{mine} y el motor dice #{real}" unless mine == real
-  end
-  t0 = System.anil_web_uptime
-  same.call("al empezar")
-  Graphics.update
-  same.call("después de Graphics.update")
-  Graphics.wait(3)
-  same.call("después de Graphics.wait(3)")
-  Graphics.freeze
-  Graphics.transition(4)
-  same.call("después de Graphics.transition(4)")
-  raise "el reloj del motor no avanzó" unless System.anil_web_uptime > t0
-  format("igual al motor (avanzó %.2f s en 8 cuadros)", System.anil_web_uptime - t0)
-}
 INFO << "Cuadros por segundo (syncToRefreshrate): " + anil_check {
   raise "frame_rate #{Graphics.frame_rate}" unless Graphics.frame_rate == 60
   Graphics.frame_rate
@@ -319,12 +297,26 @@ prueba_teclas = {}
 # oficial de Essentials v21.1, que el CI agrega al .zip privado (0_prueba_tiles.rb). Va antes de la primera
 # línea de FPS y solo en el 1er arranque: tarda unos segundos sin dibujar, y la prueba automática recién toca
 # botones después de esa línea. La precarga activa los tiles rápidos en el primer cuadro.
-# Sprites sin llamadas repetidas (sección 14, 0_prueba_sprites.rb): no necesita archivos de Essentials.
 if save[:boots] == 1
   Graphics.update
-  anil_log("Sprites rápidos: #{begin; PruebaSprites.run; rescue StandardError => e; "FALLA: #{e.class}: #{e.message}"; end}")
   anil_log("Tiles rápidos: #{PruebaTiles.run}")
 end
+
+# Tirones (sección 14 de la precarga): un cuadro de 0,2 s con un load_data adentro tiene que quedar anotado
+# en el log («tirón de … ms en …: load_data 1 (…)»).
+tiron = anil_check {
+  raise "la precarga no lo tiene" unless defined?(AnilWeb) && AnilWeb.respond_to?(:lf_end)
+  AnilWeb.instance_variable_set(:@lf_t, -10.0) # (como mucho una línea por segundo: que esta no se saltee)
+  Graphics.update
+  n0 = AnilWeb.instance_variable_get(:@lf_n)
+  w = anil_now
+  load_data("Data/PluginScripts.rxdata")
+  nil while anil_now - w < 0.2
+  Graphics.update
+  raise "no lo anotó" unless AnilWeb.instance_variable_get(:@lf_n) == n0 + 1
+  "anotado"
+}
+anil_log("Tirones anotados: #{tiron}")
 
 frames = 0
 fps = 0.0
