@@ -1,10 +1,10 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 4 (controles y pantalla) probada en el iPhone (19-dic-2026)**: sin «Correr», A y B
-> más grandes, sin «Respaldar»/«Importar» arriba, y la app de la pantalla de inicio (pantalla completa,
-> almacenamiento persistente) funciona. Las etapas 2+3 se cerraron el mismo día. Esperando el **OK del usuario
-> para cerrar la Etapa 4** y las respuestas de la sección 6 antes de la Etapa 5.
+> Estado actual: **Etapa 4 (controles y pantalla) cerrada el 19-dic-2026** (el usuario: «los botones están
+> bien, los fps de colores están bien y se ve a pantalla completa muy bien»). Las etapas 2+3 se cerraron el
+> mismo día. **Próximo: Etapa 5 (retoques finales)**, que el usuario empieza en una sesión nueva: ver la
+> sección 6 (preguntas pendientes y qué hacer primero).
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -178,7 +178,8 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   ya corre), A y B «un poquito más grandes, no mucho», y quitar «Respaldar» e «Importar». **No quiere mando
   Bluetooth.** No pidió poder mover los botones (no se hace salvo que lo pida).
 - **Hecho en la Etapa 4** (ver la sección 5): lo pedido + app en la pantalla de inicio (pantalla completa).
-- **Queda**: confirmar en el iPhone la app de la pantalla de inicio; vibración leve solo si el usuario la quiere.
+- **Cerrada el 19-dic-2026**: el usuario confirmó botones, FPS de colores y pantalla completa (app de la
+  pantalla de inicio, con almacenamiento persistente). Vibración leve: pregunta pendiente para la Etapa 5.
 
 ### Etapa 5 — Retoques finales
 - Tamaño/posición/estilo en iPhone 14 Plus (926×428 pt en horizontal; notch a un costado).
@@ -947,13 +948,16 @@ Memoria del juego de prueba: 128 → 184 MB.
   6 archivos, 1 MB, con `saves/mkxp.json`) y la página lo aceptó como juego (la raíz se elegía solo por tener
   Game.ini o mkxp.json) → el motor: `Failed to parse mkxp.json`, `Could not read Game.ini`, `Errno::EINVAL` en
   Marshal y «Game threw an exception». El usuario eligió después el .zip correcto: **«Ya funciona»**.
-- **Arreglo** (`web/src/unzip-worker.js`): la raíz del juego tiene que tener Game.ini (o mkxp.json) **y** los
-  datos del juego (`Data/*.rxdata`/`.rvdata`/`.rvdata2` o `Game.rgssad`/`.rgss2a`/`.rgss3a`). Si el .zip es un
-  respaldo de partidas (`anil-respaldo.json`, o todo bajo `saves/`) se rechaza con «es un respaldo de
-  partidas, no el juego» y qué elegir; si no es un juego, «no parece un juego de RPG Maker / Essentials». El
-  rechazo pasa antes de escribir nada (si el juego anterior no se había borrado, sigue). Prueba automática
-  nueva: en la app, elegir el respaldo como juego se rechaza y después el .zip del juego anda. Probado también
-  en Chromium local (respaldo rechazado; el juego de prueba se instala).
+- **Arreglo preparado, NO publicado** (el usuario pidió no seguir arreglando lo que ya anda; decidir en la
+  Etapa 5 si se incluye): commit `a919128` de la rama `claude/epic-babbage-cmr7xa`, deshecho en el commit
+  siguiente. Recuperarlo con `git checkout a919128 -- web/src/unzip-worker.js web/src/play.js
+  web/scripts/smoke.mjs`. Qué hace: la raíz del juego tiene que tener Game.ini (o mkxp.json) **y** los datos
+  del juego (`Data/*.rxdata`/`.rvdata`/`.rvdata2` o `Game.rgssad`/`.rgss2a`/`.rgss3a`); un respaldo de partidas
+  (`anil-respaldo.json`, o todo bajo `saves/`) se rechaza con «es un respaldo de partidas, no el juego» y qué
+  elegir; otro .zip, con «no parece un juego de RPG Maker / Essentials». El rechazo pasa antes de escribir
+  nada. Prueba automática: en la app, elegir el respaldo como juego se rechaza y después el .zip del juego
+  anda. Probado en Chromium local; en el CI (run 50553401481) el job terminó bien, pero no se revisó el
+  RESUMEN.
 - **Actualizaciones en la app de la pantalla de inicio**: la app abre la página de internet cada vez (el
   service worker solo agrega las cabeceras de aislamiento, no guarda copias), así que se actualiza sola: no
   hay que volver a agregarla. Para tomar una versión nueva: cerrarla del todo (deslizar hacia arriba en el
@@ -973,22 +977,25 @@ Memoria del juego de prueba: 128 → 184 MB.
   funciones nuevas salvo que haga falta. El usuario confirmó (19-dic-2026) que casi no la usa: solo el motor
   con hilos. En la prueba automática se mantiene para que no se rompa, sin invertir más en ella.
 
-## 6. Próximo paso: **OK de la Etapa 4 y respuestas para la Etapa 5**
-Modelo recomendado para seguir: **Opus, esfuerzo medio** (Etapa 5: retoques de la página y de la app).
+## 6. Próximo paso: **Etapa 5 — retoques finales** (sesión nueva)
+Modelo recomendado: **Opus, esfuerzo medio** (página, CSS y app de la pantalla de inicio; rarezas de iOS).
 
-El usuario confirmó que la app de la pantalla de inicio anda (decimotercera prueba). Falta:
-1. **OK para cerrar la Etapa 4** (regla 1).
-2. Respuestas pendientes para la Etapa 5:
-   - ¿Quitar también los **MB de memoria** de la barra de arriba (además de «threaded + OPFS» y «Log»)?
-   - ¿Dejar una forma escondida de abrir el log (mantener apretado el contador de FPS 2 s) para reportar
-     problemas?
-   - ¿Una **vibración leve** al tocar los botones? (en el iPhone las páginas casi no pueden vibrar: habría que
-     probar si se nota).
-3. Opcional: probar el rechazo nuevo (en la app: «Cambiar de juego» no hace falta; solo si alguna vez se elige
-   un respaldo en «📦 Elegir el .zip del juego», tiene que decir «es un respaldo de partidas, no el juego»).
+Al empezar, **preguntarle al usuario** (no tienen respuesta todavía):
+1. ¿Quitar también los **MB de memoria** de la barra de arriba (además de «threaded + OPFS» y «Log», que ya
+   pidió quitar)?
+2. ¿Dejar una forma escondida de abrir el log (mantener apretado el contador de FPS 2 s) para reportar
+   problemas más adelante? (recomendado: sin log no hay diagnóstico)
+3. ¿Una **vibración leve** al tocar los botones? (en Safari no existe `navigator.vibrate`; habría que probar el
+   «tick» del interruptor de iOS 18 y ver si se nota)
+4. ¿Incluir el arreglo preparado que rechaza un respaldo de partidas elegido como juego (ver «Etapa 4 —
+   hecho»)?
 
-Para tomar las versiones nuevas en la app: cerrarla del todo y abrirla (no hace falta volver a agregarla; no
-borrar el ícono: se borran el juego y las partidas).
+Después: lo pedido + tamaño/posición/estilo en el iPhone 14 Plus, y los tirones pendientes (sección 5,
+«Falta») si molestan. El usuario quiere que se gasten pocos tokens: cambios chicos y directos.
+
+Actualizaciones en la app de la pantalla de inicio: se actualiza sola (cerrarla del todo y abrirla; Pages
+tarda hasta ~10 min). No hace falta volver a agregarla; **no borrar el ícono** (se borran el juego y las
+partidas).
 
 Pasos si hay que volver a cargar el juego (en Safari o en la app):
 1. Abrir la página (o la app «Añil») → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).

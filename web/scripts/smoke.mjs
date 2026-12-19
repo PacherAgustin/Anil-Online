@@ -274,11 +274,6 @@ async function appSession(context, query, t0, upload, backupPath) {
     await page.goto(`http://localhost:8123/play.html?${query}`);
     await page.waitForSelector("#pick:not([hidden])", { timeout: 120000 });
     const bring0 = !(await page.isHidden("#bring"));
-    // Equivocarse de archivo: elegir el respaldo de partidas como si fuera el juego → se rechaza con un mensaje claro
-    await page.setInputFiles("#file", backupPath);
-    await page.waitForFunction(() => document.getElementById("status").textContent.startsWith("❌") && !document.getElementById("pick").hidden, null, { timeout: 60000 });
-    const wrong = (await page.textContent("#status")).trim();
-    checks.push(`${/es un respaldo de partidas, no el juego/.test(wrong) ? "✅" : "❌"} app: elegir el respaldo de partidas como juego se rechaza («${wrong.split("\n")[0].slice(0, 90)}»)`);
     await page.setInputFiles("#file", upload);
     await waitStart();
     await page.setInputFiles("#bringfile", backupPath);

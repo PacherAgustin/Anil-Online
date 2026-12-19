@@ -465,14 +465,10 @@ async function chooseGame() {
     const game = await getInstalledGame();
     if (game) return game;
     phase("menú del juego");
-    // Si se eligió otro archivo (un respaldo de partidas, otro .zip), el mensaje ya dice qué elegir.
-    const wrongFile = error.includes("Elegí el .zip del juego");
     setStatus(
-      (wrongFile
-        ? "❌ " + error
-        : (error ? "❌ " + error + "\n\nProbá de nuevo. Si vuelve a fallar, tocá «Log» y copiámelo.\n\n" : "Todavía no cargaste ningún juego.\n\n") +
-          "Elegí el .zip del juego (por ejemplo, Pokémon Añil) desde la app Archivos.\n" +
-          "Se descomprime una sola vez y queda guardado en el iPhone."),
+      (error ? "❌ " + error + "\n\nProbá de nuevo. Si vuelve a fallar, tocá «Log» y copiámelo.\n\n" : "Todavía no cargaste ningún juego.\n\n") +
+        "Elegí el .zip del juego (por ejemplo, Pokémon Añil) desde la app Archivos.\n" +
+        "Se descomprime una sola vez y queda guardado en el iPhone.",
     );
     $("pick").hidden = false;
     await new Promise((resolve) => ($("file").onchange = resolve));
