@@ -614,6 +614,45 @@ Resumen de los errores 1–12 de arriba, como reglas:
     `File.exists? (Ruby 3.1; en la web se imita) desde [Prueba Online] …` · ✅ botones ⏩ y Correr · ✅ 60 FPS
     (chromium con hilos: 55–59 FPS, cuadros dobles 2–7 %) · ✅ chromium sin hilos · ✅ webkit sin hilos ·
     ❌ webkit con hilos (esperable). El montaje de OPFS se trabó 3 veces y el vigía lo recuperó al recargar.
+- **Octava prueba con Añil** (sitio `3f7b1c8`, compatibilidad v7): **el juego funciona normal** (combate con Azul
+  pasado; `File.exists? (Ruby 3.1; en la web se imita) desde 190:Battle_Scene:314`). Log del iPhone: en combate
+  `FPS 54–58 · Ruby 1,6–3,5 ms`; **en el mapa** `FPS 30–53 · Ruby 6–22 ms · motor 10–16 ms · cuadros dobles 13–94 %`
+  (Ruby + motor pasan de 16,7 ms → un cuadro cada dos refrescos), `System.uptime` 35–87 llamadas por cuadro,
+  memoria 541 MB, scripts 9,7 s. Problemas que reportó:
+  1. **El celular se calienta un poco.**
+  2. **Faltan botones para los atajos del menú de pausa** (`43_PauseMenuDP`: «[S] Volar», «[A] Vial», «[D] Radar»,
+     y W = repelente) y para **tirar una Poké Ball** en combate («INFO A», «BALL S» de `[DBK] Enhanced Battle UI`).
+     Son las letras del teclado de escritorio: A = `Input::X` (JUMPUP), S = `Input::Y` (JUMPDOWN), D = `Input::Z`
+     (SPECIAL), W = `Input::R` (AUX2). «[F1] Controles» es la ventana de controles de mkxp-z de escritorio: no
+     existe en la web y el usuario pidió no ponerla.
+  3. **B y «Menú» abren los dos el menú** (lo marcó otra vez como problema): quiere la convención de Game Boy.
+- **Compatibilidad v8**:
+  - **Teclas [W] [A] [S] [D]** en la página (a la izquierda, sobre la cruceta, con forma de tecla para no
+    confundirlas con los botones redondos A y B; en vertical, en una fila). Mapeo en `retroarchConfig`:
+    y = "a" (`Input::X`), l3 = "s" (`Input::Y`), r3 = "d" (`Input::Z`), r = "w" (`Input::R`); «Correr» pasa de
+    "s" a "shift" (`Input::A`). Las teclas coinciden con lo que el core ya entiende del teclado
+    (`input-retro.cpp`: A→X, S→Y, D→Z, W→R, LShift→A, Z→C, X→B), así el estado de teclas crudas
+    (`Input.pressex?`) coincide con el botón. Select de RetroArch → "nul" (traía "rshift").
+  - **B y «Menú» como en Game Boy**: «Menú» manda `r2 b` (`Input::SHIFT` como marca + BACK; se aprietan en ese
+    orden y se sueltan al revés). En la precarga (sección 12), `Scene_Map#call_menu` se cancela si BACK se apretó
+    sin la marca; `Game_Player#can_run?` toma B mantenido (sin la marca) como ACTION. En menús y combates B y
+    «Menú» siguen siendo BACK. `Input::SHIFT` no lo usa Añil en el juego (solo el compilador de DBK).
+  - **Opción «Modo ahorro (web)»** en Opciones (`MenuHandlers`, `EnumOption`): 30 cuadros por segundo. Essentials
+    v21 y el turbo de Añil (`425_Turbo`: escala `System.uptime`) miden el tiempo con el reloj, así que el juego va
+    a la misma velocidad, solo menos suave. Se guarda en la carpeta de partidas (`anil-web-ajustes.txt`,
+    `ahorro=1`; Multi Save solo mira `Partida N.rxdata`) y se aplica desde el arranque.
+  - **Perfil del mapa** en el log cada 10 s: `mapa (ms de Ruby por cuadro): total · eventos (updateMaps) · sprites
+    (updateSpritesets; tiles = TilemapRenderer, on_frame_update) · jugador · resto · eventos en el mapa`. Descarta
+    lo que abarca más de un `Graphics.update` (combates y menús corren dentro de `Scene_Map#update`).
+  - Los métodos del juego se envuelven con **alias** (no `prepend`): con prepend, un `alias` posterior del mismo
+    método entra en un bucle infinito (lo encontró el banco local).
+  - Juego de prueba: imita `Scene_Map#call_menu`, `Game_Player#can_run?`, `MenuHandlers`/`EnumOption`; la prueba
+    automática toca los botones reales de la página (`pointerdown`/`pointerup`): ⏩, Correr, W A S D, B solo,
+    B mantenido + derecha, «Menú» → Guardar partida; y prueba el modo ahorro (30 → 60) y el perfil del mapa.
+  - **Verificado en el CI** (commit `8501955`, run 50494878717): ✅ teclas [W] [A] [S] [D] (`Tecla A (Input::X): OK`…)
+    · ✅ `Mapa: B solo no abre el menú: OK`, `Mapa: B mantenido corre: OK`, `Mapa: «Menú» abre el menú: OK` y después
+    Guardar partida · ✅ `Modo ahorro (opción de la web): OK 30 → 60` · ✅ línea `mapa (ms de Ruby por cuadro)` · en
+    chromium con y sin hilos y webkit sin hilos; ❌ webkit con hilos (esperable).
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -641,19 +680,19 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Octava prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v7): pasar el combate con Azul,
-  botones Menú/Correr/⏩, FPS de la barra **sin grabar la pantalla** (mapa y combate) y si se siente más
-  parejo; las líneas `[anil-web] FPS …` (sobre todo `cuadros dobles`).
-- Si el FPS real queda bajo (Ruby > 16 ms por cuadro en el iPhone): ver qué scripts pesan (DBK Animated Pokémon,
-  Dynamic Darkness, clima…) y si conviene bajar el objetivo o aliviar el motor.
+- **Novena prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v8): teclas W A S D (Vial, Volar,
+  Radar, Poké Ball en combate), B/«Menú» en el mapa, «Modo ahorro (web)» (¿calienta menos?) y las líneas
+  `[anil-web] mapa (ms de Ruby por cuadro) …` caminando por el mapa (dicen qué parte pesa).
+- Con el perfil del mapa: aliviar lo que más pese en el iPhone (eventos, sprites, tiles, plugins de
+  `on_frame_update`) para acercar el mapa a 60 FPS.
 - Teclado de verdad para escribir: parche del core para pasar los caracteres de libretro a `Input.gets`
   (`retro_keyboard_callback` ya recibe `character`) + un campo de texto de la página que abra el teclado del iPhone.
 - Si las lecturas de imágenes/sonido (lado C++ del motor) también resultan lentas: parche del motor para no
   descartar el búfer en cada lectura (p. ej. `PHYSFS_setBuffer` en los archivos que abre `wasi.cpp`, o no hacer
   `PHYSFS_seek` si ya está en esa posición).
 - Corregir lo que falle de Añil (scripts, Win32API, online/actualizador, memoria > 1 GB…).
-- Turbo de Añil: ya se sabe que es `Input::ALT`/`AUX1` (×1/×2/×2,5); falta un botón en el iPhone (Etapa 4) y
-  confirmar las teclas (A/B/Menú). Escribir nombres (`Input.text_input`) en el iPhone.
+- Etapa 4 (controles definitivos): ya hay A, B, Menú, Correr, ⏩ (turbo) y W A S D; falta poder moverlos o
+  esconderlos, y un mando físico (Bluetooth: Start = `Input::ALT` = turbo en Añil; habría que mapear "Menú").
 - `.rar`/`.7z` (hoy solo `.zip`; en el iPhone, Archivos → mantener apretado → «Comprimir» arma un .zip).
 - Respaldo/importación para el motor sin hilos (IndexedDB), si hace falta.
 - Prueba automática con los scripts oficiales de Essentials v21.1 (del repo público; armar los datos mínimos) —
@@ -682,12 +721,17 @@ Memoria del juego de prueba: 128 → 184 MB.
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario (octava prueba, compatibilidad v7: el juego ya está guardado en el iPhone, así que
-alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v7`, recargar otra vez).
-Qué mirar: el combate con Azul; botones nuevos: **«Menú»** abre el menú (B también, como en escritorio),
-**«Correr»** (mantener mientras caminás) y **«⏩»** (turbo de Añil: ×1 → ×2 → ×2,5). En la grilla de letras,
-«Correr» salta a «OK» (es la tecla ACTION). Reportar los FPS de la barra **sin grabar la pantalla** (grabar
-le quita bastante) en el mapa y en un combate, si se siente más parejo, y el log.
+Cómo prueba el usuario (novena prueba, compatibilidad v8: el juego ya está guardado en el iPhone, así que
+alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v8`, recargar otra vez).
+Qué mirar:
+- **Teclas [W] [A] [S] [D]** (a la izquierda, arriba de la cruceta): en el menú de pausa, [A] Vial, [S] Volar,
+  [D] Radar, [W] repelente; en combate, [A] INFO y [S] BALL (Poké Ball rápida); en el mapa, [D] abre el menú
+  rápido de objetos clave; en la PC, [A]/[S] cambian de caja.
+- **B y «Menú»** (como en Game Boy): en el mapa B no abre el menú y **mantenido corre**; «Menú» abre y cierra el
+  menú. En menús y combates B sigue siendo "atrás". «Correr» sigue igual.
+- **Opciones → «Modo ahorro (web)»**: «Sí» = 30 cuadros por segundo (calienta menos, menos suave; el juego va a la
+  misma velocidad). Probar un rato con «Sí» y decir si calienta menos.
+- Caminar ~1 minuto por el mapa con «Modo ahorro» en «No» y mandar el log (líneas `[anil-web] mapa …`).
 Pasos si hay que volver a cargar el juego:
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida

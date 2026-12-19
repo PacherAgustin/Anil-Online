@@ -327,7 +327,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${mapaMal.length ? "❌" : "✅"} mapa: B solo no abre el menú, «Menú» sí, B mantenido corre${mapaMal.length ? " (falla: " + mapaMal.join(", ") + ")" : ""}`);
     checks.push(`${/Modo ahorro \(opción de la web\): OK 30 → 60/.test(a.logs) ? "✅" : "❌"} modo ahorro (${(a.logs.match(/Modo ahorro \(opción de la web\): [^\n]*/) || ["sin línea"])[0].slice(30, 90)})`);
     const perfil = a.logs.match(/\[anil-web\] mapa \(ms de Ruby por cuadro\)[^\n]*/);
-    checks.push(`${perfil ? "✅" : "❌"} perfil del mapa${perfil ? " (" + perfil[0].slice(46, 150) + ")" : ""}`);
+    checks.push(`${perfil ? "✅" : "❌"} perfil del mapa${perfil ? " (" + perfil[0].slice(41, 150) + ")" : ""}`);
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
