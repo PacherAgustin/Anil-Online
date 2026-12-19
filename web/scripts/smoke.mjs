@@ -242,7 +242,8 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR RuntimeError/.test(a.logs) ? "✅" : "❌"} HTTPLite falso`);
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} respaldar (${a.backup?.name || a.backup?.error})`);
-    if (upload) checks.push(`${/\[zip\] Extraído en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\/Game\.ini/.test(a.logs) ? "✅" : "❌"} .zip descomprimido y abierto desde OPFS`);
+    if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a game.mkxpz y abierto desde OPFS`);
+    if (upload) checks.push(`${/primer cuadro/.test(a.logs) ? "✅" : "❌"} indicador de carga (${(a.logs.match(/Carga: [^\n]*total [\d.]+ s\)/g) || ["?"]).pop()})`);
     const b = await session(context, query, t0, "2ª", upload);
     checks.push(`${/\[juego\] Arranques: 2/.test(b.logs) ? "✅" : "❌"} persiste al recargar (${(b.logs.match(/\[juego\] Arranques: \d+/) || ["?"])[0]})`);
     checks.push(`${/Cargar partida|\[juego\] Leer: OK \(leído\)/.test(b.logs) ? "✅" : "❌"} lee la partida guardada`);

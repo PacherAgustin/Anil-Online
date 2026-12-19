@@ -271,7 +271,42 @@ let engineLines = 0; // líneas que escribió el motor (para detectar si se qued
 let toastLines = [];
 document.getElementById("toastclose").onclick = () => ($("toast").hidden = true);
 let toastTimer = 0;
+// Indicador de carga después de «Jugar»: fase y segundos, según lo que escribe el motor.
+const LOAD_STEPS = [
+  [/Loading path cache/, "Armando el índice de archivos del juego…"],
+  [/Path cache completed/, "Iniciando Ruby…"],
+  [/\[anil-web\] compatibilidad/, "Cargando los scripts del juego…"],
+  [/\[anil-web\] primer cuadro/, null],
+];
+let loadT0 = 0;
+let loadLast = 0;
+let loadTimer = 0;
+function startLoading() {
+  loadT0 = loadLast = Date.now();
+  $("loadingtext").textContent = "Abriendo el juego…";
+  $("loading").hidden = false;
+  const tick = () => ($("loadingtime").textContent = `${Math.round((Date.now() - loadT0) / 1000)} s`);
+  tick();
+  loadTimer = setInterval(tick, 1000);
+}
+function loadingStep(t) {
+  if (!loadT0) return;
+  for (const [re, text] of LOAD_STEPS) {
+    if (!re.test(t)) continue;
+    const now = Date.now();
+    console.log(`Carga: «${$("loadingtext").textContent}» tardó ${((now - loadLast) / 1000).toFixed(1)} s (total ${((now - loadT0) / 1000).toFixed(1)} s)`);
+    loadLast = now;
+    if (text) $("loadingtext").textContent = text;
+    else {
+      clearInterval(loadTimer);
+      $("loading").hidden = true;
+      loadT0 = 0;
+    }
+  }
+}
+
 function onEngineLine(t) {
+  loadingStep(t);
   const m = /\[mkxp-z msgbox\] ?(.*)$/.exec(t);
   if (!m) return;
   toastLines.push(m[1]);
@@ -662,7 +697,7 @@ async function main() {
   phase("Nostalgist.prepare terminó");
   if (USE_OPFS) {
     const module = nostalgist.getEmscripten().Module;
-    module.arguments = [USER_GAME ? `${PERSIST}/game/${game.entry}` : `${PERSIST}/games/${TEST_GAME_FILE}`];
+    module.arguments = [USER_GAME ? `${PERSIST}/${game.archive}` : `${PERSIST}/games/${TEST_GAME_FILE}`];
     console.log("Contenido: " + module.arguments[0]);
   } else {
     try {
@@ -698,6 +733,7 @@ async function main() {
   $("start").onclick = async () => {
     requestPersist("al jugar");
     $("overlay").hidden = true;
+    startLoading();
     phase("Nostalgist.start");
     try {
       const before = engineLines;

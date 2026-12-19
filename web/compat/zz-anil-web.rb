@@ -335,6 +335,10 @@ module Graphics
     alias_method(:anil_web_update, :update) unless method_defined?(:anil_web_update)
 
     def update(*args)
+      unless @anil_first
+        @anil_first = true
+        AnilWeb.log(format("primer cuadro (%.1f s desde la precarga)", AnilWeb.now - AnilWeb::START))
+      end
       r = anil_web_update(*args)
       @anil_frames = (@anil_frames || 0) + 1
       t = AnilWeb.now
