@@ -1,10 +1,9 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 4 (controles y pantalla) cerrada el 19-dic-2026** (el usuario: «los botones están
-> bien, los fps de colores están bien y se ve a pantalla completa muy bien»). Las etapas 2+3 se cerraron el
-> mismo día. **Próximo: Etapa 5 (retoques finales)**, que el usuario empieza en una sesión nueva: ver la
-> sección 6 (preguntas pendientes y qué hacer primero).
+> Estado actual: **Etapa 5 (retoques finales) hecha el 19-dic-2026, esperando la prueba del usuario** en el
+> iPhone: barra de arriba solo con la ✕ y los FPS; el log se abre manteniendo apretados los FPS 2 s. Ver
+> «Etapa 5 — hecho» (sección 5) y la sección 6. Etapa 4 cerrada el mismo día.
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -968,6 +967,25 @@ Memoria del juego de prueba: 128 → 184 MB.
   **No borrar el ícono**: en iOS borrar la app de la pantalla de inicio borra sus datos (juego y partidas).
   El log dice la versión en `Sitio <commit>`.
 
+### Etapa 5 — hecho (rama `claude/peaceful-babbage-d9pxul` → `main`)
+- **Barra de arriba** (`web/play.html`): solo la ✕ y los FPS. Se quitaron `#variant` («threaded + OPFS»), `#mem`
+  (MB de memoria) y `#logbtn`. La variante y la memoria siguen en el log (`Variante: …`, `Memoria wasm: N MB`).
+- **Log escondido**: mantener apretado el contador de FPS **2 s** abre el panel de siempre (con «Copiar log»);
+  un toque corto no hace nada y no hay nada en pantalla que lo delate. `#fps` con `user-select: none`,
+  `-webkit-touch-callout: none`, `touch-action: none` y sus `touchstart/move/end` cancelados (sin lupa ni menú
+  de iOS); zona de toque un poco más grande e invisible (`::after`, sin tapar la ✕). `openLog()` en `log.js`.
+- **Sin FPS no hay gesto** (antes de jugar o si el motor falla al arrancar): con un mensaje de error
+  (`setStatus` que empieza con «❌») aparece **«📋 Ver el log»** debajo; el aviso de «el juego se cerró» y el del
+  vigía del arranque traen su botón «📋 Log». Los textos que decían «Tocá «Log» (arriba a la derecha)» ahora
+  nombran ese botón. Nada de esto se ve jugando normalmente.
+- Sin vibración (el usuario no la quiere) y el HUD igual (botones, FPS, ✕).
+- Prueba automática: `barra de arriba: solo ✕ y FPS` y `log escondido: se abre manteniendo apretados los FPS 2 s`
+  (toque corto de 0,3 s → no abre; a 1,2 s sigue cerrado; a 2,5 s abierto), después «Copiar log» como antes.
+  Probado en Chromium local (sin motor).
+- **Verificado en el CI** (commit `87bb97e`, run 50555857610): ✅ `barra de arriba: solo ✕ y FPS («✕ 60 FPS / 60»)`,
+  ✅ `log escondido … (OK)` y ✅ `copiar log` en chromium con hilos (con el .zip subido y el juego de prueba con y
+  sin memoria propia), chromium sin hilos y webkit sin hilos · ✅ todo lo anterior; ❌ webkit con hilos (esperable).
+
 ### Variante elegida para las etapas siguientes: **threaded + OPFS**
 - **Rendimiento**: en el iPhone mantiene **60 FPS con 300 sprites**; unthreaded baja a ~48 FPS (todo el
   código pasa por Asyncify, que es más lento). Essentials/Añil con mapas, eventos y Pokémon en el mapa
@@ -980,7 +998,11 @@ Memoria del juego de prueba: 128 → 184 MB.
   funciones nuevas salvo que haga falta. El usuario confirmó (19-dic-2026) que casi no la usa: solo el motor
   con hilos. En la prueba automática se mantiene para que no se rompa, sin invertir más en ella.
 
-## 6. Próximo paso: **Etapa 5 — retoques finales** (sesión nueva)
+## 6. Próximo paso: **prueba de la Etapa 5 en el iPhone** (después, cerrar el proyecto o lo que pida el usuario)
+Qué probar: cerrar la app «Añil» del todo y abrirla (Pages tarda hasta ~10 min); arriba solo la ✕ y los FPS;
+mantener apretados los FPS ~2 s abre el log (sin lupa ni menú de iOS); un toque corto no hace nada.
+
+### Lo que se pidió para la Etapa 5 (hecho)
 Modelo recomendado: **Opus, esfuerzo medio** (página, CSS y app de la pantalla de inicio; rarezas de iOS).
 
 **Lo que pidió el usuario para la Etapa 5** (19-dic-2026; quiere cambios chicos y directos, pocos tokens):
@@ -1010,8 +1032,8 @@ Pasos si hay que volver a cargar el juego (en Safari o en la app):
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».
 3. **«▶ Jugar «…»»**. Las próximas veces entra directo (el juego queda guardado en el iPhone).
-4. Reportar: cuánto tardó la descompresión, si arranca, FPS (arriba), MB de memoria (arriba), cualquier
-   mensaje que aparezca en pantalla, y **Log → Copiar log** pegado en el chat.
+4. Reportar: cuánto tardó la descompresión, si arranca, FPS (arriba), cualquier mensaje que aparezca en
+   pantalla, y el log (mantener apretados los FPS 2 s, o «📋 Ver el log» si hubo un error → «Copiar log»).
 
 A tener en cuenta:
 - **Regla 7**: nada de Añil/Essentials en el repo ni en la página. Para probar Essentials en el CI se puede bajar
