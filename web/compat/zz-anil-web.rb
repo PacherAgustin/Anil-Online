@@ -34,9 +34,11 @@
 #      cambian nada (releer el mapa quieto, mover en x y en y cuando solo cambió uno, volver a borrar).
 #  14. Tirones: si entre dos cuadros pasan más de 100 ms, anota en el log en qué se fue el tiempo
 #      (load_data, imágenes, preparar mapas y sprites, música, limpieza de memoria de Ruby…).
+#  15. El Pokémon que te sigue no se queda atrás con el turbo: cuando el jugador da un paso entero en un
+#      solo cuadro (corriendo con turbo pasa seguido en la web), recibe igual la orden de seguirlo.
 
 module AnilWeb
-  VERSION = "10"
+  VERSION = "11"
   @logged = {}
 
   def self.log(msg)
@@ -1493,7 +1495,7 @@ module AnilWeb
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
-                   long_frames].freeze
+                   long_frames follower_steps].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -1843,10 +1845,12 @@ module AnilWeb
       pc = ->(k) { st[k] * 100 / nt }
       tiles = format(" · tiles rápidos: %d%% quietos, %d%% moviendo, %d%% completos", pc.(:quieto), pc.(:mover), pc.(:completo))
     end
+    nq = respond_to?(:follower_steps_take) ? follower_steps_take : 0
+    quick = nq > 0 ? " · pasos de un solo cuadro #{nq}" : ""
     log(format("mapa (ms de Ruby por cuadro): total %.1f · eventos %.1f · sprites %.1f (personajes %.1f · tiles %.1f · " \
-               "on_frame_update %.1f) · jugador %.1f · resto %.1f · %s eventos en el mapa · %d cuadros%s",
+               "on_frame_update %.1f) · jugador %.1f · resto %.1f · %s eventos en el mapa · %d cuadros%s%s",
                ms.(:total), ms.(:eventos), ms.(:sprites), ms.(:personajes), ms.(:tiles), ms.(:frame_upd),
-               ms.(:jugador), rest, evs, n, tiles))
+               ms.(:jugador), rest, evs, n, tiles, quick))
   ensure
     mp_reset
   end
@@ -2340,5 +2344,83 @@ module AnilWeb
         lf_timed(Audio.singleton_class, m, :audio, true) if Audio.respond_to?(m)
       end
     end
+  end
+end
+
+# ---------------------------------------------------------------------------------------------
+# 15. El Pokémon que te sigue no se queda atrás con el turbo
+#    Essentials mueve a los acompañantes (Game_Player#update) solo si al final del cuadro el
+#    jugador "se está moviendo" y recién empezó el paso. Añil corre a velocidad 5,5: un paso dura
+#    0,044 s del juego, y con el turbo x2,5 son 17,7 ms reales, apenas más que un cuadro a 60 Hz.
+#    En escritorio el cuadro dura 16,7 ms justos y el paso ocupa dos cuadros. En la web el tiempo
+#    de cada cuadro varía (16-18 ms, o 33 ms en un cuadro doble): cuando pasa de 17,7 ms el paso
+#    empieza y termina en el mismo cuadro, el jugador ya no "se está moviendo" y el acompañante no
+#    recibe la orden de seguirlo. Corriendo con turbo se quedaba quieto hasta que el jugador
+#    caminaba (los pasos de caminar duran varios cuadros).
+#    Arreglo: si en este Game_Player#update empezó un paso (increase_steps) que ya terminó, justo
+#    antes de actualizar a los acompañantes se hace lo mismo que Essentials hace con un paso que
+#    sigue en curso: move_followers, y los acompañantes ocultos tras cruzar una puerta vuelven a
+#    verse. La velocidad del jugador no cambia. Con pasos que duran más de un cuadro no hace nada.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  @fs_n = 0 # pasos de un solo cuadro en que se movió a los acompañantes (va en la línea «mapa»)
+  @fs_step = nil
+  class << self
+    attr_accessor :fs_step
+  end
+
+  def self.follower_steps_take
+    n = @fs_n
+    @fs_n = 0
+    n
+  end
+
+  def self.follower_quick_step(factory, player)
+    @fs_n += 1
+    factory.move_followers
+    # (lo mismo que hace Game_FollowerFactory#update cuando el jugador se está moviendo)
+    if defined?($PokemonGlobal) && $PokemonGlobal.respond_to?(:followers)
+      events = factory.instance_variable_get(:@events)
+      $PokemonGlobal.followers.each_with_index do |follower, i|
+        next unless follower.respond_to?(:invisible_after_transfer) && follower.invisible_after_transfer
+        follower.invisible_after_transfer = false
+        event = events && events[i]
+        event.turn_towards_leader(player) if event.respond_to?(:turn_towards_leader)
+      end
+    end
+    log_once(:quick_step, "acompañante: el jugador dio un paso entero en un solo cuadro (turbo); el Pokémon que lo sigue lo sigue igual")
+  end
+
+  def self.follower_steps
+    return if @adjusted[:follower_steps]
+    return unless defined?(Game_Player) && defined?(Game_FollowerFactory)
+    return unless Game_Player.method_defined?(:update) && Game_Player.method_defined?(:increase_steps) &&
+                  Game_FollowerFactory.method_defined?(:update) && Game_FollowerFactory.method_defined?(:move_followers)
+    @adjusted[:follower_steps] = true
+    # AnilWeb.fs_step: nil fuera de Game_Player#update; false adentro; true si ahí empezó un paso.
+    # Se guarda en este módulo y no en el jugador, para no agregar nada a la partida guardada.
+    ok = wrap(Game_Player, :increase_steps, "acomp") do |orig, args, blk|
+      AnilWeb.fs_step = true if AnilWeb.fs_step == false
+      __send__(orig, *args, &blk)
+    end
+    ok &&= wrap(Game_Player, :update, "acomp") do |orig, args, blk|
+      prev = AnilWeb.fs_step
+      AnilWeb.fs_step = false
+      begin
+        __send__(orig, *args, &blk)
+      ensure
+        AnilWeb.fs_step = prev
+      end
+    end
+    ok &&= wrap(Game_FollowerFactory, :update, "acomp") do |orig, args, blk|
+      pl = $game_player
+      if AnilWeb.fs_step == true && pl && !pl.moving? && !pl.jumping? &&
+         !($game_temp.respond_to?(:in_menu) && $game_temp.in_menu)
+        AnilWeb.fs_step = false
+        AnilWeb.follower_quick_step(self, pl)
+      end
+      __send__(orig, *args, &blk)
+    end
+    log("acompañante: sigue al jugador también cuando un paso entero dura un solo cuadro (turbo)") if ok
   end
 end

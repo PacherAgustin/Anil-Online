@@ -346,6 +346,8 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${tilesOk ? "✅" : "❌"} tiles rápidos (${tiles.slice(15, 230)})`);
     // Tirones (sección 14): el juego de prueba provoca uno con un load_data adentro y tiene que quedar anotado
     checks.push(`${/Tirones anotados: OK/.test(a.logs) && /tirón de \d+ ms en [^\n]*load_data 1 \(\d+ ms, último Data\/PluginScripts\.rxdata\)/.test(a.logs) ? "✅" : "❌"} tirones anotados (${(a.logs.match(/tirón de \d+ ms en [^\n]*PluginScripts[^\n]*/) || a.logs.match(/Tirones anotados: [^\n]*/) || ["?"])[0].slice(0, 200)})`);
+    // Acompañante con turbo (sección 15): un paso que empieza y termina en un solo cuadro igual da la orden de seguir
+    checks.push(`${/Acompañante con turbo: OK 1 orden por paso/.test(a.logs) && /acompañante: el jugador dio un paso entero en un solo cuadro/.test(a.logs) ? "✅" : "❌"} acompañante con turbo (${(a.logs.match(/Acompañante con turbo: [^\n]*/) || ["sin línea"])[0].slice(22, 100)})`);
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);

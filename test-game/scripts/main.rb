@@ -12,7 +12,7 @@ Graphics.frame_rate = 40
 #     Scene_Map#call_menu (B solo no abre el menú; «Menú» sí), Game_Player#can_run? (B mantenido corre),
 #     la opción «Modo ahorro (web)» (MenuHandlers + EnumOption) y el perfil del mapa (updateMaps/updateSpritesets).
 class Game_Temp_Prueba
-  attr_accessor :menu_calling, :menu_beep
+  attr_accessor :menu_calling, :menu_beep, :followers, :in_menu
 end
 $game_temp = Game_Temp_Prueba.new
 
@@ -36,6 +36,48 @@ class Game_Player
   def can_run?
     (0 == 1) ^ Input.press?(Input::A) # Essentials: ($PokemonSystem.runstyle == 1) ^ Input.press?(Input::ACTION)
   end
+
+  # Acompañantes (sección 15): como Game_Player#update de Essentials v21, que les da la orden de seguir al
+  # jugador solo si recién empezó un paso y sigue en curso. Un paso :corto empieza y termina en el mismo
+  # cuadro (corriendo con el turbo de Añil, cuando el cuadro dura más de 17,7 ms).
+  def prueba_paso(tipo)
+    @prueba_paso = tipo
+  end
+
+  def moving?
+    @prueba_moviendo == true
+  end
+
+  def jumping?
+    false
+  end
+
+  def increase_steps
+    @prueba_pasos = (@prueba_pasos || 0) + 1
+  end
+
+  def update
+    empezo = !@prueba_paso.nil?
+    @prueba_moviendo = (@prueba_paso == :largo)
+    @prueba_paso = nil
+    increase_steps if empezo
+    $game_temp.followers.move_followers if empezo && moving?
+    $game_temp.followers.update
+  end
+end
+
+class Game_FollowerFactory
+  attr_reader :prueba_ordenes
+
+  def initialize
+    @prueba_ordenes = 0
+  end
+
+  def move_followers
+    @prueba_ordenes += 1
+  end
+
+  def update; end
 end
 
 class EnumOption
@@ -317,6 +359,26 @@ tiron = anil_check {
   "anotado"
 }
 anil_log("Tirones anotados: #{tiron}")
+
+# Acompañante con turbo (sección 15 de la precarga): un paso que empieza y termina en el mismo
+# Game_Player#update igual tiene que darle al Pokémon que sigue al jugador la orden de seguirlo; un paso
+# de varios cuadros, una sola orden (la de Essentials), y sin paso, ninguna.
+acomp = anil_check {
+  raise "la precarga no lo tiene" unless defined?(AnilWeb) && AnilWeb.respond_to?(:follower_quick_step)
+  f = $game_temp.followers = Game_FollowerFactory.new
+  gp = $game_player = Game_Player.new
+  gp.prueba_paso(:corto)
+  gp.update
+  raise "paso de un cuadro: #{f.prueba_ordenes} órdenes" unless f.prueba_ordenes == 1
+  gp.prueba_paso(:largo)
+  gp.update
+  raise "paso de varios cuadros: #{f.prueba_ordenes - 1} órdenes" unless f.prueba_ordenes == 2
+  gp.update
+  raise "sin paso: #{f.prueba_ordenes - 2} órdenes" unless f.prueba_ordenes == 2
+  "1 orden por paso"
+}
+$game_temp.followers = $game_player = nil
+anil_log("Acompañante con turbo: #{acomp}")
 
 frames = 0
 fps = 0.0
