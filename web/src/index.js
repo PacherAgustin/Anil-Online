@@ -1,5 +1,43 @@
 import "./common.css";
 import { getBuildInfo, short } from "./build-info.js";
+import { isStandalone } from "./app-mode.js";
+import { buildBackup, shareOrDownload, rememberBackup } from "./backup.js";
+
+const $ = (id) => document.getElementById(id);
+
+// «📲 Pantalla completa»: solo en Safari. En la app de la pantalla de inicio no hace falta.
+if (isStandalone()) $("inapp").hidden = false;
+else setupInstall();
+
+// Paso 1 de la guía: llevar las partidas a la app (en el iPhone la app tiene su propio almacenamiento).
+// El .zip se arma al abrir la página: Safari exige que la hoja de compartir se abra enseguida después del toque.
+async function setupInstall() {
+  $("install").hidden = false;
+  let built = null;
+  try {
+    built = await buildBackup("");
+  } catch (e) {
+    console.warn("No se pudieron leer las partidas:", e?.message || e);
+  }
+  if (!built?.count) {
+    $("install-saves").textContent = "No hay partidas guardadas en Safari: este paso no hace falta.";
+    return;
+  }
+  const msg = $("exportmsg");
+  msg.textContent = `${built.count} archivo(s) de partidas.`;
+  $("export").onclick = async () => {
+    try {
+      const how = await shareOrDownload(built.file);
+      if (how === "cancel") return (msg.textContent = "Cancelado: tocá el botón otra vez.");
+      rememberBackup({ name: built.file.name, files: built.count });
+      console.log(`Respaldo para la app: ${built.file.name} · ${built.count} archivo(s)`);
+      msg.textContent = how === "share" ? `✅ Listo: ${built.file.name}` : `✅ Descargado: ${built.file.name}`;
+    } catch (e) {
+      msg.textContent =
+        e.name === "NotAllowedError" ? "Tocá el botón otra vez." : "❌ No se pudo compartir: " + (e?.message || e);
+    }
+  };
+}
 
 const info = await getBuildInfo();
 document.getElementById("info").textContent = info

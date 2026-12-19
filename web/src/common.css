@@ -15,3 +15,8 @@ table { width: 100%; border-collapse: collapse; font-size: .92rem; }
 td { padding: 6px 4px; border-bottom: 1px solid #1d2448; vertical-align: top; }
 td:first-child { width: 1.6em; }
 .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+.card { background: #121a3d; border: 1px solid #2a3570; border-radius: 14px; padding: 2px 16px 10px; margin: 14px 0; }
+.card h2 { margin-top: .7em; }
+.card ol { padding-left: 1.3em; margin: 8px 0; }
+.card li { margin: 10px 0; }
+.card .btn { margin: 8px 0 4px; }

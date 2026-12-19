@@ -14,7 +14,7 @@ import { chromium, webkit } from "playwright";
 const root = process.argv[2] || "dist";
 const UPLOAD_ZIP = process.argv[3] || "";
 const BIG_ZIP = process.argv[4] || ""; // el mismo juego con 26 000 archivos de relleno (como Añil)
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm" };
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".png": "image/png" };
 const server = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (p.endsWith("/")) p += "index.html";
@@ -136,7 +136,6 @@ async function session(context, query, t0, label, upload) {
     };
     await press("right", 1000); // mover el cuadrado
     await tap("#actions .turbo"); // «⏩» (turbo de Añil)
-    await tap("#actions .run"); // «Correr»
     for (const k of ["kw", "ka", "ks", "kd"]) await tap(`#keys .${k}`); // teclas [W] [A] [S] [D]
     await tap("#actions .b"); // B solo en el mapa: no abre el menú (como en Game Boy)
     await page.dispatchEvent("#actions .b", "pointerdown"); // B mantenido + derecha: corre
@@ -147,19 +146,36 @@ async function session(context, query, t0, label, upload) {
     await press("a"); // "Guardar partida"
     await page.waitForTimeout(5000); // dejar que se sincronicen las partidas
     const st = colorStats(await page.screenshot());
-    // Respaldo de partidas (juego del usuario): sin hoja de compartir en el CI → se descarga el .zip
+    // Botones de la página: sin «Correr» (corre B mantenido) ni respaldo/importar arriba; A y B de 68 px.
+    // En el navegador (no en la app de la pantalla de inicio) no aparece «Traer mis partidas».
+    const ui = await page.evaluate(() => {
+      const size = (sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().width || 0);
+      return {
+        extra: ["#actions .run", "#backup", "#importbtn"].filter((sel) => document.querySelector(sel)),
+        a: size("#actions .a"),
+        b: size("#actions .b"),
+        bring: !document.getElementById("bring").hidden,
+      };
+    });
+    // Llevar las partidas a la app (juego del usuario): en Safari, el Inicio («📲 Pantalla completa» →
+    // «📤 Guardar mis partidas en Archivos») arma el .zip; sin hoja de compartir en el CI → se descarga.
     let backup = null;
     if (upload && label === "1ª") {
+      const home = await context.newPage();
       try {
-        const dl = page.waitForEvent("download", { timeout: 30000 });
-        await page.click("#backup");
+        await home.goto("http://localhost:8123/index.html");
+        await home.waitForFunction(() => /archivo\(s\) de partidas|❌/.test(document.getElementById("exportmsg")?.textContent || ""), null, { timeout: 30000 });
+        const dl = home.waitForEvent("download", { timeout: 30000 });
+        await home.click("#export");
         const d = await dl;
         const path = join(tmpdir(), d.suggestedFilename());
         await d.saveAs(path);
         backup = { name: d.suggestedFilename(), path, list: execFileSync("unzip", ["-l", path]).toString() };
-        log("respaldo: " + backup.name + "\n" + backup.list);
+        log("respaldo para la app: " + backup.name + "\n" + backup.list);
       } catch (e) {
         backup = { error: e.message.split("\n")[0] };
+      } finally {
+        await home.close();
       }
     }
     // Panel de Log: "Copiar log" tiene que confirmar la copia (el usuario manda el log desde el iPhone).
@@ -173,7 +189,7 @@ async function session(context, query, t0, label, upload) {
       copy = "error: " + e.message.split("\n")[0];
     }
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
-    return { st, copy, backup, mountStall, fps, logs: logs.join("\n") };
+    return { st, copy, backup, mountStall, fps, ui, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -217,15 +233,15 @@ async function bigSession(context, t0) {
   }
 }
 
-// Restaurar un respaldo en un navegador "limpio": (1) importar antes de jugar y (2) importar con el juego andando
-// (la página lo deja pendiente, recarga y lo aplica antes de abrir el motor). El respaldo se hizo después del
-// 1er arranque, así que al restaurarlo el juego tiene que decir "Arranques: 2".
-async function restoreSession(context, query, t0, upload, backupPath) {
+// La app de la pantalla de inicio en un navegador "limpio" (su almacenamiento empieza vacío, como en el iPhone):
+// el Inicio no muestra la guía, el menú del juego ofrece «📥 Traer mis partidas de Safari» y, con el respaldo
+// hecho después del 1er arranque, el juego tiene que decir "Arranques: 2".
+async function appSession(context, query, t0, upload, backupPath) {
   const page = await context.newPage();
   const logs = [];
   const log = (t) => {
     logs.push(t);
-    console.log(`[restaurar ${((Date.now() - t0) / 1000).toFixed(1)}s] ${t}`);
+    console.log(`[app ${((Date.now() - t0) / 1000).toFixed(1)}s] ${t}`);
   };
   page.on("console", (m) => log(`${m.type()}: ${m.text()}`));
   page.on("pageerror", (e) => log(`[pageerror] ${e.message}`));
@@ -241,7 +257,7 @@ async function restoreSession(context, query, t0, upload, backupPath) {
       if (m) return m[1];
       if (!reloaded && /se trabó al montar/.test(since)) {
         reloaded = true;
-        checks.push("⚠️ restaurar: el montaje de OPFS se trabó: el vigía avisó y al recargar arrancó");
+        checks.push("⚠️ app: el montaje de OPFS se trabó: el vigía avisó y al recargar arrancó");
         await page.reload();
         await waitStart();
         await page.click("#start");
@@ -251,33 +267,50 @@ async function restoreSession(context, query, t0, upload, backupPath) {
     return "?";
   };
   try {
+    await page.goto("http://localhost:8123/index.html");
+    await page.waitForTimeout(1500);
+    const home = await page.evaluate(() => ({ install: !document.getElementById("install").hidden, inapp: !document.getElementById("inapp").hidden }));
+    checks.push(`${!home.install && home.inapp ? "✅" : "❌"} app: el Inicio no muestra la guía de pantalla completa`);
     await page.goto(`http://localhost:8123/play.html?${query}`);
     await page.waitForSelector("#pick:not([hidden])", { timeout: 120000 });
+    const bring0 = !(await page.isHidden("#bring"));
     await page.setInputFiles("#file", upload);
     await waitStart();
-    await page.setInputFiles("#importfile", backupPath);
-    await page.waitForFunction(() => /Partida restaurada|❌/.test(document.getElementById("noticetext").textContent), null, { timeout: 30000 });
+    await page.setInputFiles("#bringfile", backupPath);
+    await page.waitForFunction(() => /Partidas traídas|❌/.test(document.getElementById("noticetext").textContent), null, { timeout: 30000 });
     const n1 = (await page.textContent("#noticetext")).trim();
-    let from = logs.length;
+    const bring1 = !(await page.isHidden("#bring"));
+    const from = logs.length;
     await page.click("#start");
     const b1 = await waitBoots(from);
-    checks.push(`${n1.startsWith("✅") && b1 === "2" ? "✅" : "❌"} importar antes de jugar (Arranques: ${b1})`);
-    await page.waitForTimeout(3000);
-    from = logs.length;
-    const nav = page.waitForEvent("load", { timeout: 60000 });
-    await page.setInputFiles("#importfile", backupPath);
-    await nav;
-    await waitStart();
-    const restored = logs.slice(from).some((l) => l.includes("Respaldo restaurado al recargar"));
-    await page.click("#start");
-    const b2 = await waitBoots(from);
-    checks.push(`${restored && b2 === "2" ? "✅" : "❌"} importar con el juego andando (recarga; Arranques: ${b2})`);
+    const mode = logs.some((l) => l.includes("Modo: app de la pantalla de inicio"));
+    checks.push(`${bring0 && !bring1 && mode && n1.startsWith("✅") && b1 === "2" ? "✅" : "❌"} app: «Traer mis partidas de Safari» (botón ${bring0 ? "sí" : "no"} → ${bring1 ? "sigue" : "se va"} · Arranques: ${b1})`);
   } catch (e) {
-    checks.push("❌ restaurar: " + String(e.message || e).split("\n")[0]);
+    checks.push("❌ app: " + String(e.message || e).split("\n")[0]);
   } finally {
     await page.close();
   }
   return checks;
+}
+
+// Manifest e íconos de la app de la pantalla de inicio (servidos y bien armados)
+async function manifestCheck() {
+  try {
+    const base = "http://localhost:8123/";
+    const m = await (await fetch(base + "manifest.webmanifest")).json();
+    const icons = await Promise.all(
+      (m.icons || []).map(async (i) => {
+        const r = await fetch(base + i.src);
+        return r.ok && r.headers.get("content-type") === "image/png" && (await r.arrayBuffer()).byteLength > 1000;
+      }),
+    );
+    const apple = await fetch(base + "icons/apple-touch-icon.png");
+    const html = await (await fetch(base + "play.html")).text();
+    const ok = m.display === "standalone" && m.start_url && icons.length >= 2 && icons.every(Boolean) && apple.ok && /rel="manifest"/.test(html) && /apple-touch-icon/.test(html);
+    return `${ok ? "✅" : "❌"} app de la pantalla de inicio: manifest («${m.short_name}», ${m.display}, ${m.start_url}) e íconos (${icons.filter(Boolean).length}/${icons.length} + apple-touch-icon ${apple.status})`;
+  } catch (e) {
+    return "❌ app de la pantalla de inicio: " + String(e.message || e).split("\n")[0];
+  }
 }
 
 const CASES = [
@@ -289,6 +322,7 @@ const CASES = [
   ["webkit", webkit, "v=unthreaded"],
 ].filter((c) => c.length < 4 || c[3]);
 const results = [];
+results.push(await manifestCheck());
 for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await btype.launch();
   try {
@@ -330,7 +364,8 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Hilo con sleep \(como Box Auto-Sort\): terminó/.test(a.logs) ? "✅" : "❌"} hilo con sleep (${(a.logs.match(/Hilo con sleep[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Cuadros por segundo \(syncToRefreshrate\): OK 60/.test(a.logs) && /\[anil-web\] cuadros por segundo: 60/.test(a.logs) ? "✅" : "❌"} 60 FPS como en escritorio (${(a.logs.match(/Cuadros por segundo \(sync[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Ruby 3\.1 \(File\.exists\?, Fixnum\): OK sí/.test(a.logs) && /Ruby 3\.1 en los scripts \(en la web se imita\): File\/Dir\.exists\? ← [^\n]*\[Prueba Online\]/.test(a.logs) ? "✅" : "❌"} funciones de Ruby 3.1 (File.exists?…)`);
-    checks.push(`${/Botón ⏩ \(Input::L, turbo de Añil\): OK/.test(a.logs) && /Botón Correr \(Input::A = ACTION\): OK/.test(a.logs) ? "✅" : "❌"} botones ⏩ (turbo) y Correr`);
+    checks.push(`${/Botón ⏩ \(Input::L, turbo de Añil\): OK/.test(a.logs) ? "✅" : "❌"} botón ⏩ (turbo)`);
+    checks.push(`${!a.ui.extra.length && a.ui.a === 68 && a.ui.b === 68 && !a.ui.bring ? "✅" : "❌"} botones: sin Correr ni respaldo arriba, A y B de 68 px (${a.ui.extra.length ? "sobran " + a.ui.extra.join(" ") + " · " : ""}A ${a.ui.a} · B ${a.ui.b}${a.ui.bring ? " · «Traer partidas» en el navegador" : ""})`);
     const teclas = ["A (Input::X)", "S (Input::Y)", "D (Input::Z)", "W (Input::R)"].filter((t) => !a.logs.includes(`Tecla ${t}: OK`));
     checks.push(`${teclas.length ? "❌" : "✅"} teclas [W] [A] [S] [D]${teclas.length ? " (faltan: " + teclas.join(", ") + ")" : ""}`);
     const mapa = [["B solo no abre el menú", /Mapa: B solo no abre el menú: OK/], ["«Menú» abre el menú", /Mapa: «Menú» abre el menú: OK/], ["B mantenido corre", /Mapa: B mantenido corre: OK/]];
@@ -351,7 +386,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
-    if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} respaldar (${a.backup?.name || a.backup?.error})`);
+    if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} guardar partidas para la app, desde el Inicio (${a.backup?.name || a.backup?.error})`);
     if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a game.mkxpz y abierto desde OPFS`);
     if (upload) checks.push(`${/primer cuadro/.test(a.logs) ? "✅" : "❌"} indicador de carga (${(a.logs.match(/Carga: [^\n]*total [\d.]+ s\)/g) || ["?"]).pop()})`);
     if (a.mountStall) checks.push(a.mountStall);
@@ -361,8 +396,10 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Cargar partida|\[juego\] Leer: OK \(leído\)/.test(b.logs) ? "✅" : "❌"} lee la partida guardada`);
     if (upload && a.backup?.path) {
       const fresh = await browser.newContext({ viewport: { width: 926, height: 428 } });
+      // Como la app de la pantalla de inicio del iPhone (navigator.standalone)
+      await fresh.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true, configurable: true }));
       try {
-        checks.push(...(await restoreSession(fresh, query, t0, upload, a.backup.path)));
+        checks.push(...(await appSession(fresh, query, t0, upload, a.backup.path)));
       } finally {
         await fresh.close();
       }

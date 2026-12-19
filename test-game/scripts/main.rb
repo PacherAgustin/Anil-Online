@@ -251,10 +251,10 @@ ball_dx = save[:ball_dx] || 4
 
 stress = []
 stress_bitmap = make_block(16, 16, Color.new(200, 80, 200), Color.new(90, 20, 90))
-message = "Flechas: mover · mantener B o Correr: correr · Menú: guardar/cargar · A: elegir"
+message = "Flechas: mover · mantener B: correr · Menú: guardar/cargar · A: elegir"
 
 # --- Menú de pausa (como en Essentials v21: BACK (Input::B) lo abre en el mapa y lo cierra, USE (C) elige;
-#     ACTION (Input::A, botón "Correr") mantenido = correr. En la web, como en Game Boy: en el mapa B
+#     ACTION (Input::A) mantenido = correr. En la web, como en Game Boy: en el mapa B
 #     no lo abre (lo abre «Menú») y mantenido corre) ---
 MENU_ITEMS = ["Guardar partida", "Cargar partida", "300 sprites (prueba)", "Cerrar menú"]
 menu = Sprite.new
@@ -453,14 +453,10 @@ loop do
     $prueba_hilo_visto = true
     anil_log("Hilo con sleep (como Box Auto-Sort): #{$prueba_hilo} a los #{Graphics.frame_count} cuadros")
   end
-  # Botones de la página: «⏩» (Input::L = AUX1, el turbo de Añil) y «Correr» (Input::A = ACTION)
+  # Botón de la página «⏩» (Input::L = AUX1, el turbo de Añil)
   if Input.trigger?(Input::L) && !$prueba_l
     $prueba_l = true
     anil_log("Botón ⏩ (Input::L, turbo de Añil): OK")
-  end
-  if Input.press?(Input::A) && !$prueba_correr
-    $prueba_correr = true
-    anil_log("Botón Correr (Input::A = ACTION): OK")
   end
   # Teclas de Añil en la página: [A] [S] [D] [W]
   PRUEBA_TECLAS.each do |k, name|
