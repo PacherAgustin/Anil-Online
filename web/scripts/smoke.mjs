@@ -231,10 +231,21 @@ async function restoreSession(context, query, t0, upload, backupPath) {
   page.on("pageerror", (e) => log(`[pageerror] ${e.message}`));
   const checks = [];
   const waitStart = () => page.waitForFunction(() => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"), null, { timeout: 240000, polling: 500 });
+  // Si el montaje de OPFS se trabó (el vigía de la página avisa), se recarga una vez como haría el usuario
+  // y queda anotado como ⚠️ en el resultado.
   const waitBoots = async (from) => {
+    let reloaded = false;
     for (let i = 0; i < 240; i++) {
-      const m = logs.slice(from).join("\n").match(/\[juego\] Arranques: (\d+)/);
+      const since = logs.slice(from).join("\n");
+      const m = since.match(/\[juego\] Arranques: (\d+)/);
       if (m) return m[1];
+      if (!reloaded && /se trabó al montar/.test(since)) {
+        reloaded = true;
+        checks.push("⚠️ restaurar: el montaje de OPFS se trabó: el vigía avisó y al recargar arrancó");
+        await page.reload();
+        await waitStart();
+        await page.click("#start");
+      }
       await page.waitForTimeout(500);
     }
     return "?";

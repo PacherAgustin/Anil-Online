@@ -3,7 +3,7 @@
 # Uso: ruby build.rb <salida.mkxpz> [salida-para-subir.zip]
 #   El 2º archivo es un .zip normal (comprimido, con una carpeta adentro), como el que sube el usuario
 #   desde el iPhone: la prueba automática lo usa para probar "Elegir el .zip del juego".
-# Con ANIL_TILEMAP_OFICIAL=<archivo> agrega primero una sección "TilemapRenderer" con ese archivo (el
+# Con ANIL_TILEMAP_OFICIAL=<archivo> agrega una sección "TilemapRenderer" (antes de main) con ese archivo (el
 #   oficial de Essentials v21.1, que la prueba automática baja de su repositorio) para probar los tiles
 #   rápidos de la precarga. Solo para los .zip privados de la prueba: nunca para el juego publicado.
 require "zlib"
@@ -22,7 +22,8 @@ scripts = Dir[File.join(dir, "scripts", "*.rb")].sort.each_with_index.map do |pa
 end
 if (oficial = ENV["ANIL_TILEMAP_OFICIAL"].to_s) != ""
   abort("ANIL_TILEMAP_OFICIAL no es para el juego que se publica") if out.include?("/dist/")
-  scripts.unshift([0, "TilemapRenderer", Zlib::Deflate.deflate(File.binread(oficial))])
+  # Antes de main y después de 0_prueba_tiles (que define Game_Map::TILE_WIDTH, como Essentials antes del dibujo)
+  scripts.insert(scripts.index { |e| e[1] == "main" } || scripts.size, [0, "TilemapRenderer", Zlib::Deflate.deflate(File.binread(oficial))])
   puts "Con el TilemapRenderer oficial (#{File.size(oficial)} bytes): solo para la prueba, no se publica"
 end
 File.binwrite(File.join(stage, "Data", "Scripts.rxdata"), Marshal.dump(scripts))

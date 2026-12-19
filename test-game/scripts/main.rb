@@ -293,6 +293,15 @@ PRUEBA_TECLAS = { Input::X => "Tecla A (Input::X)", Input::Y => "Tecla S (Input:
                   Input::Z => "Tecla D (Input::Z)", Input::R => "Tecla W (Input::R)" }.freeze
 prueba_teclas = {}
 
+# Tiles rápidos de la compatibilidad (sección 13): solo se prueban si el juego trae el TilemapRenderer
+# oficial de Essentials v21.1, que el CI agrega al .zip privado (0_prueba_tiles.rb). Va antes de la primera
+# línea de FPS y solo en el 1er arranque: tarda unos segundos sin dibujar, y la prueba automática recién toca
+# botones después de esa línea. La precarga activa los tiles rápidos en el primer cuadro.
+if save[:boots] == 1
+  Graphics.update
+  anil_log("Tiles rápidos: #{PruebaTiles.run}")
+end
+
 frames = 0
 fps = 0.0
 t0 = anil_now
@@ -393,14 +402,6 @@ loop do
       raise "#{fr1} → #{fr0}" unless fr1 == 30 && fr0 == 60
       "#{fr1} → #{fr0}"
     })
-  end
-  # Tiles rápidos de la compatibilidad (sección 13): solo se prueban si el juego trae el
-  # TilemapRenderer oficial de Essentials v21.1, que el CI agrega al .zip privado (0_prueba_tiles.rb).
-  # Va en los primeros cuadros del 1er arranque: tarda unos segundos sin dibujar, y la prueba automática
-  # recién toca botones después de la primera línea de FPS.
-  if !$prueba_tiles && Graphics.frame_count > 4 && save[:boots] == 1
-    $prueba_tiles = true
-    anil_log("Tiles rápidos: #{PruebaTiles.run}")
   end
 
   frames += 1
