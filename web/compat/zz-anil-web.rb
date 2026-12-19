@@ -30,9 +30,11 @@
 #      y entrada de texto, y los textos (nombres, búsquedas) siempre con la grilla de letras.
 #  12. Botones de la página en el mapa (B no abre el menú y mantenido corre; «Menú» lo abre, como en
 #      Game Boy), opción «Modo ahorro (web)» (30 cuadros por segundo) y perfil del mapa en el log.
+#  13. Tiles del mapa más rápidos: el mismo dibujo de Essentials v21.1, sin las llamadas al motor que no
+#      cambian nada (releer el mapa quieto, mover en x y en y cuando solo cambió uno, volver a borrar).
 
 module AnilWeb
-  VERSION = "8"
+  VERSION = "9"
   @logged = {}
 
   def self.log(msg)
@@ -892,12 +894,24 @@ module AnilWeb
     list.size > 2 ? "#{list[0, 2].join(', ')} y #{list.size - 2} más" : list.join(", ")
   end
 
+  # Texto de las secciones que tocan el dibujo de tiles (para la sección 13), por el nombre con que
+  # se ejecutan
+  @tilemap_code = {}
+
+  def self.note_tilemap_section(label, code)
+    @tilemap_code[label] = code
+  end
+
   def self.scan_game_scripts
     t = wall
     sections = []
     main = (load_data("Data/Scripts.rxdata") rescue nil)
     if main.is_a?(Array)
-      main.each { |s| sections << [s[1].to_s, s[2]] if s.is_a?(Array) && s[2].is_a?(String) }
+      # 3.º elemento: el nombre con que mkxp-z ejecuta la sección ("077:TilemapRenderer")
+      main.each_with_index do |s, idx|
+        next unless s.is_a?(Array) && s[2].is_a?(String)
+        sections << [s[1].to_s, s[2], format("%03d:", idx).b + s[1].to_s.b]
+      end
     end
     nmain = sections.size
     plugins = (load_data("Data/PluginScripts.rxdata") rescue nil)
@@ -908,7 +922,8 @@ module AnilWeb
         names << utf8(pl[0])
         pl[2].each do |scr|
           next unless scr.is_a?(Array) && scr[1].is_a?(String)
-          sections << ["[#{pl[0]}] #{scr[0].to_s.tr('\\', '/').split('/')[-1]}", scr[1]]
+          label = "[#{pl[0]}] #{scr[0].to_s.tr('\\', '/').split('/')[-1]}"
+          sections << [label, scr[1], label.b, true]
         end
       end
     end
@@ -917,11 +932,15 @@ module AnilWeb
     uses = Hash.new { |h, k| h[k] = [] }
     old = Hash.new { |h, k| h[k] = [] }
     bytes = 0
-    sections.each do |label, z|
+    sections.each do |label, z, path, plugin|
       code = (Zlib::Inflate.inflate(z) rescue nil)
       next unless code
       code = code.b
       bytes += code.bytesize
+      if code.include?("TilemapRenderer")
+        # (el PluginManager de Essentials cambia las tabulaciones por dos espacios antes de ejecutar)
+        note_tilemap_section(path, plugin ? code.gsub("\t", "  ") : code)
+      end
       label = utf8(label)
       code.scan(/^[ \t]*require[ \t(]+["']([^"'\n]+)["']/) { |m| (reqs[utf8(m[0])] ||= []) << label }
       code.scan(/Win32API\.new\(\s*["']([^"'\n]+)["']\s*,\s*["']([^"'\n]+)["']/) { |m| (apis[[utf8(m[0]), utf8(m[1])]] ||= []) << label }
@@ -1450,7 +1469,8 @@ module AnilWeb
     adjust_game
   end
 
-  ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option map_profile].freeze
+  # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
+  ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -1589,14 +1609,21 @@ module AnilWeb
     note_call("#{what} (Ruby 3.1; en la web se imita)", 4)
   end
 
-  # true si llamarla da NoMethodError (no existe, o el motor la tiene oculta)
+  # true si llamarla da NoMethodError (no existe, o el motor la tiene oculta).
+  # La prueba no se anota como excepción en el log (en la v8 aparecían como "excepción #1…#10").
   def self.missing?
-    yield
-    false
-  rescue NoMethodError
-    true
-  rescue StandardError
-    false
+    prev = @in_hook
+    @in_hook = true
+    begin
+      yield
+      false
+    rescue NoMethodError
+      true
+    rescue StandardError
+      false
+    ensure
+      @in_hook = prev
+    end
   end
 end
 
@@ -1746,46 +1773,69 @@ module AnilWeb
   end
 
   # --- c) Perfil del mapa ---
+  # Las partes (eventos, sprites, tiles…) solo se suman si pasaron dentro de un Scene_Map#update que
+  # duró un solo cuadro. Mientras hay un mensaje o un menú abierto, Essentials redibuja el mapa por su
+  # cuenta (miniupdate) adentro de un Scene_Map#update que dura muchos cuadros: eso no es el costo del
+  # mapa (en la v8 se sumaba y las partes daban más que el total).
   @mp = Hash.new(0.0)
+  @mp_tmp = nil
 
   def self.mp_reset
     @mp = Hash.new(0.0)
   end
 
-  # Suma el tiempo desde t0 si no hubo un Graphics.update en el medio (un combate o el menú de pausa
-  # corren dentro de Scene_Map#update durante muchos cuadros: eso no es el costo del mapa)
   def self.mp_add(key, t0, g0)
-    return false unless g0 == @gu
-    @mp[key] += wall - t0
-    true
+    tmp = @mp_tmp
+    return unless tmp && g0 == @gu
+    tmp[key] += wall - t0
   end
 
-  def self.mp_frame
-    @mp[:frames] += 1
+  def self.mp_begin
+    prev = @mp_tmp
+    @mp_tmp = Hash.new(0.0)
+    prev
+  end
+
+  def self.mp_end(prev, t0, g0)
+    tmp = @mp_tmp
+    @mp_tmp = prev
+    return unless tmp && g0 == @gu
+    tmp[:total] += wall - t0
+    mp = @mp
+    tmp.each { |k, v| mp[k] += v }
+    mp[:frames] += 1
   end
 
   def self.map_profile_flush
     mp = @mp
+    st = tiles_stats_take
     return unless mp[:frames] >= 30
     n = mp[:frames]
     ms = ->(k) { mp[k] * 1000 / n }
     rest = [ms.(:total) - ms.(:eventos) - ms.(:jugador) - ms.(:sprites), 0.0].max
     evs = ($game_map.events.size rescue "?")
-    log(format("mapa (ms de Ruby por cuadro): total %.1f · eventos %.1f · sprites %.1f (tiles %.1f · on_frame_update %.1f) · " \
-               "jugador %.1f · resto %.1f · %s eventos en el mapa · %d cuadros",
-               ms.(:total), ms.(:eventos), ms.(:sprites), ms.(:tiles), ms.(:frame_upd), ms.(:jugador), rest, evs, n))
+    tiles = ""
+    nt = st.values.sum
+    if nt > 0
+      pc = ->(k) { st[k] * 100 / nt }
+      tiles = format(" · tiles rápidos: %d%% quietos, %d%% moviendo, %d%% completos", pc.(:quieto), pc.(:mover), pc.(:completo))
+    end
+    log(format("mapa (ms de Ruby por cuadro): total %.1f · eventos %.1f · sprites %.1f (personajes %.1f · tiles %.1f · " \
+               "on_frame_update %.1f) · jugador %.1f · resto %.1f · %s eventos en el mapa · %d cuadros%s",
+               ms.(:total), ms.(:eventos), ms.(:sprites), ms.(:personajes), ms.(:tiles), ms.(:frame_upd),
+               ms.(:jugador), rest, evs, n, tiles))
   ensure
     mp_reset
   end
 
-  def self.timed(klass, meth, key, frame = false)
+  def self.timed(klass, meth, key)
     wrap(klass, meth, "prof") do |orig, args, blk|
       g = AnilWeb.gu
       t = AnilWeb.wall
       begin
         __send__(orig, *args, &blk)
       ensure
-        AnilWeb.mp_frame if AnilWeb.mp_add(key, t, g) && frame
+        AnilWeb.mp_add(key, t, g)
       end
     end
   end
@@ -1794,9 +1844,19 @@ module AnilWeb
     return if @adjusted[:map_prof]
     return unless defined?(Scene_Map) && Scene_Map.method_defined?(:updateSpritesets) && Scene_Map.method_defined?(:updateMaps)
     @adjusted[:map_prof] = true
-    timed(Scene_Map, :update, :total, true)
+    wrap(Scene_Map, :update, "prof") do |orig, args, blk|
+      prev = AnilWeb.mp_begin
+      g = AnilWeb.gu
+      t = AnilWeb.wall
+      begin
+        __send__(orig, *args, &blk)
+      ensure
+        AnilWeb.mp_end(prev, t, g)
+      end
+    end
     timed(Scene_Map, :updateMaps, :eventos)
     timed(Scene_Map, :updateSpritesets, :sprites)
+    timed(Spriteset_Map, :update, :personajes) if defined?(Spriteset_Map) && Spriteset_Map.method_defined?(:update)
     timed(Game_Player, :update, :jugador) if defined?(Game_Player)
     timed(TilemapRenderer, :update, :tiles) if defined?(TilemapRenderer)
     if defined?(EventHandlers) && EventHandlers.respond_to?(:trigger)
@@ -1812,5 +1872,333 @@ module AnilWeb
       end
     end
     mp_reset
+  end
+end
+
+# ---------------------------------------------------------------------------------------------
+# 13. Tiles del mapa más rápidos (TilemapRenderer#update de Essentials v21.1)
+#    En el iPhone el dibujo de los tiles se lleva la mitad del tiempo de Ruby en el mapa: en cada
+#    cuadro relee las ~660 casillas visibles del mapa (Table#[]), mueve cada sprite de tile en x, en y
+#    (y en z) aunque no haya cambiado, y en los mapas más chicos que la pantalla vuelve a "borrar" los
+#    tiles de afuera. Cada una de esas operaciones es una llamada al motor, lenta en la web.
+#    Esta versión deja todo exactamente igual, pero se saltea lo que no cambia:
+#    - si la pantalla no pasó a otra fila o columna de tiles, el mapa no se modificó (se cuentan las
+#      escrituras de Table#[]=) y no hay que redibujar todo, no relee el mapa: solo mueve los sprites;
+#    - al moverse cambia solo x o solo y (lo que se movió), y z solo si cambiaron las filas o el puente
+#      (z depende de la fila de la pantalla, no de los píxeles);
+#    - los tiles de afuera del mapa que ya están borrados no se vuelven a borrar.
+#    Solo se activa si esos métodos son los de Essentials v21.1 (se compara su huella con la del texto
+#    del juego); si algo falla, vuelve sola a la versión original.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  # Huella (CRC32 del texto, sin espacios al final de cada línea) de los métodos originales.
+  # Son iguales en Essentials v21.1 oficial y en Añil v4.14.
+  TILEMAP_PRINTS = {
+    update: 0x8c8e3f4f,
+    check_if_screen_moved: 0x8f3c4378,
+    refresh_tile: 0xfc5839ef,
+    refresh_tile_bitmap: 0x8f2b274a,
+    refresh_tile_src_rect: 0x715904fa,
+    refresh_tile_coordinates: 0xedbbcd84,
+    refresh_tile_z: 0xd440cd62,
+    refresh_tile_frame: 0x5ea7cb46,
+  }.freeze
+  TILESPRITE_PRINTS = { set_bitmap: 0x4f75bb8b }.freeze
+
+  @table_writes = 0
+  @tiles_stats = Hash.new(0)
+
+  class << self
+    attr_reader :table_writes
+  end
+
+  def self.table_write!
+    @table_writes += 1
+  end
+
+  def self.tiles_stat(kind)
+    @tiles_stats[kind] += 1
+  end
+
+  def self.tiles_stats_take
+    s = @tiles_stats
+    @tiles_stats = Hash.new(0)
+    s
+  end
+
+  # Huella del texto de un método, buscado en la sección del juego donde quedó definido
+  def self.method_print(klass, meth)
+    loc = klass.instance_method(meth).source_location
+    return nil unless loc
+    code = @tilemap_code[loc[0].to_s.b]
+    return nil unless code
+    lines = code.split("\n", -1)
+    first = lines[loc[1] - 1]
+    return nil unless first && first =~ /\A(\s*)def\s/
+    ind = $1
+    out = []
+    lines[(loc[1] - 1)..-1].each do |l|
+      l = l.rstrip
+      out << l
+      break if l == "#{ind}end"
+    end
+    Zlib.crc32(out.join("\n"))
+  rescue StandardError
+    nil
+  end
+
+  # Mismos elementos (objetos idénticos) en el mismo orden
+  def self.same_list?(a, b)
+    return false unless b && a.size == b.size
+    i = 0
+    n = a.size
+    while i < n
+      return false unless a[i].equal?(b[i])
+      i += 1
+    end
+    true
+  end
+
+  def self.count_table_writes
+    return if Table.method_defined?(:anil_web_tw_set)
+    Table.class_eval do
+      alias_method :anil_web_tw_set, :[]=
+      alias_method :anil_web_tw_resize, :resize
+      def []=(*args)
+        AnilWeb.table_write!
+        anil_web_tw_set(*args)
+      end
+
+      def resize(*args)
+        AnilWeb.table_write!
+        anil_web_tw_resize(*args)
+      end
+    end
+  end
+
+  def self.fast_tiles
+    return if @adjusted[:fast_tiles]
+    return unless defined?(TilemapRenderer) && defined?(TilemapRenderer::TileSprite) && defined?(Table)
+    @adjusted[:fast_tiles] = true
+    bad = TILEMAP_PRINTS.reject { |m, crc| TilemapRenderer.method_defined?(m) && method_print(TilemapRenderer, m) == crc }.keys
+    bad += TILESPRITE_PRINTS.reject do |m, crc|
+      TilemapRenderer::TileSprite.method_defined?(m) && method_print(TilemapRenderer::TileSprite, m) == crc
+    end.keys
+    unless bad.empty?
+      log("tiles: se deja el dibujo original (no es el de Essentials v21.1: #{bad.join(', ')})")
+      return
+    end
+    count_table_writes
+    TilemapRenderer.send(:include, FastTiles)
+    TilemapRenderer.class_eval do
+      alias_method :anil_web_stock_update, :update
+      alias_method :update, :anil_web_tiles_update
+    end
+    log("tiles: dibujo rápido activado (igual al de Essentials v21.1, sin las llamadas al motor que no cambian nada)")
+  end
+
+  module FastTiles
+    def anil_web_tiles_update
+      return anil_web_stock_update if @aw_off
+      anil_web_tiles_fast
+    rescue StandardError => e
+      @aw_off = true
+      AnilWeb.log("tiles: error en el dibujo rápido (#{e.class}: #{e.message}); se vuelve al original")
+      @need_refresh = true
+      anil_web_stock_update
+    end
+
+    def anil_web_tiles_fast
+      tw = TilemapRenderer::DISPLAY_TILE_WIDTH
+      th = TilemapRenderer::DISPLAY_TILE_HEIGHT
+      # --- Tono y color: igual que el original ---
+      if @old_tone != @tone
+        @tiles.each { |col| col.each { |coord| coord.each { |tile| tile.tone = @tone } } }
+        @old_tone = @tone.clone
+      end
+      if @old_color != @color
+        @tiles.each { |col| col.each { |coord| coord.each { |tile| tile.color = @color } } }
+        @old_color = @color.clone
+      end
+      @tilesets.update
+      @autotiles.update
+      do_full_refresh = @need_refresh
+      vox = @viewport.ox
+      voy = @viewport.oy
+      if vox != @old_viewport_ox || voy != @old_viewport_oy
+        @old_viewport_ox = vox
+        @old_viewport_oy = voy
+        do_full_refresh = true
+      end
+      @screen_moved = false
+      @screen_moved_vertically = false
+      bridge = $PokemonGlobal.bridge
+      bridge_changed = false
+      if bridge != @bridge
+        @bridge = bridge
+        @screen_moved_vertically = true
+        bridge_changed = true
+      end
+      # --- ¿Qué se movió? (check_if_screen_moved rota las columnas/filas de sprites) ---
+      col0 = @tiles[0]
+      stack0 = col0[0]
+      pox0 = @pixel_offset_x
+      poy0 = @pixel_offset_y
+      do_full_refresh = true if check_if_screen_moved
+      col_shift = !@tiles[0].equal?(col0)
+      row_shift = !col0[0].equal?(stack0)
+      pox = @pixel_offset_x
+      poy = @pixel_offset_y
+      dx = col_shift || pox != pox0
+      dy = row_shift || poy != poy0
+      dx = dy = true if @screen_moved && !dx && !dy
+      dz = row_shift || bridge_changed
+      # --- Zona de la pantalla que cubre cada mapa (igual que el original) ---
+      zx = TilemapRenderer::ZOOM_X
+      zy = TilemapRenderer::ZOOM_Y
+      writes = AnilWeb.table_writes
+      ranges = []
+      $map_factory.maps.each do |map|
+        map_display_x = (map.display_x.to_f / Game_Map::X_SUBPIXELS).round
+        map_display_x = ((map_display_x + (Graphics.width / 2)) * zx) - (Graphics.width / 2) if zx != 1
+        map_display_y = (map.display_y.to_f / Game_Map::Y_SUBPIXELS).round
+        map_display_y = ((map_display_y + (Graphics.height / 2)) * zy) - (Graphics.height / 2) if zy != 1
+        map_display_x_tile = map_display_x / tw
+        map_display_y_tile = map_display_y / th
+        start_x = [-map_display_x_tile, 0].max
+        start_y = [-map_display_y_tile, 0].max
+        end_x = @tiles_horizontal_count - 1
+        end_x = [end_x, map.width - map_display_x_tile - 1].min
+        end_y = @tiles_vertical_count - 1
+        end_y = [end_y, map.height - map_display_y_tile - 1].min
+        next if start_x > end_x || start_y > end_y || end_x < 0 || end_y < 0
+        ranges.push(map, map.data, map_display_x_tile, map_display_y_tile, start_x, end_x, start_y, end_y)
+      end
+      # --- Nada cambió en el mapa ni en qué casilla muestra cada sprite: sin releer el mapa ---
+      if !do_full_refresh && !col_shift && !row_shift && !bridge_changed && @aw_ok &&
+         writes == @aw_writes && AnilWeb.same_list?(ranges, @aw_ranges)
+        if @autotiles.changed
+          at = @aw_at
+          aid = @aw_aid
+          q = 0
+          n = at.size
+          while q < n
+            @autotiles.set_src_rect(at[q], aid[q])
+            q += 1
+          end
+        end
+        if dx || dy
+          vt = @aw_vt
+          vi = @aw_vi
+          vj = @aw_vj
+          q = 0
+          n = vt.size
+          while q < n
+            tile = vt[q]
+            tile.x = (vi[q] * tw) - pox if dx
+            tile.y = (vj[q] * th) - poy if dy
+            q += 1
+          end
+        end
+        @need_refresh = false
+        @autotiles.changed = false
+        AnilWeb.tiles_stat(dx || dy ? :mover : :quieto)
+        return
+      end
+      # --- Pasada completa: la misma lógica del original ---
+      w = @tiles_horizontal_count
+      h = @tiles_vertical_count
+      stamp = (@aw_stamp = (@aw_stamp || 0) + 1)
+      vis = (@aw_vis ||= Array.new(w * h, 0))
+      vt = []
+      vi = []
+      vj = []
+      at = []
+      aid = []
+      ok = true
+      ch = @autotiles.changed
+      k = 0
+      nr = ranges.size
+      while k < nr
+        map = ranges[k]
+        data = ranges[k + 1]
+        mxt = ranges[k + 2]
+        myt = ranges[k + 3]
+        i = ranges[k + 4]
+        end_x = ranges[k + 5]
+        start_y = ranges[k + 6]
+        end_y = ranges[k + 7]
+        k += 8
+        while i <= end_x
+          tile_x = i + mxt
+          col = @tiles[i]
+          x = (i * tw) - pox
+          j = start_y
+          while j <= end_y
+            tile_y = j + myt
+            coord = col[j]
+            layer = 0
+            nl = coord.size
+            while layer < nl
+              tile = coord[layer]
+              tile_id = data[tile_x, tile_y, layer]
+              if do_full_refresh || tile.need_refresh || tile.tile_id != tile_id
+                refresh_tile(tile, i, j, map, layer, tile_id)
+              else
+                @autotiles.set_src_rect(tile, tile_id) if tile.animated && ch
+                tile.x = x if dx
+                tile.y = (j * th) - poy if dy
+                refresh_tile_z(tile, map, j, layer, tile_id) if dz
+              end
+              vt << tile
+              vi << i
+              vj << j
+              if tile.animated
+                at << tile
+                aid << tile_id
+              end
+              layer += 1
+            end
+            idx = (i * h) + j
+            ok = false if vis[idx] == stamp   # dos mapas en la misma casilla: no usar el atajo
+            vis[idx] = stamp
+            j += 1
+          end
+          i += 1
+        end
+      end
+      # --- Tiles fuera de los mapas: se borran (si ya están borrados, no hace falta) ---
+      i = 0
+      while i < w
+        col = @tiles[i]
+        base = i * h
+        j = 0
+        while j < h
+          unless vis[base + j] == stamp
+            col[j].each do |tile|
+              next if tile.need_refresh == true && tile.tile_id == 0 && tile.filename == "" &&
+                      tile.is_autotile == false && tile.animated == false && tile.priority == 0 &&
+                      tile.shows_reflection == false && tile.bridge == false
+              tile.set_bitmap("", 0, false, false, 0, nil)
+              tile.shows_reflection = false
+              tile.bridge           = false
+            end
+          end
+          j += 1
+        end
+        i += 1
+      end
+      @need_refresh = false
+      @autotiles.changed = false
+      @aw_ok = ok
+      @aw_writes = writes
+      @aw_ranges = ranges
+      @aw_vt = vt
+      @aw_vi = vi
+      @aw_vj = vj
+      @aw_at = at
+      @aw_aid = aid
+      AnilWeb.tiles_stat(:completo)
+    end
   end
 end

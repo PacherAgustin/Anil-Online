@@ -286,7 +286,14 @@ jobs:
           mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
           # .zip del juego de prueba "como lo sube el usuario" (no se publica: solo para esta prueba)
           which ruby zip || (sudo apt-get update && sudo apt-get install -y ruby zip)
-          ruby ../test-game/build.rb "$RUNNER_TEMP/prueba.mkxpz" "$RUNNER_TEMP/anil-prueba-subir.zip"
+          # Con el TilemapRenderer oficial de Essentials v21.1 (bajado de su repositorio, fuera del repo y
+          # del sitio) para comparar el dibujo original con los tiles rápidos de la precarga
+          mkdir -p "$RUNNER_TEMP/essentials-v21.1"
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/essentials-v21.1/001_TilemapRenderer.rb" \
+            "https://raw.githubusercontent.com/Maruno17/pokemon-essentials/v21.1/Data/Scripts/006_Map%20renderer/001_TilemapRenderer.rb"
+          echo "5ccca09476a6843bcda02bfd384b6d7efa9e101877541a0161a408c8a5cada01  $RUNNER_TEMP/essentials-v21.1/001_TilemapRenderer.rb" | sha256sum -c
+          ANIL_TILEMAP_OFICIAL="$RUNNER_TEMP/essentials-v21.1/001_TilemapRenderer.rb" \
+            ruby ../test-game/build.rb "$RUNNER_TEMP/prueba.mkxpz" "$RUNNER_TEMP/anil-prueba-subir.zip"
           # Versión "del tamaño de Añil": el mismo juego + 26 000 archivos de relleno (mide cuánto tarda en abrir)
           python3 -I - "$RUNNER_TEMP/anil-prueba-subir.zip" "$RUNNER_TEMP/anil-prueba-grande.zip" <<'PY'
           import shutil, sys, zipfile, os

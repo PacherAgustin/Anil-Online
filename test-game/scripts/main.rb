@@ -394,6 +394,14 @@ loop do
       "#{fr1} → #{fr0}"
     })
   end
+  # Tiles rápidos de la compatibilidad (sección 13): solo se prueban si el juego trae el
+  # TilemapRenderer oficial de Essentials v21.1, que el CI agrega al .zip privado (0_prueba_tiles.rb).
+  # Va en los primeros cuadros del 1er arranque: tarda unos segundos sin dibujar, y la prueba automática
+  # recién toca botones después de la primera línea de FPS.
+  if !$prueba_tiles && Graphics.frame_count > 4 && save[:boots] == 1
+    $prueba_tiles = true
+    anil_log("Tiles rápidos: #{PruebaTiles.run}")
+  end
 
   frames += 1
   now = anil_now
