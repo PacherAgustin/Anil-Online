@@ -169,7 +169,7 @@ async function bigSession(context, t0) {
   page.on("console", (m) => {
     const t = m.text();
     logs.push(t);
-    if (/\[zip\]|Carga:|Juego instalado|primer cuadro|❌|Path cache|\[juego\] FPS/.test(t)) console.log(`[grande ${((Date.now() - t0) / 1000).toFixed(1)}s] ${t}`);
+    if (/\[zip\]|Carga:|Juego instalado|primer cuadro|❌|⚠️|⏳|Path cache|\[juego\] FPS|Mount OPFS|RetroArch 1/.test(t)) console.log(`[grande ${((Date.now() - t0) / 1000).toFixed(1)}s] ${t}`);
   });
   try {
     await page.goto("http://localhost:8123/play.html?v=threaded");
@@ -177,12 +177,22 @@ async function bigSession(context, t0) {
     await page.setInputFiles("#file", BIG_ZIP);
     await page.waitForFunction(() => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"), null, { timeout: 900000, polling: 1000 });
     await page.click("#start");
-    for (let i = 0; i < 360 && !logs.some((l) => l.includes("[juego] FPS")); i++) await page.waitForTimeout(500);
+    const done = (l) => l.includes("[juego] FPS") || /se trabó al montar/.test(l);
+    for (let i = 0; i < 360 && !logs.some(done); i++) await page.waitForTimeout(500);
+    let stall = "";
+    if (!logs.some((l) => l.includes("[juego] FPS")) && logs.some((l) => /se trabó al montar/.test(l))) {
+      stall = " · ⚠️ el montaje de OPFS se trabó (recargó)";
+      await page.reload();
+      await page.waitForFunction(() => !document.getElementById("start").hidden, null, { timeout: 240000, polling: 500 });
+      await page.click("#start");
+      for (let i = 0; i < 360 && !logs.some((l) => l.includes("[juego] FPS")); i++) await page.waitForTimeout(500);
+    }
+    if (!logs.some((l) => l.includes("[juego] FPS"))) console.log("[grande] últimas líneas:\n" + logs.slice(-30).join("\n"));
     const copy = (logs.join("\n").match(/\[zip\] Copiado en ([\d.]+) s/) || [])[1];
     const cache = (logs.join("\n").match(/Carga: «Armando el índice[^»]*» tardó ([\d.]+) s/) || [])[1];
     const total = (logs.join("\n").match(/Carga: [^\n]*total ([\d.]+) s\)/g) || []).pop();
     const ok = logs.some((l) => l.includes("[juego] FPS"));
-    return `${ok ? "✅" : "❌"} juego con 26 000 archivos: copia ${copy ?? "?"} s · índice de archivos ${cache ?? "?"} s · ${total ?? "sin primer cuadro"}`;
+    return `${ok ? "✅" : "❌"} juego con 26 000 archivos: copia ${copy ?? "?"} s · índice de archivos ${cache ?? "?"} s · ${total ?? "sin primer cuadro"}${stall}`;
   } catch (e) {
     return "❌ juego con 26 000 archivos: " + String(e.message || e).split("\n")[0];
   } finally {
