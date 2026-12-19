@@ -609,6 +609,11 @@ Resumen de los errores 1–12 de arriba, como reglas:
   - Contador de FPS: cuenta los cuadros dibujados en cada `Graphics.update` (y los de transiciones entre
     updates); si el juego cambia `Graphics.frame_count` (Essentials lo hace al cargar la partida) el salto no
     cuenta. En el log del usuario aparecía «FPS 1510.1» por eso.
+  - **Verificado en el CI** (commit `89dc8f4`, run 50485227363): ✅ `Ruby 3.1 (File.exists?, Fixnum): OK sí`
+    (también `FileTest.exists?` y `5 =~ /x/`) y el plugin con `File.exists?` arranca; el log anota
+    `File.exists? (Ruby 3.1; en la web se imita) desde [Prueba Online] …` · ✅ botones ⏩ y Correr · ✅ 60 FPS
+    (chromium con hilos: 55–59 FPS, cuadros dobles 2–7 %) · ✅ chromium sin hilos · ✅ webkit sin hilos ·
+    ❌ webkit con hilos (esperable). El montaje de OPFS se trabó 3 veces y el vigía lo recuperó al recargar.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
