@@ -105,6 +105,11 @@ INFO << "Graphics.scale sin efecto: " + anil_check {
   raise "cambió a #{Graphics.scale}" unless Graphics.scale == s0
   "sigue en #{s0}"
 }
+# Ruby 3.2 quitó File.exists? (Añil lo usa en la escena de combate; escritorio trae Ruby 3.1)
+INFO << "Ruby 3.1 (File.exists?, Fixnum): " + anil_check {
+  raise "no" unless File.exists?("Game.ini") && Dir.exists?("Data") && 1.is_a?(Fixnum)
+  "sí"
+}
 INFO << "Leer: #{load_status}   Escribir: #{write_status}"
 
 def anil_log(msg)
@@ -153,9 +158,10 @@ ball_dx = save[:ball_dx] || 4
 
 stress = []
 stress_bitmap = make_block(16, 16, Color.new(200, 80, 200), Color.new(90, 20, 90))
-message = "Flechas: mover · mantener B: correr · Menú: guardar/cargar · A: elegir"
+message = "Flechas: mover · mantener Correr: correr · B o Menú: guardar/cargar · A: elegir"
 
-# --- Menú de pausa (como en Essentials: ACTION (Input::A, botón "Menú") abre, USE (C) elige, BACK (B) cierra) ---
+# --- Menú de pausa (como en Essentials v21: BACK (Input::B, botones "B" y "Menú") lo abre en el mapa y lo
+#     cierra, USE (C) elige; ACTION (Input::A, botón "Correr") mantenido = correr) ---
 MENU_ITEMS = ["Guardar partida", "Cargar partida", "300 sprites (prueba)", "Cerrar menú"]
 menu = Sprite.new
 menu.bitmap = Bitmap.new(260, MENU_ITEMS.size * 30 + 20)
@@ -257,7 +263,7 @@ loop do
       redraw = true
     end
   else
-    speed = Input.press?(Input::B) ? 8 : 4 # mantener B = correr (Essentials: can_run?)
+    speed = Input.press?(Input::A) ? 8 : 4 # mantener ACTION = correr (Essentials v21: can_run?)
     player.x -= speed if Input.press?(Input::LEFT)
     player.x += speed if Input.press?(Input::RIGHT)
     player.y -= speed if Input.press?(Input::UP)
@@ -265,7 +271,7 @@ loop do
     player.x = [[player.x, 0].max, 640 - 32].min
     player.y = [[player.y, 30].max, 480 - 32].min
     moving = Input.press?(Input::LEFT) || Input.press?(Input::RIGHT) || Input.press?(Input::UP) || Input.press?(Input::DOWN)
-    if Input.trigger?(Input::A) && !moving # Essentials: el menú no se abre caminando
+    if Input.trigger?(Input::B) && !moving # Essentials: BACK abre el menú, pero no caminando
       menu_index = 0
       draw_menu.call
       menu.visible = true
@@ -282,6 +288,15 @@ loop do
   if $prueba_hilo && !$prueba_hilo_visto
     $prueba_hilo_visto = true
     anil_log("Hilo con sleep (como Box Auto-Sort): #{$prueba_hilo} a los #{Graphics.frame_count} cuadros")
+  end
+  # Botones de la página: «⏩» (Input::L = AUX1, el turbo de Añil) y «Correr» (Input::A = ACTION)
+  if Input.trigger?(Input::L) && !$prueba_l
+    $prueba_l = true
+    anil_log("Botón ⏩ (Input::L, turbo de Añil): OK")
+  end
+  if Input.press?(Input::A) && !$prueba_correr
+    $prueba_correr = true
+    anil_log("Botón Correr (Input::A = ACTION): OK")
   end
 
   frames += 1

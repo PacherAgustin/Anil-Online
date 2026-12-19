@@ -1,0 +1,55 @@
+Parche propio de Añil Web para mkxp-z (se aplica en el CI con `git apply` después de 0001).
+Objetivo: que el juego corra en todos los refrescos de pantalla aunque el tiempo entre refrescos varíe un poco.
+core.cpp (retro_run): el core decide en cada llamada de RetroArch si corre un cuadro del juego según el tiempo
+acumulado. Con la regla estricta ("acumulado >= 1/frame_rate") y las variaciones normales del navegador
+(±1–2 ms a 60 Hz) se salteaba 1–3 cuadros por segundo: el mismo cuadro quedaba dos refrescos en pantalla (un
+tirón). Ahora alcanza con medio cuadro acumulado; el saldo puede quedar negativo, así que a la larga nunca corre
+más rápido que Graphics.frame_rate, y se limita a medio cuadro para no correr cuadros de golpe tras uno largo.
+
+diff --git a/src/core.cpp b/src/core.cpp
+--- a/src/core.cpp
++++ b/src/core.cpp
+@@ -200,6 +200,8 @@
+ static uint64_t frame_count;
+ static struct atomic<uint64_t> frame_time;
+ static uint64_t frame_time_remainder;
++// anil-web: signed frame-time balance for pacing with half a frame of tolerance (see retro_run).
++static int64_t anil_frame_balance;
+ static uint64_t retro_run_count;
+ 
+ extern const uint8_t mkxp_sandbox_dist_zip[];
+@@ -1437,6 +1439,7 @@
+     frame_count = 0;
+     frame_time = 0;
+     frame_time_remainder = 0;
++    anil_frame_balance = 0;
+     retro_run_count = 0;
+ 
+     while (!sb().run<struct init>().has_value());
+@@ -1538,10 +1541,24 @@
+     }
+     assert(mkxp_retro::sandbox.has_value() == shared_state_initialized.load_relaxed());
+ 
+-    bool should_render = mkxp_retro::sandbox.has_value() && (frame_count == 0 || frame_time_remainder >= (uint64_t)frame_time_callback.reference);
++    // anil-web: pacing with half a frame of tolerance. The frontend's frame time deltas jitter
++    // around the display period (16.7 ms at 60 Hz, +-1-2 ms in a browser). With the strict
++    // "remainder >= reference" test, a slightly short delta skipped a game frame now and then
++    // (1-3 per second at 60 fps: a visible hitch). Now a game frame runs when at least half a
++    // frame of time is due; the balance can go below zero, so the long-run rate still never
++    // exceeds Graphics.frame_rate, and it is capped at half a frame so there is no catch-up burst.
++    const int64_t anil_ref = (int64_t)frame_time_callback.reference;
++    anil_frame_balance += (int64_t)frame_time_remainder;
++    frame_time_remainder = 0;
++    bool should_render = mkxp_retro::sandbox.has_value() && (frame_count == 0 || anil_frame_balance >= anil_ref / 2);
+ 
+     if (should_render) {
+-        frame_time_remainder %= (uint64_t)frame_time_callback.reference;
++        anil_frame_balance -= anil_ref;
++        if (anil_frame_balance > anil_ref / 2) {
++            anil_frame_balance = anil_ref / 2;
++        } else if (anil_frame_balance < -anil_ref) {
++            anil_frame_balance = -anil_ref;
++        }
+     }
+ 
+     if (!frame_time_callback_enabled) {

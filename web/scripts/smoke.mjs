@@ -127,7 +127,9 @@ async function session(context, query, t0, label, upload) {
       await page.waitForTimeout(400);
     };
     await press("right", 1000); // mover el cuadrado
-    await press("x"); // botón "Menú" (Input::A = ACTION de Essentials)
+    await press("l"); // botón «⏩» (turbo de Añil)
+    await press("x"); // botón «Correr»
+    await press("b"); // botones "B"/"Menú" (Input::B = BACK de Essentials: en el mapa abre el menú)
     await press("a"); // "Guardar partida"
     await page.waitForTimeout(5000); // dejar que se sincronicen las partidas
     const st = colorStats(await page.screenshot());
@@ -302,8 +304,10 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Espera sin cuadros \(System\.uptime\): OK/.test(a.logs) ? "✅" : "❌"} espera activa sin cuadros (${(a.logs.match(/Espera sin cuadros[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Hilo con sleep \(como Box Auto-Sort\): terminó/.test(a.logs) ? "✅" : "❌"} hilo con sleep (${(a.logs.match(/Hilo con sleep[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Cuadros por segundo \(syncToRefreshrate\): OK 60/.test(a.logs) && /\[anil-web\] cuadros por segundo: 60/.test(a.logs) ? "✅" : "❌"} 60 FPS como en escritorio (${(a.logs.match(/Cuadros por segundo \(sync[^\n]*/) || ["?"])[0]})`);
+    checks.push(`${/Ruby 3\.1 \(File\.exists\?, Fixnum\): OK sí/.test(a.logs) && /Ruby 3\.1 en los scripts \(en la web se imita\): File\/Dir\.exists\? ← [^\n]*\[Prueba Online\]/.test(a.logs) ? "✅" : "❌"} funciones de Ruby 3.1 (File.exists?…)`);
+    checks.push(`${/Botón ⏩ \(Input::L, turbo de Añil\): OK/.test(a.logs) && /Botón Correr \(Input::A = ACTION\): OK/.test(a.logs) ? "✅" : "❌"} botones ⏩ (turbo) y Correr`);
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
-    checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/) || ["?"])[0].slice(10, 90)})`);
+    checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} respaldar (${a.backup?.name || a.backup?.error})`);
     if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a game.mkxpz y abierto desde OPFS`);

@@ -42,8 +42,15 @@
         <button data-b="down" class="down">▼</button>
       </div>
       <div id="actions">
-        <!-- Como en Essentials: B mantenido = correr; "Menú" = tecla ACTION (Input::A, botón X de RetroArch) -->
-        <button data-b="x" class="menu">Menú</button>
+        <!-- Como en Essentials v21 (teclado de escritorio):
+             A = USE (aceptar, hablar) → botón A de RetroArch (Input::C)
+             B = BACK (cancelar; en el mapa abre el menú, como la X o Esc del teclado) → botón B (Input::B)
+             «Menú» = BACK también (en el mapa abre el menú)
+             «Correr» = ACTION mantenido (Input::A, botón X de RetroArch)
+             «⏩» = AUX1 (Input::L, botón L): el turbo propio de Añil (×1 → ×2 → ×2,5) -->
+        <button data-b="b" class="menu">Menú</button>
+        <button data-b="l" class="turbo" title="Velocidad (turbo de Añil)">⏩</button>
+        <button data-b="x" class="run">Correr</button>
         <button data-b="b" class="b">B</button>
         <button data-b="a" class="a">A</button>
       </div>

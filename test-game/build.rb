@@ -45,6 +45,8 @@ plugin_code = <<~'RUBY'
     caller(1, 1).first.to_s
   end
   PRUEBA_CALLER = prueba_caller_interno
+  # Como la escena de combate de Añil: File.exists? (Ruby 3.1; Ruby 3.2 lo quitó)
+  PRUEBA_EXISTS = File.exists?("Game.ini")
 RUBY
 plugins = [["Prueba Online", { name: "Prueba Online", version: "1.0", essentials: ["21.1"] },
             [["Plugins/Prueba Online/online.rb", Zlib::Deflate.deflate(plugin_code)]]]]

@@ -23,12 +23,14 @@
 #      Essentials, como la del cartel de error, no terminan nunca y el juego queda colgado).
 #   9. Marshal.load de un archivo lo lee entero de una vez (en la web cada lectura chica es una
 #      operación lenta del disco del sitio; un archivo de datos grande tardaba 40 s en el iPhone).
+#  11. Funciones que Ruby 3.2 quitó y los juegos todavía usan (en escritorio mkxp-z trae Ruby 3.1; la web,
+#      3.3): File.exists?, Dir.exists?, taint, Fixnum… Añil se cerraba en el primer combate por File.exists?.
 #  10. Ajustes para la web: los cuadros por segundo como en escritorio (mkxp.json), Graphics.scale
 #      sin efecto (achicaba la imagen), y en Essentials: sin las opciones de tamaño de pantalla, VSync
 #      y entrada de texto, y los textos (nombres, búsquedas) siempre con la grilla de letras.
 
 module AnilWeb
-  VERSION = "6"
+  VERSION = "7"
   @logged = {}
 
   def self.log(msg)
@@ -582,10 +584,12 @@ module AnilWeb
   LONG_FRAME = 0.1      # s: un cuadro más largo que esto es un tirón
   HAS_FRAME_COUNT = Graphics.respond_to?(:frame_count)
   @pf = nil
+  @up_calls = 0 # llamadas a System.uptime (las cuenta la sección 8)
 
   def self.perf_reset(t, fc)
-    @pf = { t0: t, fc0: fc, calls: 0, ruby: 0.0, ruby_max: 0.0, eng: 0.0, long: 0, nodraw: 0,
-            st0: t, sfc0: fc, last: nil }
+    fr = (Graphics.frame_rate rescue 60).to_f
+    @pf = { t0: t, fc0: fc, calls: 0, ruby: 0.0, ruby_max: 0.0, eng: 0.0, long: 0, nodraw: 0, double: 0,
+            double_gap: 1.5 / (fr > 0 ? fr : 60), up0: @up_calls, st0: t, sfc0: fc, last: nil }
   end
 
   # t1/t2: reloj real antes y después del update; fc1/fc2: Graphics.frame_count antes y después
@@ -596,7 +600,9 @@ module AnilWeb
       ruby = t1 - last
       pf[:ruby] += ruby
       pf[:ruby_max] = ruby if ruby > pf[:ruby_max]
-      pf[:long] += 1 if t2 - last > LONG_FRAME
+      gap = t2 - last
+      pf[:long] += 1 if gap > LONG_FRAME
+      pf[:double] += 1 if gap > pf[:double_gap] # (tardó 2 refrescos de pantalla o más)
     end
     pf[:eng] += t2 - t1
     pf[:calls] += 1
@@ -612,10 +618,11 @@ module AnilWeb
     dt = t2 - pf[:t0]
     return if dt < PERF_LOG_EVERY
     n = [pf[:calls], 1].max
-    log(format("FPS %.1f (objetivo %d) · Ruby %.1f ms por cuadro (máx %.0f) · motor %.1f ms · tirones (>%d ms) %d%s",
+    log(format("FPS %.1f (objetivo %d) · Ruby %.1f ms por cuadro (máx %.0f) · motor %.1f ms · cuadros dobles %d%% · " \
+               "tirones (>%d ms) %d · System.uptime %d por cuadro%s",
                (fc2 - pf[:fc0]) / dt, (Graphics.frame_rate rescue 0), pf[:ruby] * 1000 / n, pf[:ruby_max] * 1000,
-               pf[:eng] * 1000 / n, (LONG_FRAME * 1000).round, pf[:long],
-               pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
+               pf[:eng] * 1000 / n, (100.0 * pf[:double] / n).round, (LONG_FRAME * 1000).round, pf[:long],
+               (@up_calls - pf[:up0]) / n, pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
     last = pf[:last]
     perf_reset(t2, fc2)
     @pf[:last] = last
@@ -840,6 +847,14 @@ module AnilWeb
     "Process.clock_gettime" => /\bProcess\.clock_gettime\b/,
   }.freeze
 
+  # Lo que Ruby 3.2 quitó (la sección 11 lo vuelve a poner)
+  OLD_RUBY_PATTERNS = {
+    "File/Dir.exists?" => /\b(?:File|Dir|FileTest)\.exists\?/,
+    "taint/trust" => /\.(?:un)?(?:taint|trust)\b|\.(?:tainted|untrusted)\?/,
+    "Fixnum/Bignum" => /\b(?:Fixnum|Bignum)\b/,
+    "Random::DEFAULT" => /\bRandom::DEFAULT\b/,
+  }.freeze
+
   def self.kappa(s)
     s = s.to_s
     s.empty? ? s : s[0].upcase + s[1..-1]
@@ -882,6 +897,7 @@ module AnilWeb
     reqs = {}
     apis = {}
     uses = Hash.new { |h, k| h[k] = [] }
+    old = Hash.new { |h, k| h[k] = [] }
     bytes = 0
     sections.each do |label, z|
       code = (Zlib::Inflate.inflate(z) rescue nil)
@@ -892,6 +908,7 @@ module AnilWeb
       code.scan(/^[ \t]*require[ \t(]+["']([^"'\n]+)["']/) { |m| (reqs[utf8(m[0])] ||= []) << label }
       code.scan(/Win32API\.new\(\s*["']([^"'\n]+)["']\s*,\s*["']([^"'\n]+)["']/) { |m| (apis[[utf8(m[0]), utf8(m[1])]] ||= []) << label }
       USE_PATTERNS.each { |name, re| uses[name] << label if code =~ re }
+      OLD_RUBY_PATTERNS.each { |name, re| old[name] << label if code =~ re }
     end
     log(format("scripts del juego: %d secciones + %d plugins (%d archivos), %.1f MB de código, revisados en %.1f s",
                nmain, names.size, sections.size - nmain, bytes / 1048576.0, wall - t))
@@ -909,6 +926,9 @@ module AnilWeb
     end
     unless uses.empty?
       log("usos a revisar: " + uses.map { |name, w| "#{name} ← #{where(w)}" }.join(" · "))
+    end
+    unless old.empty?
+      log("Ruby 3.1 en los scripts (en la web se imita): " + old.map { |name, w| "#{name} ← #{where(w)}" }.join(" · "))
     end
     missing = apis.reject { |(dll, func), _| win32_imitated?(dll, func) }
     log("Win32API usadas: #{apis.size}, sin imitar: #{missing.size}")
@@ -1240,6 +1260,7 @@ module AnilWeb
   @up_extra = 0.0
 
   def self.uptime(o)
+    @up_calls += 1
     if o != @up_o
       @up_o = o
       @up_n = 0
@@ -1465,3 +1486,70 @@ module Graphics
 end
 
 AnilWeb.apply_frame_rate
+
+# ---------------------------------------------------------------------------------------------
+# 11. Funciones que Ruby 3.2 quitó (escritorio: Ruby 3.1; web: Ruby 3.3)
+#    En Ruby 3.1 existían (con aviso de "obsoleto") y los juegos de Essentials las siguen usando:
+#    p. ej. Añil, en la escena de combate (File.exists? al buscar el fondo) → el juego se cerraba en el
+#    primer combate. Acá vuelven con el mismo comportamiento que en 3.1. La primera vez que se usa cada
+#    una desde un lugar se anota en el log (hasta 20 avisos).
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  @old_ruby_notes = 0
+
+  def self.old_ruby(what)
+    return if @old_ruby_notes >= 20 || @in_hook
+    @old_ruby_notes += 1
+    note_call("#{what} (Ruby 3.1; en la web se imita)", 4)
+  end
+end
+
+class << File
+  unless method_defined?(:exists?)
+    def exists?(path)
+      AnilWeb.old_ruby("File.exists?")
+      exist?(path)
+    end
+  end
+end
+
+class << Dir
+  unless method_defined?(:exists?)
+    def exists?(path)
+      AnilWeb.old_ruby("Dir.exists?")
+      exist?(path)
+    end
+  end
+end
+
+module FileTest
+  unless respond_to?(:exists?)
+    def self.exists?(path)
+      AnilWeb.old_ruby("FileTest.exists?")
+      exist?(path)
+    end
+  end
+end
+
+module Kernel
+  # (taint/trust no hacían nada desde Ruby 2.7)
+  %i[taint untaint trust untrust].each do |m|
+    define_method(m) { self } unless method_defined?(m)
+  end
+  %i[tainted? untrusted?].each do |m|
+    define_method(m) { false } unless method_defined?(m)
+  end
+end
+
+class Object
+  # En 3.1, `objeto =~ algo` daba nil para cualquier objeto que no lo definiera (p. ej. un número)
+  unless method_defined?(:=~)
+    def =~(_other)
+      nil
+    end
+  end
+end
+
+Object.const_set(:Fixnum, Integer) unless Object.const_defined?(:Fixnum)
+Object.const_set(:Bignum, Integer) unless Object.const_defined?(:Bignum)
+Random.const_set(:DEFAULT, Random) unless Random.const_defined?(:DEFAULT, false)

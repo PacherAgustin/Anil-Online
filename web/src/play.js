@@ -788,11 +788,13 @@ async function main() {
         log_verbosity: true,
         libretro_log_level: 1,
         frontend_log_level: 1,
-        fps_show: true,
+        fps_show: false, // (no se ve en la web y cuesta un poco por cuadro: los FPS los muestra la barra de arriba)
         input_player1_a: "z", // Input::C = USE en Essentials (aceptar)
-        input_player1_b: "x", // Input::B = BACK (cancelar; mantenido = correr)
-        input_player1_x: "s", // Input::A = ACTION (abre el menú de pausa) → botón "Menú"
+        input_player1_b: "x", // Input::B = BACK (cancelar; en el mapa abre el menú) → botones "B" y "Menú"
+        input_player1_x: "s", // Input::A = ACTION (mantenido: correr) → botón "Correr"
         input_player1_y: "a", // Input::X
+        input_player1_l: "q", // Input::L = AUX1: turbo de Añil → botón "⏩"
+        input_player1_r: "w", // Input::R = AUX2
         input_player1_l2: "ctrl",
         input_player1_r2: "rshift", // Input::SHIFT (correr)
         input_player1_start: "alt", // Input::ALT
