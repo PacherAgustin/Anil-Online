@@ -306,8 +306,8 @@ end
 # en el log («tirón de … ms en …: load_data 1 (…)»).
 tiron = anil_check {
   raise "la precarga no lo tiene" unless defined?(AnilWeb) && AnilWeb.respond_to?(:lf_end)
+  Graphics.update # (este cuadro puede anotar el tirón de la prueba de tiles de antes)
   AnilWeb.instance_variable_set(:@lf_t, -10.0) # (como mucho una línea por segundo: que esta no se saltee)
-  Graphics.update
   n0 = AnilWeb.instance_variable_get(:@lf_n)
   w = AnilWeb.wall # (el reloj monotónico no avanza dentro de un cuadro en el motor web)
   load_data("Data/PluginScripts.rxdata")
