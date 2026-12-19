@@ -309,9 +309,9 @@ tiron = anil_check {
   AnilWeb.instance_variable_set(:@lf_t, -10.0) # (como mucho una línea por segundo: que esta no se saltee)
   Graphics.update
   n0 = AnilWeb.instance_variable_get(:@lf_n)
-  w = anil_now
+  w = AnilWeb.wall # (el reloj monotónico no avanza dentro de un cuadro en el motor web)
   load_data("Data/PluginScripts.rxdata")
-  nil while anil_now - w < 0.2
+  nil while AnilWeb.wall - w < 0.2
   Graphics.update
   raise "no lo anotó" unless AnilWeb.instance_variable_get(:@lf_n) == n0 + 1
   "anotado"
