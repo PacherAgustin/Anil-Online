@@ -2,9 +2,9 @@
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
 > Estado actual: **Etapas 2+3 unidas (pedido del usuario, 18-dic-2026)**: Añil v4.14 se sube desde el iPhone
-> (.zip de 604 MB → OPFS) y se juega con el motor con hilos. **Compatibilidad v10 publicada (19-dic-2026)**:
-> el log anota en qué se va el tiempo de cada tirón (p. ej. al cambiar de ruta).
-> Esperando la **undécima prueba** del usuario (ver la sección 6).
+> (.zip de 604 MB → OPFS) y se juega con el motor con hilos. **Compatibilidad v11 publicada (19-dic-2026)**:
+> el Pokémon que te sigue ya no se queda quieto cuando corrés con el turbo.
+> Esperando la **duodécima prueba** del usuario (ver la sección 6).
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -748,6 +748,49 @@ Resumen de los errores 1–12 de arriba, como reglas:
     hilos (esperable). Dos tropiezos de la prueba en el camino: el reloj monotónico de Ruby no avanza dentro
     de un cuadro (la espera de 0,2 s del juego de prueba no terminaba: se usa `AnilWeb.wall`), y el límite de
     una línea por segundo salteaba el tirón provocado justo después de la prueba de tiles.
+- **Undécima prueba con Añil** (sitio `cab2de6`, compatibilidad v10, iPhone iOS 18.7, con hilos, 60 Hz):
+  **«Sinceramente está funcionando de maravilla. Cuando está en velocidad x3 y corro, el pokemon que me está
+  siguiendo se queda en un lugar hasta que dejo de correr y camino y vuelve a mi lado»**. Log (~35 min):
+  - Mapas comunes (23–40 eventos): FPS 55–59 · Ruby 3,4–9 ms por cuadro · motor 10–12 ms. Mapas de 71–83
+    eventos: Ruby 8–19 ms (personajes lo que más pesa) y FPS 41–50. Combates bien.
+  - **Tirones al cambiar de mapa**: 250–670 ms. Casi todo es `Spriteset_Map.new` (130–310 ms): cargar
+    tileset/autotiles 9 veces (100–230 ms; después de cada traslado se cargan de nuevo), imágenes 9–30
+    (120–300 ms, adentro: tiles, seguidores `Graphics/Characters/Followers/…`, transiciones) y
+    `Sprite_Character.new` 26–50 (35–200 ms). `Game_Map#setup`, `load_data` y el `$map_factory` pesan poco
+    (5–27 ms). Uno de 205 ms fue del motor (172 ms), no de Ruby.
+  - **Turbo de Añil** (`425_Turbo.rb`): después de cambiar de velocidad, su `Graphics.update` hace
+    `Bitmap.new("Graphics/Pictures/TurboN")` (leer y decodificar el archivo) **en cada cuadro durante 150
+    cuadros** para mostrar el cartel: ~+144 imágenes cargadas por cada cambio. Candidato a arreglar.
+  - Al pasar la app a segundo plano: `InvalidStateError: Failed to start the audio device` (Safari no deja
+    reanudar el audio sin tocar la pantalla; el juego siguió bien al volver). Solo se anota.
+  - **Causa del acompañante quieto**: Añil corre a velocidad 5,5 (un paso = 0,044 s del juego; caminar, 3,5 =
+    0,177 s) y el turbo multiplica `System.uptime` (`SPEEDUP_STAGES = [1, 2, 2.5]`; «x3» en pantalla = x2,5):
+    un paso corriendo dura **17,7 ms reales**. `Game_Character#update` empieza el paso (`update_command`) y lo
+    avanza (`update_move`) en el mismo update; si el cuadro dura más de 17,7 ms el paso empieza y termina ahí
+    mismo. `Game_Player#update` solo llama a `move_followers` si al final del update el jugador `moving?` →
+    el acompañante no recibe la orden. En escritorio el cuadro dura 16,7 ms justos (2 cuadros por paso); en la
+    web el tiempo de cada cuadro varía (16–18 ms, 33 ms en un cuadro doble). Caminando (pasos de varios
+    cuadros) vuelve a recibir órdenes y `fancy_moveto` lo teletransporta al lado.
+- **Compatibilidad v11** (acompañante con turbo):
+  - **Sección 15**: si en un `Game_Player#update` empezó un paso (`increase_steps`) que ya terminó, justo antes
+    de actualizar a los acompañantes (`Game_FollowerFactory#update`) se llama a `move_followers` y se vuelven
+    a mostrar los acompañantes ocultos tras cruzar una puerta (lo mismo que Essentials hace con un paso en
+    curso). La velocidad del jugador no cambia; con pasos de más de un cuadro no hace nada. El estado va en
+    el módulo `AnilWeb` (nada nuevo en la partida guardada). La línea `[anil-web] mapa …` agrega
+    `· pasos de un solo cuadro N` cuando pasó.
+  - **Simulación local con los scripts reales de Añil** (Ruby 3.3 nativo; `049`–`054`, Following Pokemon EX,
+    el `Game_FollowerFactory#update` de Marin Side Stairs; mapa, entrada y reloj falsos; 240 cuadros
+    corriendo a la derecha): sin el arreglo, turbo x2,5 con cuadros de 18 ms → el jugador avanza 235 casillas
+    y **el acompañante queda a 236** (no se movió nunca); con cuadros de 16,7 ± 2 ms queda hasta 4 casillas
+    atrás. Con el arreglo: **siempre a 1 casilla**, el jugador avanza lo mismo. Sin turbo o con cuadros de
+    16,7 ms justos: igual con y sin el arreglo (0 pasos de un solo cuadro).
+  - Prueba: el juego de prueba imita `Game_Player#update` / `Game_FollowerFactory` de Essentials y revisa
+    que un paso de un cuadro dé 1 orden, uno de varios cuadros 1 (no 2) y sin paso 0 (`Acompañante con
+    turbo: OK 1 orden por paso`).
+  - **Verificado en el CI** (commit `0e36031`, run 50529598201): ✅ `acompañante con turbo` en chromium con y
+    sin hilos (con el .zip subido, juego de prueba con y sin memoria propia) y webkit sin hilos · ✅ todo lo
+    anterior (tiles rápidos, tirones, teclas, B/Menú, modo ahorro, perfil, respaldar/importar); ❌ webkit con
+    hilos (esperable).
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -775,12 +818,15 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Undécima prueba del usuario** (compatibilidad v10): las líneas `tirón de … ms` al pasar de una ruta a
-  otra y al entrar/salir de edificios, y las líneas `[anil-web] mapa …` en el mapa de 81 eventos a 60.
-- **Tirones al cambiar de ruta**: con las líneas `tirón de …` decidir qué atacar. Candidatos: que el
-  `MapFactory` no vuelva a cargar con `load_data` un mapa que acaba de soltar (recordar los últimos), que las
-  huellas (Marin's Footprints) no lean `steps*.png` del disco en cada paso (cargarlas una vez), y no vaciar
-  toda la caché de imágenes en cada traslado (`RPG::Cache.clear`) si la memoria alcanza.
+- **Duodécima prueba del usuario** (compatibilidad v11): correr con turbo x3 y ver que el Pokémon que sigue
+  al jugador no se quede atrás (líneas `acompañante: …` y `pasos de un solo cuadro N` en el log).
+- **Tirones al cambiar de mapa** (250–670 ms, ver la undécima prueba): lo que pesa es `Spriteset_Map.new`:
+  cargar tileset/autotiles (100–230 ms), imágenes y `Sprite_Character.new`. Candidatos, midiendo **dentro
+  del motor**: no vaciar toda la caché de imágenes en cada traslado (`RPG::Cache.clear`) si la memoria
+  alcanza (los tilesets y seguidores se volverían a usar sin leerlos), que las huellas (Marin's Footprints)
+  no lean `steps*.png` del disco en cada paso, y recordar los últimos mapas que soltó el `MapFactory`.
+- **Cartel del turbo**: `425_Turbo.rb` carga `Graphics/Pictures/TurboN` de archivo en cada cuadro durante 150
+  cuadros después de cambiar de velocidad (~144 imágenes de más): cargarlo una vez y reusarlo.
 - **Mapa de 81 eventos a ~50 FPS** (Ruby 9–11 ms, motor ~10 ms): lo que pesa es el **Ruby** de Añil (las
   llamadas simples al motor son baratas, ver la capa descartada en la compatibilidad v10). Ideas, siempre
   midiendo **dentro del motor** antes de publicar: reemplazos equivalentes de métodos de Añil que hacen
@@ -829,14 +875,14 @@ Memoria del juego de prueba: 128 → 184 MB.
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario (undécima prueba, compatibilidad v10: el juego ya está guardado en el iPhone, así que
-alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v10`, recargar otra vez).
-Qué mirar (esta versión solo agrega mediciones; el juego tiene que verse y andar igual que en la v9):
-- **Pasar varias veces de una ruta a otra** y **entrar/salir de un edificio**: en el log aparecen líneas
-  `[anil-web] tirón de … ms en …` que dicen en qué se fue el tiempo de cada bajón (mapas, imágenes,
-  load_data, música…). Mandar el log entero.
-- Caminar ~1 minuto por el **mapa de 81 eventos** con «Modo ahorro» en **«No»** (líneas `[anil-web] mapa …` y
-  los FPS de arriba), y un combate.
+Cómo prueba el usuario (duodécima prueba, compatibilidad v11: el juego ya está guardado en el iPhone, así
+que alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v11`, recargar otra vez).
+Qué mirar:
+- **Correr con el turbo en x3** (y en x2) un buen rato por varias rutas y pueblos, entrar y salir de edificios:
+  el Pokémon que te sigue tiene que ir siempre detrás, sin quedarse quieto ni aparecer de golpe al lado.
+- Lo de siempre: que todo lo demás ande igual que en la v10 (combates, menús, guardar).
+- Mandar el log entero: debería tener `[anil-web] acompañante: …` y, en las líneas `[anil-web] mapa …`,
+  `pasos de un solo cuadro N` cuando corriste con turbo.
 Pasos si hay que volver a cargar el juego:
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
