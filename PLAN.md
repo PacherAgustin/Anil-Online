@@ -935,6 +935,9 @@ Memoria del juego de prueba: 128 → 184 MB.
   CI que ya había aparecido (run 50529598201: en el juego grande; este run: también en el .zip subido, que
   al recargar arrancó); ese camino no cambió en esta etapa. Si se vuelve frecuente: investigar el montaje
   de OPFS del core (en el iPhone nunca pasó).
+- **Verificado en el CI y publicado** (commit `fc022c8`, run 50550563535, con los FPS al lado de la ✕ y su
+  color): ✅ todas las variantes (incluido el juego de prueba con hilos: la traba de OPFS del run anterior
+  fue intermitente) y ✅ los chequeos nuevos; ❌ solo webkit con hilos (esperable).
 
 ### Variante elegida para las etapas siguientes: **threaded + OPFS**
 - **Rendimiento**: en el iPhone mantiene **60 FPS con 300 sprites**; unthreaded baja a ~48 FPS (todo el
