@@ -527,6 +527,49 @@ Resumen de los errores 1–12 de arriba, como reglas:
     ✅ `HTTPLite::JSON` lee el `mkxp.json` con comentarios (`vsync=true`), ✅ `load_data` de 2 MB en 0.66–0.84 s
     (threaded/OPFS) y 1.2 s (unthreaded, desde memoria: o sea que ese tiempo ya es casi todo CPU de Ruby, no
     lectura). Todo lo demás igual (webkit threaded ❌ esperable; el montaje de OPFS se trabó una vez y recargó).
+- **Sexta prueba con Añil** (sitio `08cca58`, compatibilidad v5): **el juego arranca** (revisión de scripts 3.8 s,
+  `PkmnAnimations.rxdata` 2.3 s en vez de 41.5 s, primer cuadro a los 14.3 s; memoria 541 MB). Problemas:
+  1. «Tamaño Pantalla» achica la imagen cada vez más: `Graphics.scale=` en el motor web llama a `request_resize`
+     y cambia el tamaño de la imagen que sale del motor (RetroArch no lo acompaña).
+  2. No se puede poner nombre: con «Entrada de Texto: Teclado» (valor por defecto de Añil) Essentials usa
+     `Input.gets`, y el core libretro **descarta los caracteres** del teclado (solo guarda qué tecla está
+     apretada). Lo mismo con `pbFreeText` (buscar en la PC, en la Bolsa y la Pokédex, regalo misterioso): sin
+     teclado físico el juego queda esperando para siempre.
+  3. «VSync» reescribe `mkxp.json` (en la carpeta de partidas: persiste) y cierra el juego con `Kernel.exit!`
+     para "reiniciar". Además la regla de Añil deja **dos comas seguidas** (`"syncToRefreshrate": false,,`) →
+     `HTTPLite::JSON::ParserError … (posición 985)` en el arranque siguiente (atrapado por el juego).
+  4. Se siente a 10–15 FPS. El log decía `FPS 39.6–39.9 (objetivo 40)`: el motor web usa 40 (RGSS1) e ignora
+     `syncToRefreshrate`/`fixedFramerate` de `mkxp.json` (en escritorio Añil corre a 60). El contador de la v5
+     medía con el reloj del motor, y además aparecían `FPS 2148` en los bucles entre `Graphics.freeze` y
+     `transition` (`Graphics.update` vuelve sin dibujar). RetroArch tiene `fps_show` pero no se ve en pantalla.
+- **Compatibilidad v6**:
+  - **Cuadros por segundo como en escritorio**: se lee `mkxp.json` del juego (`syncToRefreshrate: true` → 60;
+    `fixedFramerate` → ese número; si el JSON está roto se buscan las dos claves a mano) y se fija
+    `Graphics.frame_rate`; si un script lo cambia se ignora (en escritorio, con esas opciones, tampoco cambia la
+    velocidad real).
+  - `Graphics.scale=` y `Graphics.resize_window` **sin efecto** (la página ya ajusta la imagen a la pantalla).
+  - Essentials, después de cargar los scripts (se revisa en los cuadros 1, 30, 120 y 600): se **quitan del menú**
+    «Tamaño Pantalla», «VSync» y «Entrada de Texto» (`MenuHandlers.remove`); `PokemonSystem#update_vsync` no hace
+    nada; **escribir texto usa la grilla de letras** (`PokemonEntryScene.new` → `PokemonEntryScene2`, y
+    `pbFreeText`/`pb_free_text_with_on_input` → `pbEnterText` con el texto del mensaje como título).
+  - El lector de JSON5 ignora comas dobles en objetos (el `mkxp.json` que dejó la opción VSync vuelve a leerse).
+  - **FPS reales**: por cada `Graphics.update` se mide con el reloj real el tiempo de Ruby (desde el update
+    anterior) y el del motor (dentro del update); los cuadros se cuentan con `Graphics.frame_count` (incluye
+    transiciones). Cada 1 s va a la página (línea `»p`, no se guarda) y se muestra **arriba a la izquierda**
+    («58 FPS / 60», en rojo si baja del 75 %); cada 10 s al log: `FPS 58.9 (objetivo 60) · Ruby 9.1 ms por cuadro
+    (máx 40) · motor 7.8 ms · tirones (>100 ms) 0 · updates sin cuadro N`. La página anota los **Hz de la
+    pantalla** (requestAnimationFrame; Safari en bajo consumo baja a 30).
+  - Menos costo por cuadro: `System.uptime` mira el reloj real una vez por cuadro y luego cada 64 llamadas (el reloj
+    real del motor hace `gmtime`+`mktime` en cada lectura); después de 25 excepciones solo se cuentan.
+  - Juego de prueba: `mkxp.json` con `"syncToRefreshrate": true` y `Graphics.frame_rate = 40` en `main.rb` (debe
+    quedar en 60), `Graphics.scale = 2` sin efecto. La prueba automática verifica eso y el FPS de la barra.
+  - **Verificado en el CI** (commit `8467118`, run 50446074184): ✅ `Cuadros por segundo (syncToRefreshrate): OK 60`
+    (y el log: `Graphics.frame_rate = 40: se mantiene 60`), ✅ `Graphics.scale sin efecto: OK sigue en 1.0`,
+    ✅ barra «60 FPS / 60» y log `FPS 59.7 (objetivo 60) · Ruby 0.3 ms por cuadro (máx 6) · motor 16.4 ms ·
+    tirones (>100 ms) 0` en chromium threaded (con y sin .zip subido); unthreaded y webkit unthreaded también ✅
+    (en el CI la primera ventana de 10 s incluye el arranque lento: 28–44 FPS; después ~57–60). Todo lo demás igual
+    (webkit threaded ❌ esperable; el montaje de OPFS se trabó una vez y el vigía recargó). Las opciones quitadas,
+    la grilla de letras y `update_vsync` se probaron con un Essentials simulado (no hay Essentials en el CI).
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -554,8 +597,12 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Sexta prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v5): tiempo de `PkmnAnimations.rxdata`
-  y de toda la carga, si llega a la pantalla de título; si aparece un error, el cartel y el log.
+- **Séptima prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v6): poner nombre con la grilla,
+  llegar al mapa, FPS de la barra en el título, en el mapa y en combate, y las líneas `[anil-web] FPS …` del log.
+- Si el FPS real queda bajo (Ruby > 16 ms por cuadro en el iPhone): ver qué scripts pesan (DBK Animated Pokémon,
+  Dynamic Darkness, clima…) y si conviene bajar el objetivo o aliviar el motor.
+- Teclado de verdad para escribir: parche del core para pasar los caracteres de libretro a `Input.gets`
+  (`retro_keyboard_callback` ya recibe `character`) + un campo de texto de la página que abra el teclado del iPhone.
 - Si las lecturas de imágenes/sonido (lado C++ del motor) también resultan lentas: parche del motor para no
   descartar el búfer en cada lectura (p. ej. `PHYSFS_setBuffer` en los archivos que abre `wasi.cpp`, o no hacer
   `PHYSFS_seek` si ya está en esa posición).
@@ -590,8 +637,12 @@ Memoria del juego de prueba: 128 → 184 MB.
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario (sexta prueba, compatibilidad v5: el juego ya está guardado en el iPhone, así que
-alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v5`, recargar otra vez):
+Cómo prueba el usuario (séptima prueba, compatibilidad v6: el juego ya está guardado en el iPhone, así que
+alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v6`, recargar otra vez).
+Qué mirar: arriba a la izquierda aparecen los **FPS** («58 FPS / 60»); en Opciones ya no están «Tamaño
+Pantalla», «VSync» ni «Entrada de Texto» (a propósito); el nombre se escribe con la **grilla de letras**
+(cruceta + A elige la letra, B borra, «Menú» salta a «OK» y A confirma). Reportar los FPS en el título, el mapa y un combate, y el log.
+Pasos si hay que volver a cargar el juego:
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».
