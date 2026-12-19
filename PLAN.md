@@ -1,10 +1,10 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapas 2+3 unidas (pedido del usuario, 18-dic-2026)**: Añil v4.14 se sube desde el iPhone
-> (.zip de 604 MB → OPFS) y se juega con el motor con hilos. **Compatibilidad v11 publicada (19-dic-2026)**:
-> el Pokémon que te sigue ya no se queda quieto cuando corrés con el turbo.
-> Esperando la **duodécima prueba** del usuario (ver la sección 6).
+> Estado actual: **Etapas 2+3 cerradas (19-dic-2026)**: Añil v4.14 se sube desde el iPhone (.zip de 604 MB →
+> OPFS) y se juega con el motor con hilos. En la duodécima prueba (compatibilidad v11) el usuario dijo
+> «Yo creo que está todo bien ya». **Próxima: Etapa 4 (controles y pantalla)**, esperando el OK del usuario
+> (ver la sección 6).
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -156,7 +156,7 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   `HTTPLite` falso, etc.
 - Medir rendimiento y memoria en el iPhone.
 
-### Etapa 3 — Añil (unida a la 2)
+### Etapa 3 — Añil (unida a la 2; cerradas las dos el 19-dic-2026)
 - Botón "Subir juego" (`.zip/.rar/.7z`), descompresión en Worker con barra de progreso, guardado en OPFS.
 - Detectar versión de Essentials/Añil. "Reemplazar juego" sin tocar las partidas.
 - Partidas en OPFS + **Exportar / Importar** (.zip). Aviso si el almacenamiento no es persistente.
@@ -170,6 +170,13 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   iOS 18 que produce un "tick" háptico), sin zoom ni selección.
 - Aviso "Girá el teléfono" en vertical, zonas seguras (notch), PWA (manifest + meta de Apple) y guía
   de "Agregar a pantalla de inicio" que se muestra una vez.
+- **Ya hecho en las etapas 2+3**: cruceta en "+" que deja deslizar entre direcciones, A, B, «Menú», «Correr»,
+  ⏩ (turbo de Añil: x1/x2/x3 con su propio cartel) y W A S D; multitáctil (eventos de puntero), sin zoom ni
+  selección, zonas seguras (notch) y vertical con las teclas en una fila (no hace falta el aviso "Girá el
+  teléfono": en vertical se juega).
+- **Falta**: app en la pantalla de inicio (manifest, ícono, guía de una vez; ver la sección 6, por el
+  almacenamiento aparte), mover/agrandar/esconder botones (y guardar la disposición), vibración leve si se
+  puede, y mando físico por Bluetooth (mapear «Menú»).
 
 ### Etapa 5 — Retoques finales
 - Tamaño/posición/estilo en iPhone 14 Plus (926×428 pt en horizontal; notch a un costado).
@@ -791,6 +798,31 @@ Resumen de los errores 1–12 de arriba, como reglas:
     sin hilos (con el .zip subido, juego de prueba con y sin memoria propia) y webkit sin hilos · ✅ todo lo
     anterior (tiles rápidos, tirones, teclas, B/Menú, modo ahorro, perfil, respaldar/importar); ❌ webkit con
     hilos (esperable).
+- **Duodécima prueba con Añil** (sitio `746c789`, compatibilidad v11, iPhone iOS 18.7, con hilos, 58 Hz):
+  **«Yo creo que está todo bien ya»** → **Etapas 2+3 cerradas**. Log (~13 min: rutas, pueblo, Centro
+  Pokémon, combates contra entrenadores y salvajes, mochila, una evolución):
+  - **Acompañante ✅**: `pasos de un solo cuadro` 74, 16, 20 y 13 en las líneas `mapa` (corriendo con turbo);
+    el usuario no vio que se quedara atrás.
+  - FPS: mapa de 38–42 eventos 45–59 (Ruby 6–10 ms, motor 10–14 ms); mapas de 28–32 eventos 55–59;
+    combates 55–59; mochila 47–50.
+  - `Almacenamiento persistente (al abrir): no`: Safari puede borrar los datos de un sitio que no se abre en 7
+    días (juego y partidas); las apps agregadas a la pantalla de inicio no tienen esa regla → Etapa 4.
+  - **Tirones que quedan** (ninguno impide jugar; para más adelante, midiendo **dentro del motor**):
+    - **Limpieza de memoria de Ruby (GC)**: tirones de 1,0–1,5 s donde lo único anotado es `GC 3–4`
+      (después de la evolución, en el Centro Pokémon), y antes de los combates contra entrenadores 0,8–2,3 s
+      con `GC 1–7` y solo 48 ms de música medidos. En la web Ruby no puede medir el tiempo del GC; con ~540 MB
+      de memoria cada limpieza completa parece costar cientos de ms. Ideas: medirlo con el reloj real
+      alrededor de cada cuadro según `GC.stat(:major_gc_count)`, ajustar los límites del GC, o adelantar la
+      limpieza a una transición en negro.
+    - **Pokémon salvajes visibles** (Visible Overworld Wild Encounters): cuando aparece uno, tirones de
+      0,4–1,8 s (`Sprite_Character.new 1 · Game_Event.new 1`; el resto es Ruby sin medir + `GC 2–3`); en esos
+      ratos `on_frame_update` sube a 7–8,5 ms por cuadro.
+    - **Mochila** (Bag Screen with Party): carga `overlay_lv.png` del archivo una y otra vez (8–11 tirones
+      de 100–300 ms cada 10 s).
+    - **Después de los combates**: 470–500 ms con 58 imágenes (`Graphics/Pictures/expicon.png` muchas veces).
+    - **En combate**: tirones de ~210 ms con 170–190 ms dentro del motor (no Ruby), varios por combate
+      (¿`Graphics.snap_to_bitmap`, que en WebGL espera a la GPU? Sin confirmar).
+    - Cambio de mapa: como en la v10 (`Spriteset_Map.new` 250–280 ms; tiles 9 cargas, ~205 ms).
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -818,8 +850,9 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Duodécima prueba del usuario** (compatibilidad v11): correr con turbo x3 y ver que el Pokémon que sigue
-  al jugador no se quede atrás (líneas `acompañante: …` y `pasos de un solo cuadro N` en el log).
+- **Etapa 4** (controles y pantalla): ver la sección 6.
+- **Tirones de la duodécima prueba** (GC de Ruby, Pokémon salvajes visibles, mochila, `expicon.png`, ~190 ms
+  del motor en combate): ver arriba. Para la Etapa 5 o antes si molestan.
 - **Tirones al cambiar de mapa** (250–670 ms, ver la undécima prueba): lo que pesa es `Spriteset_Map.new`:
   cargar tileset/autotiles (100–230 ms), imágenes y `Sprite_Character.new`. Candidatos, midiendo **dentro
   del motor**: no vaciar toda la caché de imágenes en cada traslado (`RPG::Cache.clear`) si la memoria
@@ -871,19 +904,25 @@ Memoria del juego de prueba: 128 → 184 MB.
   funciones nuevas salvo que haga falta. El usuario confirmó (19-dic-2026) que casi no la usa: solo el motor
   con hilos. En la prueba automática se mantiene para que no se rompa, sin invertir más en ella.
 
-## 6. Próximo paso: **prueba de Añil v4.14 en el iPhone** (Etapas 2+3)
-Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
-Win32API, memoria, depuración solo con el log del iPhone).
+## 6. Próximo paso: **Etapa 4 — controles y pantalla** (esperando el OK del usuario)
+Modelo recomendado: **Opus, esfuerzo medio** (página, CSS y PWA; con cuidado por las rarezas de iOS: almacenamiento
+de las apps de la pantalla de inicio, service worker de aislamiento, gestos).
 
-Cómo prueba el usuario (duodécima prueba, compatibilidad v11: el juego ya está guardado en el iPhone, así
-que alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v11`, recargar otra vez).
-Qué mirar:
-- **Correr con el turbo en x3** (y en x2) un buen rato por varias rutas y pueblos, entrar y salir de edificios:
-  el Pokémon que te sigue tiene que ir siempre detrás, sin quedarse quieto ni aparecer de golpe al lado.
-- Lo de siempre: que todo lo demás ande igual que en la v10 (combates, menús, guardar).
-- Mandar el log entero: debería tener `[anil-web] acompañante: …` y, en las líneas `[anil-web] mapa …`,
-  `pasos de un solo cuadro N` cuando corriste con turbo.
-Pasos si hay que volver a cargar el juego:
+Plan propuesto (lo ya hecho está en la sección 4):
+1. **App en la pantalla de inicio**: manifest, ícono propio (sin nada de Pokémon), pantalla completa sin barras
+   de Safari y una guía de una vez («Compartir → Agregar a inicio»). Ventaja: iOS no borra sus datos a los 7
+   días sin uso y la pantalla queda más grande. **Ojo**: en iOS la app de la pantalla de inicio tiene su
+   **propio almacenamiento**, separado del de Safari → hay que elegir el .zip otra vez adentro de la app y
+   pasar las partidas con «💾 Respaldar» (en Safari) → «📥 Importar» (en la app). Probar que el aislamiento
+   (`crossOriginIsolated`, motor con hilos) siga andando en la app.
+2. **Editar controles**: un modo «✏️ Botones» para mover, agrandar/achicar y esconder cada botón (cruceta,
+   A, B, Menú, Correr, ⏩, W A S D), con transparencia ajustable; se guarda en el iPhone; «Restaurar».
+3. **Vibración leve** al tocar (si el truco del interruptor de iOS 18 funciona sin molestar; si no, se descarta).
+4. **Mando Bluetooth**: que los botones del mando lleguen al juego, incluido «Menú» (hoy Start = turbo).
+Qué tendría que probar el usuario al terminar: agregar la app al inicio, pasar el juego y las partidas, mover
+los botones a su gusto, y jugar un rato.
+
+Pasos si hay que volver a cargar el juego (versión actual, en Safari):
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».
