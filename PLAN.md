@@ -181,6 +181,10 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
 
 ### Etapa 5 — Retoques finales
 - Tamaño/posición/estilo en iPhone 14 Plus (926×428 pt en horizontal; notch a un costado).
+- **Pedido del usuario (19-dic-2026)**: al final de la Etapa 5 quitar de la pantalla del juego el texto
+  «threaded + OPFS» y el botón «Log» (ya no los va a necesitar). Propuesta para no quedarse sin diagnóstico
+  si algo falla más adelante: dejar una forma escondida de abrir el log (p. ej. mantener apretado el
+  contador de FPS 2 s). Preguntarle también si quiere quitar los MB de memoria de arriba.
 
 ---
 
@@ -893,6 +897,8 @@ Memoria del juego de prueba: 128 → 184 MB.
   el .zip (no se reanuda).
 
 ### Etapa 4 — hecho (rama `claude/epic-babbage-cmr7xa` → `main`)
+- **FPS al lado de la ✕** (pedido del usuario): en verde suave (`#6ee7a0`, 70 % de opacidad, letra de 12 px),
+  siempre verde (antes se ponía rojizo con pocos FPS).
 - **Botones** (pedido del usuario): sin «Correr» (B mantenido corre, como en Game Boy; la tecla Shift del motor
   sigue siendo `Input::A`), A y B de 60 → **68 px** (y letra de 20 px), y sin «💾 Respaldar» ni «📥 Importar»
   en la barra de arriba (quedan ✕, FPS y Log).
@@ -946,7 +952,8 @@ Modelo recomendado para seguir: **Opus, esfuerzo medio** (página, CSS y app de 
 
 Cómo prueba el usuario:
 1. **Botones** (en Safari, como siempre): recargar https://pacheragustin.github.io/Anil-web/ → «🎮 Mi juego» →
-   «▶ Jugar». Ya no están «Correr» ni «Respaldar»/«Importar»; A y B son un poco más grandes.
+   «▶ Jugar». Ya no están «Correr» ni «Respaldar»/«Importar»; A y B son un poco más grandes; los FPS están al
+   lado de la ✕, en verde suave.
 2. **Pantalla completa**: en el Inicio de la página (en Safari), la guía «📲 Pantalla completa»:
    1. «📤 Guardar mis partidas en Archivos» → «Guardar en Archivos».
    2. Compartir (cuadrado con flecha) → «Agregar a inicio» → «Agregar». Aparece el ícono «Añil» (añil, con una
