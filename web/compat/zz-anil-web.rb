@@ -32,9 +32,13 @@
 #      Game Boy), opción «Modo ahorro (web)» (30 cuadros por segundo) y perfil del mapa en el log.
 #  13. Tiles del mapa más rápidos: el mismo dibujo de Essentials v21.1, sin las llamadas al motor que no
 #      cambian nada (releer el mapa quieto, mover en x y en y cuando solo cambió uno, volver a borrar).
+#  14. Sprites sin llamadas repetidas al motor: asignar a un sprite el mismo valor que ya tiene, o leer
+#      un valor que no cambió, no cruza al motor (los personajes y sus sombras lo hacen en cada cuadro).
+#  15. Tirones: si entre dos cuadros pasan más de 100 ms, anota en el log en qué se fue el tiempo
+#      (load_data, imágenes, preparar mapas y sprites, música, limpieza de memoria de Ruby…).
 
 module AnilWeb
-  VERSION = "9"
+  VERSION = "10"
   @logged = {}
 
   def self.log(msg)
@@ -663,7 +667,10 @@ module Graphics
       t1 = AnilWeb.wall
       fc1 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 0
       r = anil_web_update(*args)
-      AnilWeb.perf_frame(t1, AnilWeb.wall, fc1, AnilWeb::HAS_FRAME_COUNT ? frame_count : 1)
+      t2 = AnilWeb.wall
+      fc2 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 1
+      AnilWeb.perf_frame(t1, t2, fc1, fc2)
+      AnilWeb.lf_end(t1, t2, fc1, fc2)
       AnilWeb.adjust_game_tick
       r
     end
@@ -1071,6 +1078,16 @@ module AnilWeb
     log(format("actividad a los %.0f s: ", t - START_WALL) + parts.join(" · "))
   end
 
+  # Lo que pasó desde el último Graphics.update (para explicar los tirones: sección 15)
+  # clave => [veces, segundos, último detalle]
+  @lf = {}
+  def self.lf_add(key, dt, detail = nil)
+    e = (@lf[key] ||= [0, 0.0, nil])
+    e[0] += 1
+    e[1] += dt
+    e[2] = detail if detail
+  end
+
   # Llamado desde los ganchos: cuenta y, si cargando, avisa a la página.
   def self.track(kind, what)
     return if @in_hook
@@ -1192,6 +1209,7 @@ module Kernel
       t = AnilWeb.wall
       r = anil_web_load_data(*args)
       dt = AnilWeb.wall - t
+      AnilWeb.lf_add(:datos, dt, args[0])
       AnilWeb.log(format("load_data %s tardó %.1f s", AnilWeb.short(args[0]), dt)) if dt > 1
       r
     end
@@ -1237,8 +1255,14 @@ if defined?(Bitmap)
   class Bitmap
     alias_method(:anil_web_initialize, :initialize) unless private_method_defined?(:anil_web_initialize)
     def initialize(*args)
-      AnilWeb.track(:bitmap, args[0]) if args[0].is_a?(String)
-      anil_web_initialize(*args)
+      return anil_web_initialize(*args) unless args[0].is_a?(String)
+      AnilWeb.track(:bitmap, args[0])
+      t = AnilWeb.wall
+      begin
+        anil_web_initialize(*args)
+      ensure
+        AnilWeb.lf_add(:imagenes, AnilWeb.wall - t, args[0])
+      end
     end
   end
 end
@@ -1470,7 +1494,8 @@ module AnilWeb
   end
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
-  ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile].freeze
+  ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
+                   long_frames].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -1809,6 +1834,7 @@ module AnilWeb
   def self.map_profile_flush
     mp = @mp
     st = tiles_stats_take
+    sp = respond_to?(:fast_sprites_take) ? fast_sprites_take : [0, 0]
     return unless mp[:frames] >= 30
     n = mp[:frames]
     ms = ->(k) { mp[k] * 1000 / n }
@@ -1819,6 +1845,10 @@ module AnilWeb
     if nt > 0
       pc = ->(k) { st[k] * 100 / nt }
       tiles = format(" · tiles rápidos: %d%% quietos, %d%% moviendo, %d%% completos", pc.(:quieto), pc.(:mover), pc.(:completo))
+    end
+    ns = sp[0] + sp[1]
+    if ns > 0
+      tiles += format(" · sprites: %d%% sin llamar al motor (%d llamadas por cuadro)", sp[0] * 100 / ns, sp[1] / n)
     end
     log(format("mapa (ms de Ruby por cuadro): total %.1f · eventos %.1f · sprites %.1f (personajes %.1f · tiles %.1f · " \
                "on_frame_update %.1f) · jugador %.1f · resto %.1f · %s eventos en el mapa · %d cuadros%s",
@@ -2199,6 +2229,517 @@ module AnilWeb
       @aw_at = at
       @aw_aid = aid
       AnilWeb.tiles_stat(:completo)
+    end
+  end
+end
+
+# ---------------------------------------------------------------------------------------------
+# 14. Sprites sin llamadas repetidas al motor
+#     Cada llamada a un Sprite (x=, y=, visible, src_rect.set, tone.set…) cruza del Ruby del
+#     sandbox al motor (corrutinas y varias llamadas de vuelta): es lo que más cuesta en el mapa.
+#     Essentials asigna todo en cada cuadro aunque no cambie, y las sombras de los personajes
+#     (Overworld Shadows EX) se actualizan en cada cuadro para todos los eventos del mapa, aunque
+#     estén fuera de la pantalla.
+#     Esta capa va directamente encima de los métodos del motor (debajo de cualquier método de los
+#     scripts, que siguen corriendo igual) y recuerda los valores de cada sprite:
+#     - asignar el mismo valor inmutable (número, true/false) que ya se le asignó: no llama al motor
+#       (el motor convierte igual los valores iguales y quedaría igual; sus propios setters ya
+#       ignoran el mismo valor);
+#     - leer: devuelve lo último que leyó del motor, o lo que el motor guarda al asignar un número
+#       entero/true/false (el mismo tipo y valor que daría el motor: comprobado en su código).
+#     Solo el propio setter cambia esos valores en el motor. Lo que el motor cambia por su cuenta
+#     borra lo recordado: src_rect al cambiar de bitmap, y las copias de src_rect=/tone=/color=.
+#     Los Rect/Tone/Color de cada sprite (y los Tone/Color creados con new) recuerdan su último set;
+#     los de ventanas, viewports y planos no se tocan. dispose borra todo (después, el motor da el
+#     error de siempre). Bitmap#width/height: el tamaño de un bitmap no cambia nunca.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  module FastSprite
+    # nombre => qué devuelve el motor después de asignar v (código Ruby; nil: no se sabe)
+    #   pos: entero guardado como float (exacto hasta 2^24); int: entero; norm: 0..255;
+    #   blend: 1, 2 o 0; bool: true/false; flt: float de 32 bits (exacto: múltiplos de 1/1024)
+    KIND = {
+      x: :pos, y: :pos, z: :int, ox: :int, oy: :int, zoom_x: :flt, zoom_y: :flt, angle: :flt,
+      mirror: :bool, bush_depth: :int, bush_opacity: :norm, opacity: :norm, blend_type: :blend,
+      visible: :bool
+    }.freeze
+    DERIVE = {
+      pos: "(Integer === v && v < 16777216 && v > -16777216) ? v : nil",
+      int: "(Integer === v) ? v : nil",
+      norm: "(Integer === v) ? (v < 0 ? 0 : (v > 255 ? 255 : v)) : nil",
+      blend: "(Integer === v) ? ((v == 1 || v == 2) ? v : 0) : nil",
+      bool: "v ? true : false",
+      flt: "if v == 0 then nil\n" \
+           "elsif Integer === v then (v < 16777216 && v > -16777216) ? v.to_f : nil\n" \
+           "elsif Float === v && v < 16384.0 && v > -16384.0 && (v * 1024.0) % 1.0 == 0.0 then v\n" \
+           "end"
+    }.freeze
+    SCALARS = KIND.keys.freeze
+    I_BMK = SCALARS.size * 2 # ¿se conoce el bitmap?
+    I_BMV = I_BMK + 1        # el bitmap
+    I_SR = I_BMK + 2         # src_rect (el objeto)
+    I_TN = I_BMK + 3         # tone
+    I_CL = I_BMK + 4         # color
+    N = I_BMK + 5
+    # [llamadas evitadas, llamadas al motor] (para el perfil del mapa)
+    STATS = [0, 0]
+  end
+
+  @fast_sprites = false
+  class << self
+    attr_reader :fast_sprites
+  end
+
+  # Argumentos de set/new de Tone/Color: 4 valores inmutables (con 3, el 4º que pone el motor)
+  def self.fast_norm(a, d4)
+    n = a.size
+    return nil unless n == 3 || n == 4
+    return nil unless a[0].frozen? && a[1].frozen? && a[2].frozen?
+    return [a[0], a[1], a[2], d4] if n == 3
+    a[3].frozen? ? a : nil
+  end
+
+  # Tone/Color guardan el número tal cual (sin comparar): 0.0 y -0.0 quedan distintos
+  def self.fast_same(k, c)
+    return false unless k == c
+    return true unless k.include?(0)
+    i = 0
+    while i < 4
+      a = k[i]
+      if a == 0
+        b = c[i]
+        return false if (Float === a && 1.0 / a < 0) != (Float === b && 1.0 / b < 0)
+      end
+      i += 1
+    end
+    true
+  end
+
+  def self.fast_sprite_code
+    fs = FastSprite
+    src = +""
+    fs::SCALARS.each_with_index do |p, i|
+      s = 2 * i
+      g = s + 1
+      src << <<~RUBY
+        alias_method :anil_web_sset_#{p}, :#{p}=
+        alias_method :anil_web_sget_#{p}, :#{p}
+        def #{p}=(v)
+          a = @__aw || __aw_new
+          return anil_web_sset_#{p}(v) unless a
+          c = a[#{s}]
+          if !c.nil? && c == v && v.frozen?
+            AnilWeb::FastSprite::STATS[0] += 1
+            return v
+          end
+          AnilWeb::FastSprite::STATS[1] += 1
+          a[#{s}] = nil
+          a[#{g}] = nil
+          anil_web_sset_#{p}(v)
+          a[#{s}] = v.frozen? ? v : nil
+          a[#{g}] = (#{fs::DERIVE[fs::KIND[p]]})
+          v
+        end
+        def #{p}
+          a = @__aw || __aw_new
+          return anil_web_sget_#{p} unless a
+          g = a[#{g}]
+          unless g.nil?
+            AnilWeb::FastSprite::STATS[0] += 1
+            return g
+          end
+          AnilWeb::FastSprite::STATS[1] += 1
+          a[#{g}] = anil_web_sget_#{p}
+        end
+      RUBY
+    end
+    src << <<~RUBY
+      alias_method :anil_web_sset_bitmap, :bitmap=
+      alias_method :anil_web_sget_bitmap, :bitmap
+      def bitmap=(v)
+        a = @__aw || __aw_new
+        return anil_web_sset_bitmap(v) unless a
+        if a[#{fs::I_BMK}] && a[#{fs::I_BMV}].equal?(v)
+          AnilWeb::FastSprite::STATS[0] += 1
+          return v
+        end
+        AnilWeb::FastSprite::STATS[1] += 1
+        a[#{fs::I_BMK}] = nil
+        r = a[#{fs::I_SR}]
+        r.__aw_assume(nil) if r # (el motor pone src_rect al tamaño del bitmap nuevo)
+        anil_web_sset_bitmap(v)
+        a[#{fs::I_BMV}] = v
+        a[#{fs::I_BMK}] = true
+        v
+      end
+      def bitmap
+        a = @__aw || __aw_new
+        return anil_web_sget_bitmap unless a
+        if a[#{fs::I_BMK}]
+          AnilWeb::FastSprite::STATS[0] += 1
+          return a[#{fs::I_BMV}]
+        end
+        AnilWeb::FastSprite::STATS[1] += 1
+        v = anil_web_sget_bitmap
+        a[#{fs::I_BMV}] = v
+        a[#{fs::I_BMK}] = true
+        v
+      end
+      # Después de dispose no se recuerda nada: todo va al motor (que da el error de siempre)
+      def __aw_new
+        @__aw_d ? nil : (@__aw = Array.new(#{fs::N}))
+      end
+      private :__aw_new
+      alias_method :anil_web_sdispose, :dispose
+      def dispose
+        @__aw_d = true
+        a = @__aw
+        if a
+          @__aw = nil
+          a[#{fs::I_SR}]&.__aw_forget!
+          a[#{fs::I_TN}]&.__aw_forget!
+          a[#{fs::I_CL}]&.__aw_forget!
+        end
+        anil_web_sdispose
+      end
+    RUBY
+    [["src_rect", "Rect", fs::I_SR], ["tone", "Tone", fs::I_TN], ["color", "Color", fs::I_CL]].each do |p, k, i|
+      src << <<~RUBY
+        alias_method :anil_web_sset_#{p}, :#{p}=
+        alias_method :anil_web_sget_#{p}, :#{p}
+        def #{p}
+          a = @__aw || __aw_new
+          return anil_web_sget_#{p} unless a
+          o = a[#{i}]
+          if o
+            AnilWeb::FastSprite::STATS[0] += 1
+            return o
+          end
+          AnilWeb::FastSprite::STATS[1] += 1
+          o = anil_web_sget_#{p}
+          a[#{i}] = o.__aw_track! if o
+          o
+        end
+        # Copia los valores de otro #{k}: si los dos son conocidos e iguales, el motor quedaría igual
+        def #{p}=(o)
+          a = @__aw || __aw_new
+          return anil_web_sset_#{p}(o) unless a
+          mine = a[#{i}]
+          unless mine
+            mine = anil_web_sget_#{p}
+            a[#{i}] = mine.__aw_track! if mine
+          end
+          k = (#{k} === o) ? o.__aw_known : nil
+          if k && mine && k == mine.__aw_known
+            AnilWeb::FastSprite::STATS[0] += 1
+            return o
+          end
+          AnilWeb::FastSprite::STATS[1] += 1
+          mine&.__aw_assume(nil)
+          anil_web_sset_#{p}(o)
+          mine&.__aw_assume(k)
+          o
+        end
+      RUBY
+    end
+    src
+  end
+
+  # Rect (solo los src_rect de sprites), Tone y Color (los de sprites y los creados con new).
+  # comps: nombres de los 4 valores; d4: el 4º que pone el motor en set/new con 3 valores
+  # (nil: Rect, siempre 4); derive: código que da lo que devuelve el getter para un valor
+  # asignado v (nil si no se sabe).
+  def self.fast_value_code(klass, comps, d4, derive, track_new, zsign)
+    src = +""
+    same = zsign ? "AnilWeb.fast_same(k, c)" : "k == c"
+    norm = d4.nil? ? "(a.size == 4 && a[0].frozen? && a[1].frozen? && a[2].frozen? && a[3].frozen?) ? a : nil" :
+                     "AnilWeb.fast_norm(a, #{d4})"
+    if track_new
+      src << <<~RUBY
+        alias_method :anil_web_vinit, :initialize
+        def initialize(*a)
+          @__aw_o = nil
+          r = anil_web_vinit(*a)
+          @__aw_c = a.empty? ? [0, 0, 0, 0] : (#{norm})
+          @__aw_g = nil
+          @__aw_o = true
+          r
+        end
+        private :initialize
+      RUBY
+    end
+    src << <<~RUBY
+      def __aw_known
+        @__aw_o ? @__aw_c : nil
+      end
+      def __aw_track!
+        unless @__aw_o
+          @__aw_c = nil
+          @__aw_g = nil
+          @__aw_o = true
+        end
+        self
+      end
+      def __aw_assume(k)
+        @__aw_c = k
+        @__aw_g = nil
+      end
+      def __aw_forget!
+        @__aw_o = nil
+        @__aw_c = nil
+        @__aw_g = nil
+      end
+      alias_method :anil_web_vset, :set
+      def set(*a)
+        return anil_web_vset(*a) unless @__aw_o
+        k = (a.size == 1) ? ((#{klass} === a[0]) ? a[0].__aw_known : nil) : (#{norm})
+        c = @__aw_c
+        if k && c && #{same}
+          AnilWeb::FastSprite::STATS[0] += 1
+          return nil
+        end
+        AnilWeb::FastSprite::STATS[1] += 1
+        @__aw_c = nil
+        @__aw_g = nil
+        r = anil_web_vset(*a)
+        @__aw_c = k
+        r
+      end
+    RUBY
+    comps.each_with_index do |p, i|
+      rest = (0..3).map { |j| j == i ? "v" : "c[#{j}]" }.join(", ")
+      zc = zsign ? " && (v != 0 || (Float === v && 1.0 / v < 0) == (Float === (z = c[#{i}]) && 1.0 / z < 0))" : ""
+      src << <<~RUBY
+        alias_method :anil_web_vset_#{p}, :#{p}=
+        alias_method :anil_web_vget_#{p}, :#{p}
+        def #{p}=(v)
+          return anil_web_vset_#{p}(v) unless @__aw_o
+          c = @__aw_c
+          if c && c[#{i}] == v && v.frozen?#{zc}
+            AnilWeb::FastSprite::STATS[0] += 1
+            return v
+          end
+          AnilWeb::FastSprite::STATS[1] += 1
+          @__aw_c = nil
+          @__aw_g = nil
+          r = anil_web_vset_#{p}(v)
+          @__aw_c = [#{rest}] if c && v.frozen?
+          r
+        end
+        def #{p}
+          return anil_web_vget_#{p} unless @__aw_o
+          c = @__aw_c
+          if c
+            v = c[#{i}]
+            v = (#{derive})
+            unless v.nil?
+              AnilWeb::FastSprite::STATS[0] += 1
+              return v
+            end
+          end
+          g = @__aw_g
+          if g
+            v = g[#{i}]
+            unless v.nil?
+              AnilWeb::FastSprite::STATS[0] += 1
+              return v
+            end
+          else
+            g = @__aw_g = Array.new(4)
+          end
+          AnilWeb::FastSprite::STATS[1] += 1
+          g[#{i}] = anil_web_vget_#{p}
+        end
+      RUBY
+    end
+    src
+  end
+
+  def self.install_fast_sprites
+    return if @fast_sprites
+    return unless defined?(::Sprite) && defined?(::Rect) && defined?(::Tone) && defined?(::Color) && defined?(::Bitmap)
+    need = { ::Sprite => FastSprite::SCALARS.flat_map { |p| [p, :"#{p}="] } +
+                         %i[bitmap bitmap= src_rect src_rect= tone tone= color color= dispose],
+             ::Rect => %i[set empty x x= y y= width width= height height=],
+             ::Tone => %i[set red red= green green= blue blue= gray gray=],
+             ::Color => %i[set red red= green green= blue blue= alpha alpha=],
+             ::Bitmap => %i[width height dispose] }
+    missing = need.flat_map { |k, ms| ms.reject { |m| k.method_defined?(m) }.map { |m| "#{k}##{m}" } }
+    missing << "Tone#initialize" unless ::Tone.private_method_defined?(:initialize)
+    missing << "Color#initialize" unless ::Color.private_method_defined?(:initialize)
+    unless missing.empty?
+      log("sprites: se dejan como están (faltan #{missing.join(', ')})")
+      return
+    end
+    # Rect: los números quedan como enteros (de un entero, el mismo); Tone/Color: como float
+    ::Rect.class_eval(fast_value_code("Rect", %w[x y width height], nil,
+                                      "(Integer === v) ? v : nil", false, false), "anil-web sprites (Rect)")
+    ::Rect.class_eval(<<~RUBY, "anil-web sprites (Rect)")
+      alias_method :anil_web_vempty, :empty
+      def empty
+        return anil_web_vempty unless @__aw_o
+        c = @__aw_c
+        if c && c[0] == 0 && c[1] == 0 && c[2] == 0 && c[3] == 0 && Integer === c[0] &&
+           Integer === c[1] && Integer === c[2] && Integer === c[3]
+          AnilWeb::FastSprite::STATS[0] += 1
+          return self
+        end
+        AnilWeb::FastSprite::STATS[1] += 1
+        @__aw_c = nil
+        @__aw_g = nil
+        r = anil_web_vempty
+        @__aw_c = [0, 0, 0, 0]
+        r
+      end
+    RUBY
+    dbl = "(Float === v || (Integer === v && v < 9007199254740992 && v > -9007199254740992)) ? v.to_f : nil"
+    ::Tone.class_eval(fast_value_code("Tone", %w[red green blue gray], 0, dbl, true, true), "anil-web sprites (Tone)")
+    ::Color.class_eval(fast_value_code("Color", %w[red green blue alpha], 255, dbl, true, true), "anil-web sprites (Color)")
+    ::Sprite.class_eval(fast_sprite_code, "anil-web sprites (Sprite)")
+    ::Bitmap.class_eval(<<~RUBY, "anil-web sprites (Bitmap)")
+      alias_method :anil_web_bwidth, :width
+      alias_method :anil_web_bheight, :height
+      alias_method :anil_web_bdispose, :dispose
+      def width
+        @__aw_bw || (@__aw_bw = anil_web_bwidth)
+      end
+      def height
+        @__aw_bh || (@__aw_bh = anil_web_bheight)
+      end
+      def dispose
+        @__aw_bw = nil
+        @__aw_bh = nil
+        anil_web_bdispose
+      end
+    RUBY
+    @fast_sprites = true
+  rescue StandardError => e
+    log("sprites: no se pudo activar (#{e.class}: #{e.message})")
+  end
+
+  # Para el perfil del mapa: [evitadas, al motor] desde la última vez
+  def self.fast_sprites_take
+    s = FastSprite::STATS
+    r = [s[0], s[1]]
+    s[0] = 0
+    s[1] = 0
+    r
+  end
+end
+
+AnilWeb.install_fast_sprites
+
+# ---------------------------------------------------------------------------------------------
+# 15. Tirones: en qué se fue el tiempo de un cuadro largo
+#     Entre dos Graphics.update se cuentan y cronometran las cosas que pueden tardar (leer datos con
+#     load_data, cargar imágenes de archivos, preparar un mapa, crear los sprites de un mapa, cargar
+#     tilesets, empezar música, limpiar la memoria de Ruby, excepciones). Si el cuadro tardó más de
+#     100 ms sin estar dibujando (no cuentan las transiciones ni Graphics.wait), lo anota en el log:
+#     «tirón de 553 ms en Scene_Map: Game_Map#setup 1 (200 ms) · imágenes 25 (180 ms) · …».
+#     Lo de adentro también cuenta en lo de afuera (Game_Map#setup incluye su load_data).
+#     Como mucho una línea por segundo y 80 por sesión. Solo mide: no cambia nada del juego.
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  LF_NAMES = {
+    mapas: "cambio de mapa ($map_factory)", setup: "Game_Map#setup",
+    spriteset: "Spriteset_Map.new", spriteset_fuera: "Spriteset_Map#dispose", personajes: "Sprite_Character.new",
+    eventos: "Game_Event.new", tiles: "tiles (cargar tileset/autotiles)", datos: "load_data", imagenes: "imágenes",
+    audio: "audio (empezar música/sonido)"
+  }.freeze
+  LF_MAX = 80
+  @lf_last = nil
+  @lf_fc = nil
+  @lf_gc = nil
+  @lf_gct = nil
+  @lf_rz = 0
+  @lf_n = 0
+  @lf_skip = 0
+  @lf_t = 0.0
+
+  # Cuadros por segundo del juego (los cuadros de una transición o Graphics.wait se dibujan a ese ritmo)
+  def self.lf_rate
+    r = (Graphics.frame_rate rescue 60).to_f
+    r > 0 ? r : 60.0
+  end
+
+  def self.gc_time
+    GC.stat(:time)
+  rescue StandardError
+    0
+  end
+
+  # Después de cada Graphics.update: si el cuadro fue largo, anota lo que pasó; empieza el próximo
+  def self.lf_end(t1, t2, fc1, fc2)
+    last = @lf_last
+    between = @lf_fc ? fc1 - @lf_fc : 0
+    gc = GC.count
+    gct = gc_time
+    rz = @pr ? @pr[:raises] : 0
+    if last && (gap = t2 - last) > LONG_FRAME && gap - (between.clamp(0, 600) / lf_rate) > LONG_FRAME
+      if @lf_n < LF_MAX && t2 - @lf_t >= 1.0
+        lf_log(gap, t2 - t1, gc - (@lf_gc || gc), gct - (@lf_gct || gct), rz - @lf_rz)
+        @lf_n += 1
+        @lf_t = t2
+      else
+        @lf_skip += 1
+      end
+    end
+    @lf.clear unless @lf.empty?
+    @lf_last = t2
+    @lf_fc = fc2
+    @lf_gc = gc
+    @lf_gct = gct
+    @lf_rz = rz
+  rescue StandardError
+    @lf.clear
+  end
+
+  def self.lf_log(gap, engine, ngc, gc_ms, raises)
+    items = @lf.map do |k, (n, secs, det)|
+      d = det ? ", #{{ imagenes: 'última ', datos: 'último ', setup: 'mapa ' }[k]}#{short(det.to_s, 60)}" : ""
+      [secs, format("%s %d (%.0f ms%s)", LF_NAMES[k] || k, n, secs * 1000, d)]
+    end
+    items << [gc_ms / 1000.0, format("limpieza de memoria de Ruby (GC) %d (%d ms)", ngc, gc_ms)] if ngc > 0
+    items << [0, "excepciones #{raises}"] if raises > 0
+    items = items.sort_by { |x| -x[0] }.map { |x| x[1] }
+    scene = ($scene ? $scene.class.name : "sin escena") rescue "?"
+    what = items.empty? ? "nada de lo que se mide (Ruby del juego)" : items.first(9).join(" · ")
+    more = @lf_skip > 0 ? " · (+#{@lf_skip} tirones sin anotar)" : ""
+    @lf_skip = 0
+    log(format("tirón de %.0f ms en %s (motor %.0f ms): %s%s", gap * 1000, scene, engine * 1000, what, more))
+  end
+
+  def self.lf_timed(klass, meth, key, detail = nil)
+    wrap(klass, meth, "lf") do |orig, args, blk|
+      t = AnilWeb.wall
+      begin
+        __send__(orig, *args, &blk)
+      ensure
+        AnilWeb.lf_add(key, AnilWeb.wall - t, detail && args[0])
+      end
+    end
+  end
+
+  def self.long_frames
+    lf_timed(Game_Map, :setup, :setup, true) if defined?(Game_Map) && Game_Map.method_defined?(:setup)
+    if defined?(PokemonMapFactory)
+      %i[setup setMapChanged].each { |m| lf_timed(PokemonMapFactory, m, :mapas) if PokemonMapFactory.method_defined?(m) }
+    end
+    if defined?(Spriteset_Map)
+      lf_timed(Spriteset_Map, :initialize, :spriteset)
+      lf_timed(Spriteset_Map, :dispose, :spriteset_fuera) if Spriteset_Map.method_defined?(:dispose)
+    end
+    lf_timed(Sprite_Character, :initialize, :personajes) if defined?(Sprite_Character)
+    lf_timed(Game_Event, :initialize, :eventos) if defined?(Game_Event)
+    if defined?(TilemapRenderer)
+      %i[add_tileset add_autotile add_extra_autotiles].each do |m|
+        lf_timed(TilemapRenderer, m, :tiles) if TilemapRenderer.method_defined?(m)
+      end
+    end
+    if defined?(Audio)
+      %i[bgm_play bgs_play me_play].each do |m|
+        lf_timed(Audio.singleton_class, m, :audio, true) if Audio.respond_to?(m)
+      end
     end
   end
 end

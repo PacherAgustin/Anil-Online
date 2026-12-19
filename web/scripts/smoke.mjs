@@ -344,6 +344,9 @@ for (const [bname, btype, query, upload] of CASES) {
     const tiles = (a.logs.match(/Tiles rápidos: [^\n]*/) || ["Tiles rápidos: sin línea"])[0];
     const tilesOk = upload ? /Tiles rápidos: OK/.test(tiles) && /tiles: dibujo rápido activado/.test(a.logs) : /sin TilemapRenderer/.test(tiles);
     checks.push(`${tilesOk ? "✅" : "❌"} tiles rápidos (${tiles.slice(15, 230)})`);
+    // Sprites sin llamadas repetidas (sección 14): el mismo uso con y sin la capa da el mismo estado del motor
+    const sprites = (a.logs.match(/Sprites rápidos: [^\n]*/) || ["Sprites rápidos: sin línea"])[0];
+    checks.push(`${/Sprites rápidos: OK/.test(sprites) ? "✅" : "❌"} sprites rápidos (${sprites.slice(17, 260)})`);
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);

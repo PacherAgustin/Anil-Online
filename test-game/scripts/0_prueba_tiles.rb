@@ -146,21 +146,33 @@ module PruebaTiles
     r
   end
 
+  # Estado de los sprites leído del motor (con la sección 14 activa, por los métodos originales: así la
+  # comparación no pasa por lo que recuerda la capa)
   def self.state(r)
     out = []
+    raw = Sprite.method_defined?(:anil_web_sget_x)
     r.instance_variable_get(:@tiles).each do |col|
       col.each do |coord|
         coord.each do |t|
-          sr = t.src_rect
-          tn = t.tone
-          cl = t.color
-          out << [t.x, t.y, t.z, t.bitmap.object_id, sr.x, sr.y, sr.width, sr.height, t.zoom_x, t.zoom_y, t.visible,
-                  tn.red, tn.green, tn.blue, tn.gray, cl.red, cl.green, cl.blue, cl.alpha,
-                  t.filename, t.tile_id, t.is_autotile, t.animated, t.priority, t.shows_reflection, t.bridge, t.need_refresh]
+          out << (raw ? raw_state(t) : [t.x, t.y, t.z, t.bitmap.object_id, *t.src_rect.then { |sr| [sr.x, sr.y, sr.width, sr.height] },
+                                        t.zoom_x, t.zoom_y, t.visible, *t.tone.then { |tn| [tn.red, tn.green, tn.blue, tn.gray] },
+                                        *t.color.then { |cl| [cl.red, cl.green, cl.blue, cl.alpha] }]) +
+                 [t.filename, t.tile_id, t.is_autotile, t.animated, t.priority, t.shows_reflection, t.bridge, t.need_refresh]
         end
       end
     end
     out
+  end
+
+  def self.raw_state(t)
+    sr = t.anil_web_sget_src_rect
+    tn = t.anil_web_sget_tone
+    cl = t.anil_web_sget_color
+    [t.anil_web_sget_x, t.anil_web_sget_y, t.anil_web_sget_z, t.anil_web_sget_bitmap.object_id,
+     sr.anil_web_vget_x, sr.anil_web_vget_y, sr.anil_web_vget_width, sr.anil_web_vget_height,
+     t.anil_web_sget_zoom_x, t.anil_web_sget_zoom_y, t.anil_web_sget_visible,
+     tn.anil_web_vget_red, tn.anil_web_vget_green, tn.anil_web_vget_blue, tn.anil_web_vget_gray,
+     cl.anil_web_vget_red, cl.anil_web_vget_green, cl.anil_web_vget_blue, cl.anil_web_vget_alpha]
   end
 
   # Un cuadro del mundo falso: caminar, viajes, mapas conectados, puente, tono, temblor, cambios del mapa

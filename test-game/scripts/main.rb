@@ -297,8 +297,10 @@ prueba_teclas = {}
 # oficial de Essentials v21.1, que el CI agrega al .zip privado (0_prueba_tiles.rb). Va antes de la primera
 # línea de FPS y solo en el 1er arranque: tarda unos segundos sin dibujar, y la prueba automática recién toca
 # botones después de esa línea. La precarga activa los tiles rápidos en el primer cuadro.
+# Sprites sin llamadas repetidas (sección 14, 0_prueba_sprites.rb): no necesita archivos de Essentials.
 if save[:boots] == 1
   Graphics.update
+  anil_log("Sprites rápidos: #{begin; PruebaSprites.run; rescue StandardError => e; "FALLA: #{e.class}: #{e.message}"; end}")
   anil_log("Tiles rápidos: #{PruebaTiles.run}")
 end
 
