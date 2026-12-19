@@ -434,7 +434,7 @@ Resumen de los errores 1–12 de arriba, como reglas:
   trae `socket`, `openssl`, `io/wait`, `io/console` ni `fiddle`; sí trae zlib, json, digest, date, stringio,
   strscan, bigdecimal, psych, nkf, pathname, fiber, monitor…). Essentials muestra el error y llama a
   `Kernel.exit!`, que en el motor web mata Ruby sin escribir nada: pantalla negra con «Cargando los scripts…».
-- **Compatibilidad v2** (`web/compat/zz-anil-web.rb`):
+- **Compatibilidad v2** (`web/compat/zz-anil-web.rb`, verificada en el CI en el commit `2e7b5de`):
   - `require "socket"`, `"io/wait"`, `"io/nonblock"`, `"io/console"` cargan **versiones falsas**: las clases
     existen (TCPSocket, Socket::Constants…) y conectarse lanza `Errno::ECONNREFUSED` ("sin conexión"), que es lo
     que los plugins online atrapan. Si falta otra biblioteca se anota `falta la biblioteca "…"`.
