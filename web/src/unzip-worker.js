@@ -43,18 +43,39 @@ const SKIP = (p) => {
   );
 };
 
-// La carpeta raíz del juego: la menos profunda que tenga Game.ini (o mkxp.json si no hay Game.ini).
+// ¿Tiene la carpeta los datos del juego? (Data/*.rxdata —Scripts.rxdata y compañía— o un Game.rgssad empaquetado)
+function hasGameData(lowNames, prefix) {
+  const p = prefix.toLowerCase();
+  return lowNames.some((n) => {
+    if (!n.startsWith(p)) return false;
+    const rel = n.slice(p.length);
+    return /^data\/[^/]+\.(rxdata|rvdata2?)$/.test(rel) || /^[^/]+\.rgss(ad|2a|3a)$/.test(rel);
+  });
+}
+
+// La carpeta raíz del juego: la menos profunda que tenga Game.ini (o mkxp.json si no hay Game.ini) y además
+// los datos del juego. Un respaldo de partidas (saves/mkxp.json) o cualquier otro .zip con un mkxp.json suelto
+// no cuenta: el motor no encontraría el juego y se cerraría.
 function findRoot(names) {
+  const low = names.map((n) => n.toLowerCase());
   const pick = (re) => {
     let best = null;
     for (const n of names) {
       if (!re.test(n) || SKIP(n)) continue;
       const depth = n.split("/").length;
-      if (!best || depth < best.depth) best = { depth, prefix: n.slice(0, n.lastIndexOf("/") + 1), file: n.split("/").pop() };
+      const prefix = n.slice(0, n.lastIndexOf("/") + 1);
+      if (!hasGameData(low, prefix)) continue;
+      if (!best || depth < best.depth) best = { depth, prefix, file: n.split("/").pop() };
     }
     return best;
   };
   return pick(/(^|\/)game\.ini$/i) || pick(/(^|\/)mkxp\.json$/i);
+}
+
+// ¿Es un respaldo de partidas de Añil Web (anil-partida-….zip) en vez del juego?
+function isSavesBackup(names) {
+  const files = names.filter((n) => !n.endsWith("/") && !SKIP(n));
+  return files.some((n) => /(^|\/)anil-respaldo\.json$/i.test(n)) || (files.length > 0 && files.every((n) => /^saves\//i.test(n)));
 }
 
 async function removeEntry(root, name, recursive = false) {
@@ -98,8 +119,21 @@ self.onmessage = async ({ data: { file, archive = "game.mkxpz" } }) => {
     log(`Archivo: ${file.name} (${(file.size / 1048576).toFixed(1)} MB)`);
     reader = new ZipReader(new WindowedBlobReader(file));
     const entries = await reader.getEntries();
-    const root = findRoot(entries.map((e) => e.filename));
-    if (!root) throw new Error("El .zip no tiene Game.ini ni mkxp.json: no parece un juego de RPG Maker / Essentials.");
+    const names = entries.map((e) => e.filename);
+    const root = findRoot(names);
+    if (!root && isSavesBackup(names)) {
+      throw new Error(
+        `«${file.name}» es un respaldo de partidas, no el juego.\n` +
+          "Elegí el .zip del juego (por ejemplo «POKEMON ANIL v4.14.zip», de unos 600 MB). " +
+          "Las partidas se traen después, desde la app de la pantalla de inicio, con «📥 Traer mis partidas de Safari».",
+      );
+    }
+    if (!root) {
+      throw new Error(
+        `«${file.name}» no parece un juego de RPG Maker / Essentials: no tiene Game.ini (o mkxp.json) junto con la carpeta Data (Scripts.rxdata).\n` +
+          "Elegí el .zip del juego (por ejemplo «POKEMON ANIL v4.14.zip»).",
+      );
+    }
     log(`Raíz del juego: "${root.prefix || "(raíz del zip)"}" · ${entries.length} entradas en el zip`);
 
     const files = entries.filter((e) => !e.directory && e.filename.startsWith(root.prefix) && !SKIP(e.filename));

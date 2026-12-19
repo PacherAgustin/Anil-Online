@@ -1,9 +1,10 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 4 (controles y pantalla) en prueba (19-dic-2026)**: sin «Correr», A y B más
-> grandes, sin «Respaldar»/«Importar» arriba, y la página se puede agregar a la pantalla de inicio (pantalla
-> completa). Las etapas 2+3 se cerraron el mismo día. Esperando la **decimotercera prueba** (sección 6).
+> Estado actual: **Etapa 4 (controles y pantalla) probada en el iPhone (19-dic-2026)**: sin «Correr», A y B
+> más grandes, sin «Respaldar»/«Importar» arriba, y la app de la pantalla de inicio (pantalla completa,
+> almacenamiento persistente) funciona. Las etapas 2+3 se cerraron el mismo día. Esperando el **OK del usuario
+> para cerrar la Etapa 4** y las respuestas de la sección 6 antes de la Etapa 5.
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -856,7 +857,7 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Decimotercera prueba del usuario** (Etapa 4): ver la sección 6.
+- **Decimotercera prueba del usuario** (Etapa 4): ver «Etapa 4 — hecho» (la app anda; arreglo del respaldo elegido como juego).
 - **Tirones de la duodécima prueba** (GC de Ruby, Pokémon salvajes visibles, mochila, `expicon.png`, ~190 ms
   del motor en combate): ver arriba. Para la Etapa 5 o antes si molestan.
 - **Tirones al cambiar de mapa** (250–670 ms, ver la undécima prueba): lo que pesa es `Spriteset_Map.new`:
@@ -939,6 +940,27 @@ Memoria del juego de prueba: 128 → 184 MB.
   color): ✅ todas las variantes (incluido el juego de prueba con hilos: la traba de OPFS del run anterior
   fue intermitente) y ✅ los chequeos nuevos; ❌ solo webkit con hilos (esperable).
 
+- **Decimotercera prueba del usuario** (19-dic-2026, sitio `96c1c4a`, desde la app de la pantalla de inicio):
+  ✅ `Modo: app de la pantalla de inicio (pantalla completa)` y ✅ `Almacenamiento persistente (al abrir): sí`
+  (en la app el iPhone no borra los datos a los 7 días). En el primer intento el juego no arrancó: en
+  «📦 Elegir el .zip del juego» se eligió por error un **respaldo de partidas** (`anil-partida-2026-12-19-2015.zip`,
+  6 archivos, 1 MB, con `saves/mkxp.json`) y la página lo aceptó como juego (la raíz se elegía solo por tener
+  Game.ini o mkxp.json) → el motor: `Failed to parse mkxp.json`, `Could not read Game.ini`, `Errno::EINVAL` en
+  Marshal y «Game threw an exception». El usuario eligió después el .zip correcto: **«Ya funciona»**.
+- **Arreglo** (`web/src/unzip-worker.js`): la raíz del juego tiene que tener Game.ini (o mkxp.json) **y** los
+  datos del juego (`Data/*.rxdata`/`.rvdata`/`.rvdata2` o `Game.rgssad`/`.rgss2a`/`.rgss3a`). Si el .zip es un
+  respaldo de partidas (`anil-respaldo.json`, o todo bajo `saves/`) se rechaza con «es un respaldo de
+  partidas, no el juego» y qué elegir; si no es un juego, «no parece un juego de RPG Maker / Essentials». El
+  rechazo pasa antes de escribir nada (si el juego anterior no se había borrado, sigue). Prueba automática
+  nueva: en la app, elegir el respaldo como juego se rechaza y después el .zip del juego anda. Probado también
+  en Chromium local (respaldo rechazado; el juego de prueba se instala).
+- **Actualizaciones en la app de la pantalla de inicio**: la app abre la página de internet cada vez (el
+  service worker solo agrega las cabeceras de aislamiento, no guarda copias), así que se actualiza sola: no
+  hay que volver a agregarla. Para tomar una versión nueva: cerrarla del todo (deslizar hacia arriba en el
+  selector de apps) y abrirla; GitHub Pages puede tardar hasta ~10 min en servir lo nuevo (caché de 10 min).
+  **No borrar el ícono**: en iOS borrar la app de la pantalla de inicio borra sus datos (juego y partidas).
+  El log dice la versión en `Sitio <commit>`.
+
 ### Variante elegida para las etapas siguientes: **threaded + OPFS**
 - **Rendimiento**: en el iPhone mantiene **60 FPS con 300 sprites**; unthreaded baja a ~48 FPS (todo el
   código pasa por Asyncify, que es más lento). Essentials/Añil con mapas, eventos y Pokémon en el mapa
@@ -951,23 +973,22 @@ Memoria del juego de prueba: 128 → 184 MB.
   funciones nuevas salvo que haga falta. El usuario confirmó (19-dic-2026) que casi no la usa: solo el motor
   con hilos. En la prueba automática se mantiene para que no se rompa, sin invertir más en ella.
 
-## 6. Próximo paso: **decimotercera prueba (Etapa 4: botones y pantalla completa)**
-Modelo recomendado para seguir: **Opus, esfuerzo medio** (página, CSS y app de pantalla de inicio; rarezas de iOS).
+## 6. Próximo paso: **OK de la Etapa 4 y respuestas para la Etapa 5**
+Modelo recomendado para seguir: **Opus, esfuerzo medio** (Etapa 5: retoques de la página y de la app).
 
-Cómo prueba el usuario:
-1. **Botones** (en Safari, como siempre): recargar https://pacheragustin.github.io/Anil-web/ → «🎮 Mi juego» →
-   «▶ Jugar». Ya no están «Correr» ni «Respaldar»/«Importar»; A y B son un poco más grandes; los FPS están al
-   lado de la ✕ (verdes cerca de 60, amarillos y rojos si bajan).
-2. **Pantalla completa**: en el Inicio de la página (en Safari), la guía «📲 Pantalla completa»:
-   1. «📤 Guardar mis partidas en Archivos» → «Guardar en Archivos».
-   2. Compartir (cuadrado con flecha) → «Agregar a inicio» → «Agregar». Aparece el ícono «Añil» (añil, con una
-      cruceta y dos botones).
-   3. Abrir «Añil» desde el ícono (la 1ª vez se recarga sola una vez) → «📦 Elegir el .zip del juego» (esperar
-      con la pantalla encendida) → «📥 Traer mis partidas de Safari» → el .zip guardado en el paso 1 → «▶ Jugar».
-3. Reportar: si se ve a pantalla completa, si cargó la partida, y **Log → Copiar log** desde la app (tiene que
-   decir `Modo: app de la pantalla de inicio` y, ojalá, `Almacenamiento persistente (al abrir): sí`).
-4. Opcional, después: borrar la copia de Safari para liberar espacio (Ajustes → Apps → Safari → Avanzado →
-   Datos de sitios web → pacheragustin.github.io). Solo cuando la app ya ande con las partidas.
+El usuario confirmó que la app de la pantalla de inicio anda (decimotercera prueba). Falta:
+1. **OK para cerrar la Etapa 4** (regla 1).
+2. Respuestas pendientes para la Etapa 5:
+   - ¿Quitar también los **MB de memoria** de la barra de arriba (además de «threaded + OPFS» y «Log»)?
+   - ¿Dejar una forma escondida de abrir el log (mantener apretado el contador de FPS 2 s) para reportar
+     problemas?
+   - ¿Una **vibración leve** al tocar los botones? (en el iPhone las páginas casi no pueden vibrar: habría que
+     probar si se nota).
+3. Opcional: probar el rechazo nuevo (en la app: «Cambiar de juego» no hace falta; solo si alguna vez se elige
+   un respaldo en «📦 Elegir el .zip del juego», tiene que decir «es un respaldo de partidas, no el juego»).
+
+Para tomar las versiones nuevas en la app: cerrarla del todo y abrirla (no hace falta volver a agregarla; no
+borrar el ícono: se borran el juego y las partidas).
 
 Pasos si hay que volver a cargar el juego (en Safari o en la app):
 1. Abrir la página (o la app «Añil») → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
