@@ -653,6 +653,50 @@ Resumen de los errores 1–12 de arriba, como reglas:
     · ✅ `Mapa: B solo no abre el menú: OK`, `Mapa: B mantenido corre: OK`, `Mapa: «Menú» abre el menú: OK` y después
     Guardar partida · ✅ `Modo ahorro (opción de la web): OK 30 → 60` · ✅ línea `mapa (ms de Ruby por cuadro)` · en
     chromium con y sin hilos y webkit sin hilos; ❌ webkit con hilos (esperable).
+- **Novena prueba con Añil** (sitio `5e3b918`, compatibilidad v8, iPhone iOS 18.7): **«Funciona todo»** (teclas
+  W A S D, B/«Menú» como en Game Boy, B mantenido corre, modo ahorro, `File.exists?` desde `Battle_Scene`). Log:
+  - Mapa a 60: `FPS 40–53 · Ruby 9–10 ms`. Perfil: total 8,9–10,1 ms; **sprites 8–10 ms (tiles 4,7–6,3 ms)**,
+    eventos 1,4–2 ms, jugador 0,5 ms → lo que más pesa es el `TilemapRenderer` de Essentials (663 sprites de
+    tiles; cada llamada al motor pasa por el sandbox de Ruby: corrutinas + varias llamadas de vuelta).
+  - Modo ahorro: 28–30 FPS estables, pero Ruby en el mapa sube a 11–17 ms (probablemente iOS baja el reloj de la
+    CPU a 30 FPS); combate: Ruby 1–5 ms, con tirones al cargar por primera vez imágenes y sonidos.
+  - Las partes del perfil sumaban más que el total: los cuadros de mensajes/menús (`miniupdate` llama a
+    `updateSpritesets` fuera de `Scene_Map#update`) se contaban en las partes y no en el total.
+  - «Excepciones #1–#10» del log eran las pruebas de funciones de Ruby 3.1 (`missing?`), no errores del juego.
+- **Compatibilidad v9** (tiles más rápidos):
+  - **Sección 13, `TilemapRenderer#update` equivalente**: el mismo resultado que el de Essentials v21.1 pero sin
+    las llamadas al motor que no cambian nada. Si nada se movió (ni mapas, ni datos del mapa —se cuentan las
+    escrituras a `Table`—, ni puente, ni tono, ni viewport) recorre solo la lista guardada de tiles visitados:
+    nada en cuadros quietos (salvo los autotiles animados cuando cambian de cuadro), solo `x`/`y` al caminar.
+    Cuando la pantalla cambia de tile hace la pasada completa con las mismas condiciones que el original
+    (`refresh_tile`, `refresh_tile_z` si cambió la fila o el puente) y no vuelve a "vaciar" los tiles fuera del
+    mapa que ya están vacíos (en mapas chicos el original lo hacía en cada cuadro). Llamadas al motor por cuadro
+    (banco local): caminando 3–6 veces menos, quieto 4–7, mapas chicos 10–34, mapas conectados 2–4.
+  - **Solo se activa si el código es el de Essentials v21.1**: compara una huella (CRC32) del texto de los 8
+    métodos que reemplaza/usa (`update`, `check_if_screen_moved`, `refresh_tile*`) y `TileSprite#set_bitmap`,
+    tomado de los scripts del juego (`Scripts.rxdata`/plugins, por `source_location`). Añil = v21.1 en esa parte
+    (su único cambio en ese archivo es `AutotileBitmaps`, que no se toca). Si no coincide: "tiles: se deja el
+    dibujo original"; si algo falla en el juego: vuelve al original para siempre y lo anota.
+  - **Perfil del mapa** sin cuadros de mensajes/menús (cuenta solo lo medido dentro de un `Scene_Map#update` sin
+    `Graphics.update` en el medio); agrega `personajes` (Spriteset_Map) y `tiles rápidos: X % quietos, Y %
+    moviendo, Z % completos`.
+  - Las pruebas de Ruby 3.1 (`missing?`) ya no se anotan como excepciones.
+  - **Pruebas**: banco local (motor falso con el `077_TilemapRenderer` de Añil): 36 escenarios por semilla
+    (mapa grande/chico/conectados/superpuestos, caminar/quieto/mezcla, viajes a mapas nuevos, puente, tono,
+    temblor, cambios del mapa), 600 cuadros, estado de todos los sprites idéntico (semillas 1–13); 7 variantes
+    rotas a propósito son detectadas. **En el CI dentro del motor**: el job baja el `001_TilemapRenderer.rb`
+    oficial de v21.1 (raw.githubusercontent, con sha256) **fuera del repo y del sitio**, `build.rb` lo agrega
+    (`ANIL_TILEMAP_OFICIAL`) solo al .zip privado de la prueba, y `test-game/scripts/0_prueba_tiles.rb` (código
+    propio) corre el original y el rápido lado a lado con un mundo falso (720 cuadros, 120 comparaciones de
+    todos los sprites) y mide los dos. El juego de prueba publicado no lo trae ("sin TilemapRenderer").
+  - **Verificado en el CI** (commit `373e6bb`, run 50506633556): ✅ `tiles: dibujo rápido activado` y
+    `Tiles rápidos: OK · 720 cuadros iguales (120 comparaciones de todos los sprites) · caminando: original 5.01
+    ms/cuadro, rápido 0.72 ms/cuadro` (en el run anterior: 6,17 → 0,97 ms) con el archivo oficial de v21.1 · ✅ el
+    juego de prueba publicado dice `sin TilemapRenderer` · ✅ todo lo anterior (teclas, B/Menú, modo ahorro,
+    perfil, respaldar/importar) en chromium con y sin hilos y webkit sin hilos; ❌ webkit con hilos (esperable).
+    La prueba de tiles tarda ~11 s sin dibujar: va antes del bucle del juego de prueba (en el 1er intento corría
+    mientras la prueba automática tocaba botones). La sesión de restaurar ahora también recarga si el montaje de
+    OPFS se trabó (pasó en ese run: lo anotó el vigía y ya no hizo fallar la prueba).
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -680,11 +724,17 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Novena prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v8): teclas W A S D (Vial, Volar,
-  Radar, Poké Ball en combate), B/«Menú» en el mapa, «Modo ahorro (web)» (¿calienta menos?) y las líneas
-  `[anil-web] mapa (ms de Ruby por cuadro) …` caminando por el mapa (dicen qué parte pesa).
-- Con el perfil del mapa: aliviar lo que más pese en el iPhone (eventos, sprites, tiles, plugins de
-  `on_frame_update`) para acercar el mapa a 60 FPS.
+- **Décima prueba del usuario** (compatibilidad v9): que el mapa se vea igual que antes (tiles, agua y flores
+  animadas, puentes, mapas conectados) y las líneas `[anil-web] mapa …` con «tiles rápidos» caminando con modo
+  ahorro en «No» y en «Sí» (¿bajaron los ms de tiles?, ¿más FPS?, ¿calienta menos?).
+- Si el mapa sigue sin llegar a 60: lo siguiente que pesa son los sprites de personajes/eventos
+  (`Sprite_Character`), los eventos (`updateMaps`) y el resto del motor (dibujo); ideas: saltar asignaciones al
+  motor que no cambian en `Sprite_Character#update` (como en los tiles), y medir el lado del motor.
+- Tirones en combate al cargar imágenes/sonidos por primera vez (el log muestra búsquedas con varias extensiones,
+  p. ej. `SLEEP.gif`, «GUI sel decision»): ver si conviene recordar lo que no existe o precargar.
+- Idea a futuro (riesgosa): el runtime de wasm2c del motor revisa los límites de memoria en cada acceso
+  (`WASM_RT_MEMCHECK_GUARD_PAGES` sin definir); quitarlo aceleraría todo Ruby, pero un error de Ruby podría
+  corromper memoria en vez de cerrarse. No se hizo.
 - Teclado de verdad para escribir: parche del core para pasar los caracteres de libretro a `Input.gets`
   (`retro_keyboard_callback` ya recibe `character`) + un campo de texto de la página que abra el teclado del iPhone.
 - Si las lecturas de imágenes/sonido (lado C++ del motor) también resultan lentas: parche del motor para no
@@ -696,7 +746,7 @@ Memoria del juego de prueba: 128 → 184 MB.
 - `.rar`/`.7z` (hoy solo `.zip`; en el iPhone, Archivos → mantener apretado → «Comprimir» arma un .zip).
 - Respaldo/importación para el motor sin hilos (IndexedDB), si hace falta.
 - Prueba automática con los scripts oficiales de Essentials v21.1 (del repo público; armar los datos mínimos) —
-  quedó en pausa por el cambio de plan.
+  quedó en pausa por el cambio de plan (hoy el CI baja solo `001_TilemapRenderer.rb` para probar los tiles).
 - Acelerar la descompresión con muchos archivos chicos (~2 ms por archivo en Chromium) si en el iPhone es lenta.
 
 **Problemas conocidos / riesgos nuevos:**
@@ -721,17 +771,17 @@ Memoria del juego de prueba: 128 → 184 MB.
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario (novena prueba, compatibilidad v8: el juego ya está guardado en el iPhone, así que
-alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v8`, recargar otra vez).
+Cómo prueba el usuario (décima prueba, compatibilidad v9: el juego ya está guardado en el iPhone, así que
+alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v9`, recargar otra vez).
 Qué mirar:
-- **Teclas [W] [A] [S] [D]** (a la izquierda, arriba de la cruceta): en el menú de pausa, [A] Vial, [S] Volar,
-  [D] Radar, [W] repelente; en combate, [A] INFO y [S] BALL (Poké Ball rápida); en el mapa, [D] abre el menú
-  rápido de objetos clave; en la PC, [A]/[S] cambian de caja.
-- **B y «Menú»** (como en Game Boy): en el mapa B no abre el menú y **mantenido corre**; «Menú» abre y cierra el
-  menú. En menús y combates B sigue siendo "atrás". «Correr» sigue igual.
-- **Opciones → «Modo ahorro (web)»**: «Sí» = 30 cuadros por segundo (calienta menos, menos suave; el juego va a la
-  misma velocidad). Probar un rato con «Sí» y decir si calienta menos.
-- Caminar ~1 minuto por el mapa con «Modo ahorro» en «No» y mandar el log (líneas `[anil-web] mapa …`).
+- En el log tiene que aparecer `tiles: dibujo rápido activado`. Si dice `tiles: se deja el dibujo original` o
+  `tiles: … vuelve al dibujo original`, mandar esa línea.
+- **Que el mapa se vea igual que antes**: tiles, agua y flores animadas, puentes (pasar por arriba y por abajo),
+  entrar y salir de edificios, y caminar de una ruta a otra (mapas conectados). Cualquier tile raro, faltante o
+  "pegado" al caminar: decir dónde fue (y una captura si se puede).
+- Caminar ~1 minuto por el mapa con «Modo ahorro» en **«No»** y otro minuto en **«Sí»** y mandar el log (líneas
+  `[anil-web] mapa …`: ahora dicen `tiles rápidos: X % quietos, Y % moviendo, Z % completos`), los FPS de arriba
+  y si el celular se calienta menos que antes.
 Pasos si hay que volver a cargar el juego:
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
