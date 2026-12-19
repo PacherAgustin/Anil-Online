@@ -327,6 +327,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/primer cuadro \([\d.]+ s desde la precarga; [1-9]\d* scripts/.test(a.logs) && !/\[anil-web\] »/.test(a.logs) ? "✅" : "❌"} seguimiento de la carga (${(a.logs.match(/primer cuadro \([^)]*\)/) || ["?"])[0]})`);
     checks.push(`${/caller con argumentos: OK da online\.rb/.test(a.logs) ? "✅" : "❌"} caller con argumentos (${(a.logs.match(/caller con argumentos: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Espera sin cuadros \(System\.uptime\): OK/.test(a.logs) ? "✅" : "❌"} espera activa sin cuadros (${(a.logs.match(/Espera sin cuadros[^\n]*/) || ["?"])[0]})`);
+    checks.push(`${/System\.uptime una vez por cuadro: OK/.test(a.logs) ? "✅" : "❌"} reloj del motor una vez por cuadro (${(a.logs.match(/System\.uptime una vez por cuadro: [^\n]*/) || ["?"])[0].slice(34, 200)})`);
     checks.push(`${/Hilo con sleep \(como Box Auto-Sort\): terminó/.test(a.logs) ? "✅" : "❌"} hilo con sleep (${(a.logs.match(/Hilo con sleep[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Cuadros por segundo \(syncToRefreshrate\): OK 60/.test(a.logs) && /\[anil-web\] cuadros por segundo: 60/.test(a.logs) ? "✅" : "❌"} 60 FPS como en escritorio (${(a.logs.match(/Cuadros por segundo \(sync[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Ruby 3\.1 \(File\.exists\?, Fixnum\): OK sí/.test(a.logs) && /Ruby 3\.1 en los scripts \(en la web se imita\): File\/Dir\.exists\? ← [^\n]*\[Prueba Online\]/.test(a.logs) ? "✅" : "❌"} funciones de Ruby 3.1 (File.exists?…)`);
@@ -346,7 +347,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${tilesOk ? "✅" : "❌"} tiles rápidos (${tiles.slice(15, 230)})`);
     // Sprites sin llamadas repetidas (sección 14): el mismo uso con y sin la capa da el mismo estado del motor
     const sprites = (a.logs.match(/Sprites rápidos: [^\n]*/) || ["Sprites rápidos: sin línea"])[0];
-    checks.push(`${/Sprites rápidos: OK/.test(sprites) ? "✅" : "❌"} sprites rápidos (${sprites.slice(17, 260)})`);
+    checks.push(`${/Sprites rápidos: OK/.test(sprites) && /sprites: activados sin llamadas repetidas/.test(a.logs) ? "✅" : "❌"} sprites rápidos (${sprites.slice(17, 260)})`);
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);

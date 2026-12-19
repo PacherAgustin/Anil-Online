@@ -143,6 +143,28 @@ INFO << "Espera sin cuadros (System.uptime): " + anil_check {
   end
   format("terminó en %.1f s", Time.now - w)
 }
+# La precarga pide el reloj del motor una vez por cuadro: tiene que ser siempre el del motor (también
+# después de Graphics.wait y de una transición, que dibujan cuadros sin pasar por Graphics.update).
+INFO << "System.uptime una vez por cuadro: " + anil_check {
+  raise "la precarga no lo activó" unless System.respond_to?(:anil_web_uptime) && defined?(AnilWeb)
+  same = lambda do |where|
+    System.uptime
+    mine = AnilWeb.instance_variable_get(:@up_eng)
+    real = System.anil_web_uptime
+    raise "#{where}: la precarga usa #{mine} y el motor dice #{real}" unless mine == real
+  end
+  t0 = System.anil_web_uptime
+  same.call("al empezar")
+  Graphics.update
+  same.call("después de Graphics.update")
+  Graphics.wait(3)
+  same.call("después de Graphics.wait(3)")
+  Graphics.freeze
+  Graphics.transition(4)
+  same.call("después de Graphics.transition(4)")
+  raise "el reloj del motor no avanzó" unless System.anil_web_uptime > t0
+  format("igual al motor (avanzó %.2f s en 8 cuadros)", System.anil_web_uptime - t0)
+}
 INFO << "Cuadros por segundo (syncToRefreshrate): " + anil_check {
   raise "frame_rate #{Graphics.frame_rate}" unless Graphics.frame_rate == 60
   Graphics.frame_rate

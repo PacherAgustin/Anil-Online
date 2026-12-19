@@ -21,6 +21,7 @@
 #   7. Seguimiento de la carga (script actual, excepciones, actividad) para encontrar dónde se traba.
 #   8. System.uptime que no se congela dentro de un cuadro largo (si no, las esperas activas de
 #      Essentials, como la del cartel de error, no terminan nunca y el juego queda colgado).
+#      Pide el reloj del motor una sola vez por cuadro (solo cambia al dibujar un cuadro).
 #   9. Marshal.load de un archivo lo lee entero de una vez (en la web cada lectura chica es una
 #      operación lenta del disco del sitio; un archivo de datos grande tardaba 40 s en el iPhone).
 #  11. Funciones que Ruby 3.2 quitó y los juegos todavía usan (en escritorio mkxp-z trae Ruby 3.1; la web,
@@ -667,6 +668,7 @@ module Graphics
       t1 = AnilWeb.wall
       fc1 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 0
       r = anil_web_update(*args)
+      AnilWeb.uptime_stale!
       t2 = AnilWeb.wall
       fc2 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 1
       AnilWeb.perf_frame(t1, t2, fc1, fc2)
@@ -1308,6 +1310,9 @@ AnilWeb.start_tracking
 #    Arreglo: mientras el reloj del motor no cambia, si dentro del mismo cuadro ya pasaron más de
 #    0,1 s reales, System.uptime suma el tiempo real que pasó. En los cuadros normales (que duran
 #    mucho menos) devuelve exactamente lo mismo que el motor. Nunca va hacia atrás.
+#    Además, el reloj del motor se pide una sola vez por cuadro: solo cambia al dibujar un cuadro
+#    (Graphics.update, transition, wait, fadeout, fadein, play_movie), y Essentials lo pide cientos
+#    de veces por cuadro (cada evento del mapa), cada una con una llamada cara al motor.
 # ---------------------------------------------------------------------------------------------
 module AnilWeb
   UPTIME_GRACE = 0.1 # s reales dentro de un mismo cuadro antes de empezar a avanzar
@@ -1319,6 +1324,21 @@ module AnilWeb
   @up_noted = false
   @up_n = 0
   @up_extra = 0.0
+
+  @up_fresh = false # ¿@up_eng es el reloj del motor de este cuadro?
+  @up_eng = 0.0
+
+  def self.uptime_stale!
+    @up_fresh = false
+  end
+
+  def self.uptime_cached(sys)
+    unless @up_fresh
+      @up_eng = sys.anil_web_uptime
+      @up_fresh = true
+    end
+    uptime(@up_eng)
+  end
 
   def self.uptime(o)
     @up_calls += 1
@@ -1360,7 +1380,26 @@ if defined?(System) && System.respond_to?(:uptime)
     class << self
       alias_method(:anil_web_uptime, :uptime) unless method_defined?(:anil_web_uptime)
       def uptime
-        AnilWeb.uptime(anil_web_uptime)
+        AnilWeb.uptime_cached(self)
+      end
+    end
+  end
+end
+
+# Lo que dibuja cuadros (además de Graphics.update): después, el reloj del motor es otro
+module Graphics
+  class << self
+    %i[transition wait fadeout fadein play_movie].each do |m|
+      orig = :"anil_web_up_#{m}"
+      next unless method_defined?(m) && !method_defined?(orig)
+      alias_method(orig, m)
+      define_method(m) do |*args, &blk|
+        AnilWeb.uptime_stale!
+        begin
+          __send__(orig, *args, &blk)
+        ensure
+          AnilWeb.uptime_stale!
+        end
       end
     end
   end
@@ -2613,6 +2652,7 @@ module AnilWeb
       end
     RUBY
     @fast_sprites = true
+    log("sprites: activados sin llamadas repetidas al motor (si un valor no cambia, no se vuelve a mandar)")
   rescue StandardError => e
     log("sprites: no se pudo activar (#{e.class}: #{e.message})")
   end
