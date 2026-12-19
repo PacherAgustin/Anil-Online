@@ -411,7 +411,11 @@ function showFps(text) {
   if (!Number.isFinite(fps)) return;
   const el = $("fps");
   el.textContent = `${fps.toFixed(0)} FPS` + (target ? ` / ${target}` : "");
-  el.className = target && fps < target * 0.75 ? "low" : "";
+  // Color según qué tan cerca está del objetivo (pedido del usuario): verde cerca de 60, pasando por amarillo,
+  // hasta rojo a la mitad o menos. Tono HSL: 140 = verde, 0 = rojo.
+  const r = target ? fps / target : 1;
+  const hue = Math.round(140 * Math.min(1, Math.max(0, (r - 0.5) / 0.45)));
+  el.style.color = `hsl(${hue} 75% 62%)`;
   el.title = screenHz ? `pantalla ${screenHz} Hz` : "";
 }
 function startScreenHzReport() {
