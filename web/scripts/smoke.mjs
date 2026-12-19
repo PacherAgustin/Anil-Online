@@ -103,9 +103,22 @@ async function session(context, query, t0, label, upload) {
     const status = await page.textContent("#status");
     if (status.startsWith("❌")) throw new Error(status);
     await page.click("#start");
-    const stop = (l) => l.includes("[juego] FPS") || /Failed to initialize webgl|El motor no pudo|❌/.test(l);
+    const stop = (l) => l.includes("[juego] FPS") || /Failed to initialize webgl|El motor no pudo|❌|se trabó al montar/.test(l);
     for (let i = 0; i < 240 && !logs.some(stop); i++) await page.waitForTimeout(500);
-    if (!logs.some((l) => l.includes("[juego] FPS"))) throw new Error("el juego no arrancó: " + (logs.find((l) => /Failed to initialize webgl|❌/.test(l)) || "sin FPS en 2 min"));
+    // Vigía de la página: si el montaje de OPFS se trabó, avisa; se recarga una vez (como haría el usuario)
+    // y queda anotado como ⚠️ en el resultado.
+    let mountStall = null;
+    if (!logs.some((l) => l.includes("[juego] FPS")) && logs.some((l) => /se trabó al montar/.test(l))) {
+      mountStall = "⚠️ el montaje de OPFS se trabó: el vigía avisó y al recargar arrancó";
+      const from = logs.length;
+      const after = () => logs.slice(from);
+      await page.reload();
+      await page.waitForFunction(() => !document.getElementById("start").hidden, null, { timeout: 240000, polling: 500 });
+      await page.click("#start");
+      for (let i = 0; i < 240 && !after().some(stop); i++) await page.waitForTimeout(500);
+      if (!after().some((l) => l.includes("[juego] FPS"))) mountStall = null;
+    }
+    if (!logs.some((l) => l.includes("[juego] FPS"))) throw new Error("el juego no arrancó: " + (logs.find((l) => /Failed to initialize webgl|❌|se trabó al montar/.test(l)) || "sin FPS en 2 min"));
     await page.waitForTimeout(8000);
     const press = async (b, ms = 150) => {
       await page.evaluate((b) => window.__nostalgist.pressDown(b), b);
@@ -143,7 +156,7 @@ async function session(context, query, t0, label, upload) {
     } catch (e) {
       copy = "error: " + e.message.split("\n")[0];
     }
-    return { st, copy, backup, logs: logs.join("\n") };
+    return { st, copy, backup, mountStall, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -273,7 +286,9 @@ for (const [bname, btype, query, upload] of CASES) {
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} respaldar (${a.backup?.name || a.backup?.error})`);
     if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a game.mkxpz y abierto desde OPFS`);
     if (upload) checks.push(`${/primer cuadro/.test(a.logs) ? "✅" : "❌"} indicador de carga (${(a.logs.match(/Carga: [^\n]*total [\d.]+ s\)/g) || ["?"]).pop()})`);
+    if (a.mountStall) checks.push(a.mountStall);
     const b = await session(context, query, t0, "2ª", upload);
+    if (b.mountStall) checks.push(b.mountStall + " (2ª)");
     checks.push(`${/\[juego\] Arranques: 2/.test(b.logs) ? "✅" : "❌"} persiste al recargar (${(b.logs.match(/\[juego\] Arranques: \d+/) || ["?"])[0]})`);
     checks.push(`${/Cargar partida|\[juego\] Leer: OK \(leído\)/.test(b.logs) ? "✅" : "❌"} lee la partida guardada`);
     if (upload && a.backup?.path) {
@@ -289,7 +304,7 @@ for (const [bname, btype, query, upload] of CASES) {
   } finally {
     await browser.close();
   }
-  const line = `${checks.every((c) => c.startsWith("✅")) ? "✅" : "❌"} ${name}: ${checks.join(" · ")}`;
+  const line = `${checks.every((c) => c.startsWith("✅") || c.startsWith("⚠️")) ? "✅" : "❌"} ${name}: ${checks.join(" · ")}`;
   console.log("RESULTADO " + line);
   results.push(line);
 }

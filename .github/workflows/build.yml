@@ -2,7 +2,7 @@ name: Compilar y publicar
 
 # Compila mkxp-z (libretro, Emscripten) + RetroArch web, arma el sitio y lo publica en GitHub Pages.
 # Las versiones de todo están FIJADAS en versions.env (no se actualizan solas).
-# El motor se guarda en caché: si versions.env y CORE_RECIPE no cambian, no se recompila.
+# El motor se guarda en caché: si versions.env, CORE_RECIPE y core-patches/ no cambian, no se recompila.
 
 on:
   push:
@@ -109,7 +109,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: core-out
-          key: core-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-${{ env.RETROARCH_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ matrix.recipe }}
+          key: core-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-${{ env.RETROARCH_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ matrix.recipe }}-p${{ hashFiles('core-patches/**') }}
 
       - name: Restaurar biblioteca mkxp-z de la caché
         id: libcache
@@ -117,7 +117,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: mkxp-z-lib
-          key: corelib-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ env.CORE_RECIPE }}
+          key: corelib-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ env.CORE_RECIPE }}-p${{ hashFiles('core-patches/**') }}
 
       - name: Instalar dependencias
         if: steps.cache.outputs.cache-hit != 'true'
@@ -138,6 +138,15 @@ jobs:
           repository: ${{ env.MKXPZ_REPO }}
           ref: ${{ env.MKXPZ_COMMIT }}
           path: mkxp-z
+
+      - name: Aplicar parches propios a mkxp-z (core-patches/)
+        if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'
+        working-directory: mkxp-z
+        run: |
+          for p in "$GITHUB_WORKSPACE"/core-patches/mkxp-z-*.patch; do
+            echo "Parche: $p"
+            git apply --verbose "$p"
+          done
 
       - name: Descargar sandbox
         if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'

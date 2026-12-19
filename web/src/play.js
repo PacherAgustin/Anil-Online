@@ -305,7 +305,28 @@ function loadingStep(t) {
   }
 }
 
+// Vigía del arranque: el montaje del disco del sitio (OPFS), que hace RetroArch antes de escribir
+// «RetroArch 1.x», se trabó una vez en la prueba automática (pantalla negra para siempre).
+// Si pasa, se avisa y se ofrece recargar (al recargar arranca bien).
+const MOUNT_WATCH_MS = 15000;
+let mountWatch = 0;
+function watchMount(t) {
+  if (/\[OPFS\] Mount OPFS/.test(t)) {
+    clearTimeout(mountWatch);
+    mountWatch = setTimeout(() => {
+      console.warn(`⚠️ El motor se trabó al montar el disco del sitio (OPFS): ${MOUNT_WATCH_MS / 1000} s sin respuesta`);
+      notice("El motor se trabó al arrancar (pasa pocas veces). Tocá «Recargar» y después «Jugar» otra vez.", [
+        { label: "🔄 Recargar", onClick: () => location.reload() },
+      ]);
+    }, MOUNT_WATCH_MS);
+  } else if (mountWatch && /RetroArch \d/.test(t)) {
+    clearTimeout(mountWatch);
+    mountWatch = 0;
+  }
+}
+
 function onEngineLine(t) {
+  watchMount(t);
   loadingStep(t);
   const m = /\[mkxp-z msgbox\] ?(.*)$/.exec(t);
   if (!m) return;

@@ -1,0 +1,85 @@
+Parche propio de Añil Web para mkxp-z (se aplica en el CI con `git apply` sobre el commit fijado en versions.env).
+Objetivo: que un juego grande (Añil: ~26 000 archivos dentro de game.mkxpz) abra rápido en la web, donde cada
+lectura del disco del sitio (OPFS) es una llamada lenta.
+1. core.cpp: el índice de archivos (pathCache) se arma ANTES de montar la carpeta de partidas sobre /Game.
+   Antes, cada PHYSFS_stat() de un archivo del juego buscaba primero (y fallaba) en la carpeta de partidas en OPFS.
+2. PhysFS (nuevo parche physfs-anil-web-zip-speed.patch): stat() de un archivo del zip ya no lee su encabezado
+   local, y al leer el directorio central no se hace un seek por entrada (cada seek tiraba el búfer de lectura).
+
+diff --git a/src/core.cpp b/src/core.cpp
+index c7c22304..e739b12a 100644
+--- a/src/core.cpp
++++ b/src/core.cpp
+@@ -1238,6 +1238,10 @@ static bool init_sandbox() {
+         PHYSFS_mount(fonts_path.c_str(), "/Game/Fonts", true);
+     }
+ 
++    // anil-web: the path cache is built before the save directory is mounted over /Game.
++    // Otherwise every PHYSFS_stat() of a game file first misses in the save directory,
++    // and on the web (OPFS) each miss is a slow asynchronous lookup (26 000 files -> tens of seconds).
++    bool anil_path_cache_done = false;
+     {
+         const char *save_path;
+         if (environment(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save_path) && save_path != nullptr) {
+@@ -1324,6 +1328,10 @@ static bool init_sandbox() {
+                 deinit_sandbox();
+                 return false;
+             }
++            if (conf->pathCache) {
++                fs->createPathCache();
++                anil_path_cache_done = true;
++            }
+             {
+                 // PhysFS won't normally allow us to mount the save directory in two locations at once,
+                 // so we temporarily disable the duplicate detection here
+@@ -1341,7 +1349,7 @@ static bool init_sandbox() {
+         }
+     }
+ 
+-    if (conf->pathCache) {
++    if (conf->pathCache && !anil_path_cache_done) {
+         fs->createPathCache();
+     }
+ 
+diff --git a/subprojects/packagefiles/physfs-anil-web-zip-speed.patch b/subprojects/packagefiles/physfs-anil-web-zip-speed.patch
+new file mode 100644
+index 00000000..8646a842
+--- /dev/null
++++ b/subprojects/packagefiles/physfs-anil-web-zip-speed.patch
+@@ -0,0 +1,26 @@
++anil-web: open large stored archives (game.mkxpz) faster on the web, where every read is a slow OPFS call.
++- ZIP_stat() no longer reads the local file header of a regular file: the central directory already has its size.
++- zip_load_entry() skips the seek to the next central directory entry when it is already there
++  (a seek throws away the stdio read buffer, so it cost one read per entry).
++--- a/src/physfs_archiver_zip.c
+++++ b/src/physfs_archiver_zip.c
++@@ -1146,7 +1146,8 @@
++     retval->offset = offset + ofs_fixup;
++ 
++     /* seek to the start of the next entry in the central directory... */
++-    BAIL_IF_ERRPASS(!io->seek(io, si64 + extralen + commentlen), NULL);
+++    if (io->tell(io) != si64 + extralen + commentlen)
+++        BAIL_IF_ERRPASS(!io->seek(io, si64 + extralen + commentlen), NULL);
++ 
++     return retval;  /* success. */
++ } /* zip_load_entry */
++@@ -1661,7 +1662,8 @@
++     if (entry == NULL)
++         return 0;
++ 
++-    else if (!zip_resolve(info->io, info, entry))
+++    else if (((entry->resolved != ZIP_UNRESOLVED_FILE) || (entry->tree.isdir)) &&
+++             (!zip_resolve(info->io, info, entry)))
++         return 0;
++ 
++     else if (entry->resolved == ZIP_DIRECTORY)
+diff --git a/subprojects/physfs.wrap b/subprojects/physfs.wrap
+index ec86fccd..c6f039f8 100644
+--- a/subprojects/physfs.wrap
++++ b/subprojects/physfs.wrap
+@@ -12,4 +12,5 @@ diff_files =
+     physfs-dir.patch,
+     physfs-mkxp-polyfill.patch,
+     physfs-unknown-platform.patch,
++    physfs-anil-web-zip-speed.patch,
+     end-of-diff-files.patch

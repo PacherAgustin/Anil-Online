@@ -408,6 +408,21 @@ Resumen de los errores 1–12 de arriba, como reglas:
     primer cuadro) y `Carga: «…» tardó X s` en el log (el script de precarga avisa el primer `Graphics.update`).
   - Prueba automática nueva: el juego de prueba **con 26 000 archivos de relleno** (como Añil), mide copia, índice
     y tiempo hasta el primer cuadro con el motor real.
+  - **Primera medición en el CI** (commit `b61b228`, Chromium en Linux sin GPU): copia 41 s, abrir el archivo 14.8 s,
+    índice de archivos 26.2 s → **42 s hasta el primer cuadro**. Leyendo PhysFS 3.2.0 y el core: (1) `ZIP_stat`
+    lee el encabezado local de cada archivo (un seek + lectura por archivo), (2) al abrir el zip se hace un seek por
+    entrada del directorio central (cada seek tira el búfer de stdio → una lectura OPFS por archivo) y (3) la carpeta
+    de partidas está montada **delante** del juego en `/Game`, así que cada `stat` falla primero en OPFS.
+  - **Primer parche propio del motor**: `core-patches/mkxp-z-0001-carga-rapida.patch` (el CI lo aplica con
+    `git apply` sobre el commit fijado; no cambia versiones). Arma el índice antes de montar las partidas sobre
+    `/Game` y agrega a PhysFS `physfs-anil-web-zip-speed.patch` (stat sin leer el encabezado local; sin seek si ya
+    está en la entrada siguiente). Probado en Linux con PhysFS 3.2.0 y un zip de 26 001 archivos: mismos resultados
+    de `stat`/lectura, 260 000 lecturas y 26 000 seeks menos. La caché del motor en el CI incluye el hash de
+    `core-patches/`.
+  - **Vigía del arranque**: en una corrida del CI el motor se trabó para siempre justo después de
+    `[OPFS] Mount OPFS` (dentro de `wasmfs_create_opfs_backend()` de RetroArch, antes de su cartel). Pasó 1 vez en
+    ~20 arranques; causa no encontrada todavía. Si en 15 s no aparece el cartel de RetroArch, la página avisa y
+    ofrece **«🔄 Recargar»**; la prueba automática recarga una vez y lo anota como ⚠️.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
