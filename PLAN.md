@@ -1,9 +1,10 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapas 2+3 unidas (pedido del usuario, 18-dic-2026) — primera versión lista para probar**:
-> elegir el .zip de Añil desde el iPhone, descomprimirlo en OPFS y arrancarlo con el motor con hilos.
-> Esperando la prueba del usuario con su **Añil v4.14 (.zip de 604 MB)**.
+> Estado actual: **Etapas 2+3 unidas (pedido del usuario, 18-dic-2026)**: Añil v4.14 se sube desde el iPhone
+> (.zip de 604 MB → OPFS) y se juega con el motor con hilos. **Compatibilidad v10 publicada (19-dic-2026)**:
+> el log anota en qué se va el tiempo de cada tirón (p. ej. al cambiar de ruta).
+> Esperando la **undécima prueba** del usuario (ver la sección 6).
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -348,6 +349,12 @@ Resumen de los errores 1–12 de arriba, como reglas:
    correr), ACTION = `Input::A` (botón "Menú", abre el menú de pausa si no camina).
 10. **Desde la sesión de desarrollo no se pueden bajar artefactos ni abrir github.io** (proxy): la
     verificación es con la prueba automática del CI (`web/scripts/smoke.mjs`) y su log, más el iPhone.
+11. **Rendimiento: medir dentro del motor antes de publicar** (compatibilidad v10). Un banco local con un
+    motor falso cuenta llamadas, pero no dice cuánto cuestan: una llamada simple al motor (`Sprite#x=`) cuesta
+    ~0,25–0,5 µs en el navegador, igual o menos que unas pocas instrucciones de Ruby en WebAssembly. Lo que
+    pesa en el mapa es el Ruby del juego; lo que ayuda es hacer menos trabajo de Ruby (como los tiles:
+    5,01 → 0,72 ms), no envolver métodos del motor. Agregar siempre al juego de prueba una medición con y
+    sin el cambio (como `Tiles rápidos: … original X ms, rápido Y ms`).
 
 ### Etapas 2+3 — hecho (primera versión, rama `claude/epic-babbage-cmr7xa` → `main`)
 - **«🎮 Mi juego»** (`play.html?v=threaded`): si no hay juego, botón **«📦 Elegir el .zip del juego»** (app Archivos).
@@ -697,6 +704,50 @@ Resumen de los errores 1–12 de arriba, como reglas:
     La prueba de tiles tarda ~11 s sin dibujar: va antes del bucle del juego de prueba (en el 1er intento corría
     mientras la prueba automática tocaba botones). La sesión de restaurar ahora también recarga si el montaje de
     OPFS se trabó (pasó en ese run: lo anotó el vigía y ya no hizo fallar la prueba).
+- **Décima prueba con Añil** (sitio `7b1c43c`, compatibilidad v9, iPhone): **«Funciona mejor. El mapa se ve
+  bien, pasar de una ruta a otra baja los fps un momento y luego se vuelve a estabilizar»**. Log:
+  - `tiles: dibujo rápido activado`; tiles 0,1–2,9 ms por cuadro (antes 4,7–6,3): ya no es lo que más pesa.
+  - Mapa de 81 eventos a 60: FPS 48–54 · Ruby 9–11 ms (**personajes 3,7–4,3 ms**, eventos 2,0–2,4, jugador
+    0,9–1,5) · motor ~10 ms · cuadros dobles 8–19 %. Mapa de 40 eventos: FPS 56–59 · Ruby ~5 ms. Modo ahorro:
+    30 estables. `System.uptime` se pedía ~97 veces por cuadro (cada evento lo pide).
+  - Lo que más pesa ahora son los sprites de personajes: `Sprite_Character#update` asigna x, y, z, ox, oy,
+    src_rect, opacity, tono… en **cada cuadro aunque no cambien**, y Overworld Shadows EX (`418`) actualiza la
+    sombra de **todos** los eventos aunque estén fuera de pantalla; más los reflejos (`067`). Banco local con
+    ese código de Añil (81 sprites, 11 en pantalla): 1694 llamadas al motor por cuadro (después se midió que
+    son baratas: lo caro es el Ruby de esos scripts; ver la compatibilidad v10).
+  - Al pasar de una ruta a otra: «resto» hasta 34 ms por cuadro de promedio y tirones de 400–700 ms. En 10 s
+    hay hasta 13 `load_data` (Map004 y Map006 una y otra vez: el `MapFactory` carga los mapas conectados que
+    entran en rango y suelta los que salen) y ~170 imágenes cargadas (`Spriteset_Map` nuevos; en los traslados
+    por puertas Essentials además vacía la caché de imágenes, `RPG::Cache.clear`, y carga todo de nuevo). El
+    plugin de huellas (Marin's Footprints) hace `Bitmap.new("Graphics/Characters/steps…")` (lee y decodifica
+    el archivo) **en cada paso**. El log no decía en qué se iba cada tirón → sección 14 de la compatibilidad v10.
+- **Compatibilidad v10** (tirones medidos):
+  - **Sección 14, tirones anotados**: si entre dos cuadros pasan más de 100 ms (sin contar los cuadros que el
+    motor dibujó a propósito, p. ej. transiciones o `Graphics.wait`), el log dice en qué se fue el tiempo:
+    `tirón de 540 ms en Scene_Map (motor 12 ms): Game_Map#setup 1 (310 ms, mapa 6) · imágenes 14 (120 ms, última
+    Graphics/Characters/…) · load_data 2 (…) · Spriteset_Map.new 1 (…) · audio 1 (…) · limpieza de memoria de
+    Ruby (GC) 3`. Mide `Game_Map#setup`, el `$map_factory` (cambio de mapa), `Spriteset_Map` (crear/liberar),
+    `Sprite_Character.new`, `Game_Event.new`, los tilesets/autotiles del `TilemapRenderer`, `load_data`, cada
+    imagen cargada de archivo, la música/sonidos, el GC de Ruby (solo cuántas veces: en la web Ruby no puede
+    medir su tiempo, `GC.stat(:time)` queda en 0) y las excepciones. Lo de adentro también cuenta en lo de
+    afuera. Como mucho 1 línea por segundo y 80 por sesión (las demás se cuentan). Solo mide, no cambia nada.
+  - Prueba: el juego de prueba provoca un cuadro de 0,2 s con un `load_data` adentro y la prueba automática
+    revisa que aparezca `tirón de … ms en …: load_data 1 (… ms, último Data/PluginScripts.rxdata)`.
+  - **Probado y descartado: «sprites sin llamadas repetidas al motor»** (commits `9f68597`…`bd469bc`). Una capa
+    sobre `Sprite`/`Rect`/`Tone`/`Color`/`Bitmap` que no volvía a mandar al motor un valor que no cambió (con
+    las mismas reglas que mkxp-z; estado idéntico con y sin la capa en 3415 valores de borde + 2500 operaciones
+    al azar dentro del motor, y 200 semillas en el banco local). El banco local (motor falso) prometía 1694 →
+    ~30 llamadas por cuadro, **pero medida dentro del motor la capa es más lenta**: cuadro típico de 80
+    personajes con sombra, sin la capa **0,53 ms**, con la capa **1,02 ms** (Chromium con hilos); 1,43 contra
+    3,47 ms en WebKit (sin hilos). Una llamada simple al motor (`x=`) cuesta ~0,25–0,5 µs, menos que el Ruby
+    extra de la capa. Tampoco se dejó "System.uptime una vez por cuadro": ~97 llamadas × ≤0,5 µs = <0,05 ms.
+  - **Verificado en el CI** (commit `3a9357e`, run 50520274503): ✅ `tirones anotados` (`tirón de 217 ms en sin
+    escena (motor 16 ms): load_data 1 (… ms, último Data/PluginScripts.rxdata)`) en chromium con y sin hilos,
+    con el .zip subido y webkit sin hilos · ✅ `Tiles rápidos: OK · … original 3.52 ms/cuadro, rápido 0.50
+    ms/cuadro` · ✅ todo lo anterior (teclas, B/Menú, modo ahorro, perfil, respaldar/importar); ❌ webkit con
+    hilos (esperable). Dos tropiezos de la prueba en el camino: el reloj monotónico de Ruby no avanza dentro
+    de un cuadro (la espera de 0,2 s del juego de prueba no terminaba: se usa `AnilWeb.wall`), y el límite de
+    una línea por segundo salteaba el tirón provocado justo después de la prueba de tiles.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -724,12 +775,18 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Décima prueba del usuario** (compatibilidad v9): que el mapa se vea igual que antes (tiles, agua y flores
-  animadas, puentes, mapas conectados) y las líneas `[anil-web] mapa …` con «tiles rápidos» caminando con modo
-  ahorro en «No» y en «Sí» (¿bajaron los ms de tiles?, ¿más FPS?, ¿calienta menos?).
-- Si el mapa sigue sin llegar a 60: lo siguiente que pesa son los sprites de personajes/eventos
-  (`Sprite_Character`), los eventos (`updateMaps`) y el resto del motor (dibujo); ideas: saltar asignaciones al
-  motor que no cambian en `Sprite_Character#update` (como en los tiles), y medir el lado del motor.
+- **Undécima prueba del usuario** (compatibilidad v10): las líneas `tirón de … ms` al pasar de una ruta a
+  otra y al entrar/salir de edificios, y las líneas `[anil-web] mapa …` en el mapa de 81 eventos a 60.
+- **Tirones al cambiar de ruta**: con las líneas `tirón de …` decidir qué atacar. Candidatos: que el
+  `MapFactory` no vuelva a cargar con `load_data` un mapa que acaba de soltar (recordar los últimos), que las
+  huellas (Marin's Footprints) no lean `steps*.png` del disco en cada paso (cargarlas una vez), y no vaciar
+  toda la caché de imágenes en cada traslado (`RPG::Cache.clear`) si la memoria alcanza.
+- **Mapa de 81 eventos a ~50 FPS** (Ruby 9–11 ms, motor ~10 ms): lo que pesa es el **Ruby** de Añil (las
+  llamadas simples al motor son baratas, ver la capa descartada en la compatibilidad v10). Ideas, siempre
+  midiendo **dentro del motor** antes de publicar: reemplazos equivalentes de métodos de Añil que hacen
+  trabajo de más (como los tiles), p. ej. Overworld Shadows EX (`418`) actualiza la sombra de todos los
+  eventos aunque estén fuera de pantalla; ver cuánto es dibujo del motor (~10 ms); y, más riesgoso, quitar
+  los chequeos de límites de memoria del runtime de wasm2c (todo Ruby más rápido).
 - Tirones en combate al cargar imágenes/sonidos por primera vez (el log muestra búsquedas con varias extensiones,
   p. ej. `SLEEP.gif`, «GUI sel decision»): ver si conviene recordar lo que no existe o precargar.
 - Idea a futuro (riesgosa): el runtime de wasm2c del motor revisa los límites de memoria en cada acceso
@@ -765,23 +822,21 @@ Memoria del juego de prueba: 128 → 184 MB.
 - **Partidas**: se escriben directo en OPFS (persisten sin copias periódicas a IndexedDB).
 - **Requisito**: `crossOriginIsolated` (funciona en Safari y Brave de iPhone con el arreglo de COEP).
 - **unthreaded queda solo de reserva** (navegadores sin `crossOriginIsolated`); no se le agregan
-  funciones nuevas salvo que haga falta.
+  funciones nuevas salvo que haga falta. El usuario confirmó (19-dic-2026) que casi no la usa: solo el motor
+  con hilos. En la prueba automática se mantiene para que no se rompa, sin invertir más en ella.
 
 ## 6. Próximo paso: **prueba de Añil v4.14 en el iPhone** (Etapas 2+3)
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario (décima prueba, compatibilidad v9: el juego ya está guardado en el iPhone, así que
-alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v9`, recargar otra vez).
-Qué mirar:
-- En el log tiene que aparecer `tiles: dibujo rápido activado`. Si dice `tiles: se deja el dibujo original` o
-  `tiles: … vuelve al dibujo original`, mandar esa línea.
-- **Que el mapa se vea igual que antes**: tiles, agua y flores animadas, puentes (pasar por arriba y por abajo),
-  entrar y salir de edificios, y caminar de una ruta a otra (mapas conectados). Cualquier tile raro, faltante o
-  "pegado" al caminar: decir dónde fue (y una captura si se puede).
-- Caminar ~1 minuto por el mapa con «Modo ahorro» en **«No»** y otro minuto en **«Sí»** y mandar el log (líneas
-  `[anil-web] mapa …`: ahora dicen `tiles rápidos: X % quietos, Y % moviendo, Z % completos`), los FPS de arriba
-  y si el celular se calienta menos que antes.
+Cómo prueba el usuario (undécima prueba, compatibilidad v10: el juego ya está guardado en el iPhone, así que
+alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v10`, recargar otra vez).
+Qué mirar (esta versión solo agrega mediciones; el juego tiene que verse y andar igual que en la v9):
+- **Pasar varias veces de una ruta a otra** y **entrar/salir de un edificio**: en el log aparecen líneas
+  `[anil-web] tirón de … ms en …` que dicen en qué se fue el tiempo de cada bajón (mapas, imágenes,
+  load_data, música…). Mandar el log entero.
+- Caminar ~1 minuto por el **mapa de 81 eventos** con «Modo ahorro» en **«No»** (líneas `[anil-web] mapa …` y
+  los FPS de arriba), y un combate.
 Pasos si hay que volver a cargar el juego:
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
