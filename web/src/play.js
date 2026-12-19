@@ -300,6 +300,7 @@ function loadingStep(t) {
     else {
       clearInterval(loadTimer);
       $("loading").hidden = true;
+      $("loadingdetail").textContent = "";
       loadT0 = 0;
     }
   }
@@ -324,6 +325,38 @@ function watchMount(t) {
     mountWatch = 0;
   }
 }
+
+// Seguimiento de la carga (script de compatibilidad, sección 7): líneas "[anil-web] »s <script>" y
+// "[anil-web] »f <archivo>" que NO van al log (serían cientos). Se muestra la última debajo del indicador
+// de carga y, si el motor deja de escribir, se anota en el log dónde quedó.
+let lastScript = "";
+let lastFile = "";
+let scriptCount = 0;
+let lastEngineAt = Date.now();
+function quietLine(t) {
+  lastEngineAt = Date.now();
+  const m = /\[anil-web\] »([sf]) (.*)$/.exec(t);
+  if (!m) return false;
+  if (m[1] === "s") {
+    lastScript = m[2];
+    scriptCount++;
+    if (loadT0) $("loadingdetail").textContent = lastScript;
+  } else lastFile = m[2];
+  return true;
+}
+const STALL_MARKS = [20, 60, 180, 600]; // segundos sin novedades del motor en los que se anota
+let stallNext = 0;
+setInterval(() => {
+  if (!loadT0) return;
+  const quiet = (Date.now() - lastEngineAt) / 1000;
+  if (quiet < 5) stallNext = 0;
+  if (stallNext < STALL_MARKS.length && quiet >= STALL_MARKS[stallNext]) {
+    console.warn(
+      `⏳ El motor no escribe nada hace ${STALL_MARKS[stallNext]} s · último script: «${lastScript || "?"}» (${scriptCount} scripts) · último archivo: «${lastFile || "?"}»`,
+    );
+    stallNext++;
+  }
+}, 1000);
 
 // El juego terminó (lo escribe mkxp-z): sin esto la pantalla queda negra y el indicador de carga sigue contando.
 const GAME_END = /Game exited; terminating|Game threw an exception; terminating|Fatal error: |Ruby VM terminated/;
@@ -689,6 +722,7 @@ async function main() {
         setStatus: (t) => t && console.log("[emscripten] " + t),
         print: (t) => {
           engineLines++;
+          if (quietLine(t)) return;
           console.log(t);
           onEngineLine(t);
         },
@@ -696,6 +730,7 @@ async function main() {
         // se registra como línea normal (antes salía todo con un "WARN" delante).
         printErr: (t) => {
           engineLines++;
+          if (quietLine(t)) return;
           console.log(t);
           onEngineLine(t);
           if (/Failed to initialize webgl/i.test(t)) {

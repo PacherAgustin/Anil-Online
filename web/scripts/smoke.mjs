@@ -284,6 +284,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR RuntimeError/.test(a.logs) ? "✅" : "❌"} HTTPLite falso`);
     checks.push(`${/Plugin online \(socket falso\): OK sin conexión como se esperaba/.test(a.logs) ? "✅" : "❌"} plugin con socket (falso, sin red)`);
+    checks.push(`${/primer cuadro \([\d.]+ s desde la precarga; [1-9]\d* scripts/.test(a.logs) && !/\[anil-web\] »/.test(a.logs) ? "✅" : "❌"} seguimiento de la carga (${(a.logs.match(/primer cuadro \([^)]*\)/) || ["?"])[0]})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} respaldar (${a.backup?.name || a.backup?.error})`);
     if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a game.mkxpz y abierto desde OPFS`);

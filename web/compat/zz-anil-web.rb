@@ -19,7 +19,7 @@
 #      funciones de Win32API usan que todavía no están imitadas (para corregir todo de una vez).
 
 module AnilWeb
-  VERSION = "2"
+  VERSION = "3"
   @logged = {}
 
   def self.log(msg)
@@ -41,6 +41,15 @@ module AnilWeb
   end
 
   START = now
+
+  # Reloj de pared (real). OJO: en el motor web el reloj monotónico (Process.clock_gettime,
+  # System.uptime) solo avanza entre cuadros: dentro de una carga larga sin Graphics.update queda
+  # congelado. Para medir duraciones y para GetTickCount se usa este.
+  def self.wall
+    Time.now.to_f
+  end
+
+  START_WALL = wall
 
   def self.screen_size
     [Graphics.width, Graphics.height]
@@ -152,7 +161,7 @@ if defined?(Win32API_Impl)
 
       class GetTickCount
         def call(_args)
-          ((AnilWeb.now - AnilWeb::START) * 1000).to_i & 0xFFFFFFFF
+          ((AnilWeb.wall - AnilWeb::START_WALL) * 1000).to_i & 0xFFFFFFFF
         end
       end
 
@@ -165,7 +174,7 @@ if defined?(Win32API_Impl)
 
       class QueryPerformanceCounter
         def call(args)
-          AnilWeb.fill(args[0], [(AnilWeb.now * 1_000_000).to_i].pack("q<"))
+          AnilWeb.fill(args[0], [((AnilWeb.wall - AnilWeb::START_WALL) * 1_000_000).to_i].pack("q<"))
           1
         end
       end
@@ -342,7 +351,7 @@ module Graphics
     def update(*args)
       unless @anil_first
         @anil_first = true
-        AnilWeb.log(format("primer cuadro (%.1f s desde la precarga)", AnilWeb.now - AnilWeb::START))
+        AnilWeb.first_frame
       end
       r = anil_web_update(*args)
       @anil_frames = (@anil_frames || 0) + 1
@@ -504,6 +513,16 @@ module AnilWeb
     s.valid_encoding? ? s : s.scrub("?")
   end
 
+  # Cosas que en la web pueden comportarse distinto (se anotan en qué scripts aparecen)
+  USE_PATTERNS = {
+    "Win32API (cualquiera)" => /\bWin32API\.new\b/,
+    "Thread.new" => /\bThread\.new\b/,
+    "sleep" => /^[^#\n]*\bsleep[ (]\s*[\d.]/,
+    "Fiddle/DL" => /\b(?:Fiddle|DL)::/,
+    "System.launch / system()" => /\bSystem\.launch\b|^[^#\n]*\bsystem\(/,
+    "Process.clock_gettime" => /\bProcess\.clock_gettime\b/,
+  }.freeze
+
   def self.kappa(s)
     s = s.to_s
     s.empty? ? s : s[0].upcase + s[1..-1]
@@ -524,7 +543,7 @@ module AnilWeb
   end
 
   def self.scan_game_scripts
-    t = now
+    t = wall
     sections = []
     main = (load_data("Data/Scripts.rxdata") rescue nil)
     if main.is_a?(Array)
@@ -545,6 +564,7 @@ module AnilWeb
     end
     reqs = {}
     apis = {}
+    uses = Hash.new { |h, k| h[k] = [] }
     bytes = 0
     sections.each do |label, z|
       code = (Zlib::Inflate.inflate(z) rescue nil)
@@ -554,9 +574,10 @@ module AnilWeb
       label = utf8(label)
       code.scan(/^[ \t]*require[ \t(]+["']([^"'\n]+)["']/) { |m| (reqs[utf8(m[0])] ||= []) << label }
       code.scan(/Win32API\.new\(\s*["']([^"'\n]+)["']\s*,\s*["']([^"'\n]+)["']/) { |m| (apis[[utf8(m[0]), utf8(m[1])]] ||= []) << label }
+      USE_PATTERNS.each { |name, re| uses[name] << label if code =~ re }
     end
     log(format("scripts del juego: %d secciones + %d plugins (%d archivos), %.1f MB de código, revisados en %.1f s",
-               nmain, names.size, sections.size - nmain, bytes / 1048576.0, now - t))
+               nmain, names.size, sections.size - nmain, bytes / 1048576.0, wall - t))
     log("plugins: #{names.join(', ')}") unless names.empty?
     unless reqs.empty?
       list = reqs.map do |name, where_|
@@ -569,6 +590,9 @@ module AnilWeb
       end
       log("require en los scripts: #{list.join(' · ')}")
     end
+    unless uses.empty?
+      log("usos a revisar: " + uses.map { |name, w| "#{name} ← #{where(w)}" }.join(" · "))
+    end
     missing = apis.reject { |(dll, func), _| win32_imitated?(dll, func) }
     log("Win32API usadas: #{apis.size}, sin imitar: #{missing.size}")
     unless missing.empty?
@@ -580,3 +604,219 @@ module AnilWeb
 end
 
 AnilWeb.scan_game_scripts
+
+# ---------------------------------------------------------------------------------------------
+# 7. Seguimiento de la carga (para encontrar dónde se traba un juego sin poder depurarlo)
+#    Mientras el juego carga (antes del primer cuadro):
+#    - cada script y archivo de plugin que empieza a correr se avisa a la página con una línea
+#      "[anil-web] »s …" (la página no la guarda en el log; muestra la última y la anota si se traba);
+#    - cada load_data / File.open / Dir.glob se avisa con "[anil-web] »f …";
+#    - los scripts que tardan más de 2 s y las primeras excepciones se anotan en el log;
+#    - cada 5 s (si el juego sigue haciendo algo) se anota un resumen de actividad.
+#    Después del primer cuadro solo quedan los contadores y las excepciones (sin líneas por script).
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  MAX_RAISE_LOG = 25
+  @loading = true
+  @pr = { script: "(precarga)", t_script: wall, scripts: 0, load_data: 0, last_data: nil, bitmaps: 0,
+          last_bitmap: nil, files: 0, last_file: nil, raises: 0, last_raise: nil }
+  @beat_t = wall
+  @in_hook = false
+
+  class << self
+    attr_reader :loading
+  end
+
+  def self.quiet(kind, text)
+    $stdout.puts("[anil-web] »#{kind} #{text}")
+  rescue StandardError
+    nil
+  end
+
+  def self.short(x, n = 90)
+    t = utf8(x)
+    t.size > n ? t[0, n] + "…" : t
+  end
+
+  def self.beat
+    t = wall
+    return if t - @beat_t < 5
+    @beat_t = t
+    pr = @pr
+    parts = ["script «#{pr[:script]}» (#{pr[:scripts]} hasta ahora)"]
+    parts << "load_data #{pr[:load_data]} (último #{pr[:last_data]})" if pr[:load_data] > 0
+    parts << "imágenes #{pr[:bitmaps]} (última #{short(pr[:last_bitmap])})" if pr[:bitmaps] > 0
+    parts << "archivos #{pr[:files]} (último #{short(pr[:last_file])})" if pr[:files] > 0
+    parts << "excepciones #{pr[:raises]} (última #{pr[:last_raise]})" if pr[:raises] > 0
+    log(format("actividad a los %.0f s: ", t - START_WALL) + parts.join(" · "))
+  end
+
+  # Llamado desde los ganchos: cuenta y, si cargando, avisa a la página.
+  def self.track(kind, what)
+    return if @in_hook
+    @in_hook = true
+    begin
+      case kind
+      when :data
+        @pr[:load_data] += 1
+        @pr[:last_data] = short(what)
+        quiet("f", "load_data #{@pr[:last_data]}") if @loading
+      when :bitmap
+        @pr[:bitmaps] += 1
+        @pr[:last_bitmap] = what
+        return unless (@pr[:bitmaps] & 15).zero? # (frecuente: el reloj se mira cada 16)
+      when :file
+        @pr[:files] += 1
+        @pr[:last_file] = what
+        return unless (@pr[:files] & 63).zero? # (muy frecuente: el reloj se mira cada 64)
+      when :open
+        @pr[:files] += 1
+        @pr[:last_file] = short(what)
+        quiet("f", "open #{@pr[:last_file]}") if @loading
+      end
+      beat
+    ensure
+      @in_hook = false
+    end
+  end
+
+  def self.on_compiled(path)
+    t = wall
+    if t - @pr[:t_script] > 2
+      log(format("«%s» tardó %.1f s", @pr[:script], t - @pr[:t_script]))
+    end
+    @pr[:script] = short(path, 120)
+    @pr[:t_script] = t
+    @pr[:scripts] += 1
+    quiet("s", @pr[:script]) if @loading
+    beat
+  end
+
+  def self.on_raise(e, path, line)
+    return if @in_hook
+    @in_hook = true
+    begin
+      @pr[:raises] += 1
+      msg = e.is_a?(NameError) ? e.name.to_s : e.message.to_s
+      desc = "#{e.class}: #{short(msg, 100)} (#{short(path, 60)}:#{line})"
+      @pr[:last_raise] = desc
+      log("excepción ##{@pr[:raises]}: #{desc}") if @pr[:raises] <= MAX_RAISE_LOG
+      log("(no se anotan más excepciones; se siguen contando)") if @pr[:raises] == MAX_RAISE_LOG
+      beat
+    rescue StandardError
+      nil
+    ensure
+      @in_hook = false
+    end
+  end
+
+  def self.first_frame
+    t = wall
+    @loading = false
+    @tp_compiled.disable if @tp_compiled
+    log(format("primer cuadro (%.1f s desde la precarga; %d scripts, %d load_data, %d imágenes, %d excepciones)",
+               t - START_WALL, @pr[:scripts], @pr[:load_data], @pr[:bitmaps], @pr[:raises]))
+  end
+
+  def self.start_tracking
+    @tp_compiled = TracePoint.new(:script_compiled) do |tp|
+      path = (tp.instruction_sequence.path rescue nil).to_s
+      on_compiled(path) if path =~ /\A\d{3}:|\A\[/
+    end
+    @tp_compiled.enable
+    @tp_raise = TracePoint.new(:raise) do |tp|
+      on_raise(tp.raised_exception, tp.path, tp.lineno)
+    end
+    @tp_raise.enable
+  rescue StandardError => e
+    log("no se pudo activar el seguimiento: #{e.class}: #{e.message}")
+  end
+end
+
+module Kernel
+  if method_defined?(:load_data) || private_method_defined?(:load_data)
+    alias_method(:anil_web_load_data, :load_data) unless private_method_defined?(:anil_web_load_data)
+    def load_data(*args)
+      AnilWeb.track(:data, args[0])
+      t = AnilWeb.wall
+      r = anil_web_load_data(*args)
+      dt = AnilWeb.wall - t
+      AnilWeb.log(format("load_data %s tardó %.1f s", AnilWeb.short(args[0]), dt)) if dt > 1
+      r
+    end
+    private :load_data
+  end
+end
+
+class << File
+  alias_method(:anil_web_open, :open) unless method_defined?(:anil_web_open)
+  def open(*args, **kw, &block)
+    AnilWeb.track(:open, args[0]) if args[0].is_a?(String)
+    anil_web_open(*args, **kw, &block)
+  end
+  alias_method(:anil_web_exist, :exist?) unless method_defined?(:anil_web_exist)
+  def exist?(f)
+    AnilWeb.track(:file, f)
+    anil_web_exist(f)
+  end
+end
+
+class << FileTest
+  alias_method(:anil_web_exist, :exist?) unless method_defined?(:anil_web_exist)
+  def exist?(f)
+    AnilWeb.track(:file, f)
+    anil_web_exist(f)
+  end
+end
+
+class << Dir
+  alias_method(:anil_web_glob, :glob) unless method_defined?(:anil_web_glob)
+  def glob(*args, **kw, &block)
+    AnilWeb.track(:open, "Dir.glob #{args[0].inspect}")
+    anil_web_glob(*args, **kw, &block)
+  end
+  alias_method(:anil_web_aref, :[]) unless method_defined?(:anil_web_aref)
+  def [](*args, **kw)
+    AnilWeb.track(:open, "Dir[] #{args[0].inspect}")
+    anil_web_aref(*args, **kw)
+  end
+end
+
+if defined?(Bitmap)
+  class Bitmap
+    alias_method(:anil_web_initialize, :initialize) unless private_method_defined?(:anil_web_initialize)
+    def initialize(*args)
+      AnilWeb.track(:bitmap, args[0]) if args[0].is_a?(String)
+      anil_web_initialize(*args)
+    end
+  end
+end
+
+if defined?(Win32API) && Win32API.method_defined?(:call)
+  class Win32API
+    alias_method(:anil_web_call, :call) unless method_defined?(:anil_web_call)
+    def call(*args)
+      AnilWeb.log_once("w32:#{@dll}/#{@func}", "Win32API usada por el juego: #{@dll}/#{@func}")
+      anil_web_call(*args)
+    end
+  end
+end
+
+module Kernel
+  alias_method(:anil_web_sleep, :sleep) unless private_method_defined?(:anil_web_sleep)
+  def sleep(*args)
+    AnilWeb.log_once("sleep:#{caller(1, 1)&.first}", "sleep(#{args.join(', ')}) desde #{AnilWeb.short(caller(1, 1)&.first)}")
+    anil_web_sleep(*args)
+  end
+  private :sleep
+end
+
+class << Thread
+  alias_method(:anil_web_new, :new) unless method_defined?(:anil_web_new)
+  def new(*args, &block)
+    AnilWeb.log_once("thr:#{caller(1, 1)&.first}", "Thread.new desde #{AnilWeb.short(caller(1, 1)&.first)}")
+    anil_web_new(*args, &block)
+  end
+end
+
+AnilWeb.start_tracking

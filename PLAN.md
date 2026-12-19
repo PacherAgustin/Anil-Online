@@ -445,6 +445,25 @@ Resumen de los errores 1–12 de arriba, como reglas:
     Win32API que todavía no están imitadas. Así un solo log muestra todos los arreglos pendientes.
   - Juego de prueba: un plugin propio en `Data/PluginScripts.rxdata` (require socket/io/wait + una Win32API sin
     imitar), evaluado como lo hace Essentials; la prueba automática verifica el socket falso y la revisión.
+- **Tercera prueba con Añil** (sitio `1e4739f`): el socket falso funciona (Cable Club carga). La revisión encontró
+  450 secciones + **52 plugins** (320 archivos, 10 MB de código), `require` solo de socket/io/wait y ninguna
+  `Win32API.new` con nombres literales. Después de Cable Club la memoria sube 283 → 573 MB en 5 s y el juego
+  **queda cargando para siempre** sin escribir nada más (ni error ni primer cuadro).
+  - Leyendo mkxp-z: en el sandbox el **reloj monotónico** (`Process.clock_gettime`, `System.uptime`, `times()`)
+    es el tiempo de cuadros de libretro: **no avanza dentro de un cuadro**. Toda la carga de Essentials ocurre
+    antes del primer `Graphics.update` (un solo cuadro), así que un bucle que espere a ese reloj no termina.
+    `sleep` está resuelto por mkxp-z (planificador propio de hilos); los hilos de Ruby son cooperativos
+    (no hay forma de interrumpir un bucle desde otro hilo).
+- **Compatibilidad v3 — seguimiento de la carga** (para ver dónde se traba sin depurador):
+  - `TracePoint(:script_compiled)` avisa cada sección y archivo de plugin que empieza a correr; `load_data`,
+    `File.open` y `Dir.glob` también. Van a la página como líneas `[anil-web] »s/»f …` que **no** se guardan en
+    el log: la página muestra el script actual debajo de «Cargando…» y, si el motor no escribe nada en
+    20/60/180/600 s, anota `⏳ … último script: «…» · último archivo: «…»`.
+  - En el log: scripts que tardan > 2 s, las primeras 25 excepciones (aunque el juego las atrape), un resumen de
+    actividad cada 5 s (scripts, load_data, imágenes, archivos, excepciones), el primer uso de cada Win32API,
+    `sleep` y `Thread.new` (con el lugar), y en la revisión: usos de Thread.new, sleep, Fiddle, system(),
+    Process.clock_gettime y Win32API con nombres no literales.
+  - GetTickCount / QueryPerformanceCounter usan el reloj de pared (el monotónico se congela durante la carga).
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
