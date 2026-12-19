@@ -588,14 +588,22 @@ module AnilWeb
 
   def self.perf_reset(t, fc)
     fr = (Graphics.frame_rate rescue 60).to_f
-    @pf = { t0: t, fc0: fc, calls: 0, ruby: 0.0, ruby_max: 0.0, eng: 0.0, long: 0, nodraw: 0, double: 0,
-            double_gap: 1.5 / (fr > 0 ? fr : 60), up0: @up_calls, st0: t, sfc0: fc, last: nil }
+    @pf = { t0: t, frames: 0, calls: 0, ruby: 0.0, ruby_max: 0.0, eng: 0.0, long: 0, nodraw: 0, double: 0,
+            double_gap: 1.5 / (fr > 0 ? fr : 60), up0: @up_calls, st0: t, sframes: 0, last: nil, fc_last: fc }
   end
 
   # t1/t2: reloj real antes y después del update; fc1/fc2: Graphics.frame_count antes y después
   def self.perf_frame(t1, t2, fc1, fc2)
     pf = @pf
     return perf_reset(t2, fc2) unless pf
+    # Cuadros dibujados: dentro del update (0 o 1) + entre updates (transiciones, Graphics.wait). Si el
+    # juego cambia Graphics.frame_count (Essentials lo hace al cargar la partida) el salto no cuenta.
+    drawn = (fc2 - fc1).clamp(0, 2)
+    between = fc1 - pf[:fc_last]
+    drawn += between if between > 0 && between <= (t1 - (pf[:last] || t1)) * 130 + 1
+    pf[:fc_last] = fc2
+    pf[:frames] += drawn
+    pf[:sframes] += drawn
     if (last = pf[:last])
       ruby = t1 - last
       pf[:ruby] += ruby
@@ -609,18 +617,18 @@ module AnilWeb
     pf[:nodraw] += 1 if fc1 == fc2
     pf[:last] = t2
     if t2 - pf[:st0] >= PERF_SHOW_EVERY
-      fps = (fc2 - pf[:sfc0]) / (t2 - pf[:st0])
+      fps = pf[:sframes] / (t2 - pf[:st0])
       $stdout.puts(format("[anil-web] »p %.1f %d", fps, (Graphics.frame_rate rescue 0)))
       $stdout.flush rescue nil
       pf[:st0] = t2
-      pf[:sfc0] = fc2
+      pf[:sframes] = 0
     end
     dt = t2 - pf[:t0]
     return if dt < PERF_LOG_EVERY
     n = [pf[:calls], 1].max
     log(format("FPS %.1f (objetivo %d) · Ruby %.1f ms por cuadro (máx %.0f) · motor %.1f ms · cuadros dobles %d%% · " \
                "tirones (>%d ms) %d · System.uptime %d por cuadro%s",
-               (fc2 - pf[:fc0]) / dt, (Graphics.frame_rate rescue 0), pf[:ruby] * 1000 / n, pf[:ruby_max] * 1000,
+               pf[:frames] / dt, (Graphics.frame_rate rescue 0), pf[:ruby] * 1000 / n, pf[:ruby_max] * 1000,
                pf[:eng] * 1000 / n, (100.0 * pf[:double] / n).round, (LONG_FRAME * 1000).round, pf[:long],
                (@up_calls - pf[:up0]) / n, pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
     last = pf[:last]
@@ -1493,6 +1501,9 @@ AnilWeb.apply_frame_rate
 #    p. ej. Añil, en la escena de combate (File.exists? al buscar el fondo) → el juego se cerraba en el
 #    primer combate. Acá vuelven con el mismo comportamiento que en 3.1. La primera vez que se usa cada
 #    una desde un lugar se anota en el log (hasta 20 avisos).
+#    Ojo: el motor ya trae File.exists?, Dir.exists?, FileTest.exists? y Kernel#=~, pero ocultas salvo
+#    que mkxp.json pida "syntaxTransform" (imitar un Ruby viejo, cosa que Añil no pide): method_defined?
+#    dice que existen y al llamarlas da NoMethodError. Por eso se prueba llamándolas, no preguntando.
 # ---------------------------------------------------------------------------------------------
 module AnilWeb
   @old_ruby_notes = 0
@@ -1502,10 +1513,20 @@ module AnilWeb
     @old_ruby_notes += 1
     note_call("#{what} (Ruby 3.1; en la web se imita)", 4)
   end
+
+  # true si llamarla da NoMethodError (no existe, o el motor la tiene oculta)
+  def self.missing?
+    yield
+    false
+  rescue NoMethodError
+    true
+  rescue StandardError
+    false
+  end
 end
 
-class << File
-  unless method_defined?(:exists?)
+if AnilWeb.missing? { File.exists?(".") }
+  class << File
     def exists?(path)
       AnilWeb.old_ruby("File.exists?")
       exist?(path)
@@ -1513,8 +1534,8 @@ class << File
   end
 end
 
-class << Dir
-  unless method_defined?(:exists?)
+if AnilWeb.missing? { Dir.exists?(".") }
+  class << Dir
     def exists?(path)
       AnilWeb.old_ruby("Dir.exists?")
       exist?(path)
@@ -1522,8 +1543,8 @@ class << Dir
   end
 end
 
-module FileTest
-  unless respond_to?(:exists?)
+if AnilWeb.missing? { FileTest.exists?(".") }
+  module FileTest
     def self.exists?(path)
       AnilWeb.old_ruby("FileTest.exists?")
       exist?(path)
@@ -1534,16 +1555,16 @@ end
 module Kernel
   # (taint/trust no hacían nada desde Ruby 2.7)
   %i[taint untaint trust untrust].each do |m|
-    define_method(m) { self } unless method_defined?(m)
+    define_method(m) { self } if AnilWeb.missing? { Object.new.__send__(m) }
   end
   %i[tainted? untrusted?].each do |m|
-    define_method(m) { false } unless method_defined?(m)
+    define_method(m) { false } if AnilWeb.missing? { Object.new.__send__(m) }
   end
 end
 
-class Object
-  # En 3.1, `objeto =~ algo` daba nil para cualquier objeto que no lo definiera (p. ej. un número)
-  unless method_defined?(:=~)
+# En 3.1, `objeto =~ algo` daba nil para cualquier objeto que no lo definiera (p. ej. un número)
+if AnilWeb.missing? { Object.new =~ /x/ }
+  class Object
     def =~(_other)
       nil
     end

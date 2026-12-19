@@ -105,9 +105,11 @@ INFO << "Graphics.scale sin efecto: " + anil_check {
   raise "cambió a #{Graphics.scale}" unless Graphics.scale == s0
   "sigue en #{s0}"
 }
-# Ruby 3.2 quitó File.exists? (Añil lo usa en la escena de combate; escritorio trae Ruby 3.1)
+# Ruby 3.2 quitó File.exists? (Añil lo usa en la escena de combate; escritorio trae Ruby 3.1). El motor
+# las trae ocultas (sin "syntaxTransform"): la precarga las vuelve a mostrar.
 INFO << "Ruby 3.1 (File.exists?, Fixnum): " + anil_check {
-  raise "no" unless File.exists?("Game.ini") && Dir.exists?("Data") && 1.is_a?(Fixnum)
+  raise "no" unless File.exists?("Game.ini") && Dir.exists?("Data") && FileTest.exists?("Game.ini") &&
+                    1.is_a?(Fixnum) && (5 =~ /x/).nil?
   "sí"
 }
 INFO << "Leer: #{load_status}   Escribir: #{write_status}"

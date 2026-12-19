@@ -570,6 +570,45 @@ Resumen de los errores 1–12 de arriba, como reglas:
     (en el CI la primera ventana de 10 s incluye el arranque lento: 28–44 FPS; después ~57–60). Todo lo demás igual
     (webkit threaded ❌ esperable; el montaje de OPFS se trabó una vez y el vigía recargó). Las opciones quitadas,
     la grilla de letras y `update_vsync` se probaron con un Essentials simulado (no hay Essentials en el CI).
+- **Séptima prueba con Añil** (sitio `6488e85`, compatibilidad v6): **se juega** (nombre con la grilla, mapa,
+  eventos). En el log, sin grabar: `FPS 51–56 (objetivo 60) · Ruby 7–11 ms por cuadro · motor 9–12 ms`, pantalla
+  58 Hz, memoria 573 MB. En el video (grabando la pantalla, que también gasta) la barra marcaba 26–50, casi
+  siempre 35–41; el video muestra cuadros de 1 y 2 refrescos mezclados (tirones). Problemas:
+  1. Se cerró en el **primer combate** (vs Azul): `NoMethodError: undefined method 'exists?' for class File`
+     (`190:Battle_Scene:314`). Escritorio trae **Ruby 3.1**; la web, **3.3**, y Ruby 3.2 quitó `File.exists?`.
+  2. «B» abre el menú y «Menú» no hace nada. En Essentials v21 (`012_Input`, `037_Scene_Map`, `051_Game_Player`):
+     BACK (B) cancela y **en el mapa abre el menú** (como X/Esc en el teclado), y ACTION (`Input::A`, el botón que
+     yo había llamado «Menú») **mantenido es correr**. El juego de prueba imitaba un mapeo viejo.
+  3. "Pocos FPS". Simulando la regla del core (`frame_time_remainder >= referencia`) con las variaciones normales
+     del navegador (±1–2 ms a 60 Hz): saltea 2–5 % de los refrescos (1–3 tirones por segundo) aunque haya tiempo.
+     El resto es costo real: Ruby en WebAssembly sin JIT (7–11 ms por cuadro en Añil) + dibujo y espera del
+     refresco; cuando un cuadro pasa de 16,7 ms queda dos refrescos en pantalla.
+- **Compatibilidad v7** (+ parche del core 0002):
+  - **Ruby 3.1 → 3.3**: vuelven `File.exists?`, `Dir.exists?`, `FileTest.exists?`, `taint`/`trust` (no hacen nada),
+    `Object#=~` (nil), `Fixnum`/`Bignum` (= Integer) y `Random::DEFAULT`, como en 3.1. La revisión de scripts los
+    anota (`Ruby 3.1 en los scripts …`: en Añil, `File/Dir.exists?` en Battle_Scene, Map Exporter y el
+    actualizador) y el primer uso desde cada lugar se anota en el log. Revisado en los scripts de Añil: no usan
+    `Fixnum`, `taint`, `lambda(&…)`, `Regexp.new` con 3 argumentos ni `Encoding#replicate`.
+  - **Botones** (adelanto de la Etapa 4): «Menú» → BACK (abre el menú en el mapa; B hace lo mismo, como en
+    escritorio), **«Correr»** (ACTION, mantener) y **«⏩»** (AUX1 = `Input::L`: el turbo propio de Añil, ×1 → ×2 →
+    ×2,5). `fps_show` de RetroArch apagado (no se veía y costaba un poco por cuadro).
+  - **Parche `mkxp-z-0002-ritmo-de-cuadros.patch`** (`retro_run`): el core corre un cuadro del juego cuando hay
+    **medio cuadro** de tiempo acumulado (antes, uno entero); el saldo puede quedar negativo (a la larga nunca
+    supera `Graphics.frame_rate`) y se limita a medio cuadro (sin ráfagas después de un cuadro largo). En la
+    simulación: con ±1 ms pasa de 2,3 % a 0,3 % de refrescos salteados; con ±2 ms, de 4,6 % a 1,2 %.
+  - Log de FPS: `cuadros dobles N %` (cuadros que tardaron 2 refrescos o más) y `System.uptime N por cuadro`.
+  - Juego de prueba con el mapeo de Essentials v21 (BACK abre el menú, ACTION corre), `File.exists?` en el plugin
+    y en `main.rb`, y registro de los botones ⏩ y Correr; la prueba automática los verifica.
+  - **Hallazgo en el CI** (commit `b7da7e9`, run 50480863727): el motor **ya trae** `File.exists?`,
+    `Dir.exists?`, `FileTest.exists?` y `Kernel#=~`, pero **ocultas** salvo que mkxp.json pida `syntaxTransform`
+    (parches "syntax-transform" del Ruby de mkxp-z: el método existe —`method_defined?` dice que sí— y al
+    llamarlo da `NoMethodError`). La imitación preguntaba con `method_defined?`, así que no se instalaba y el
+    combate se seguía cerrando. Ahora se prueba **llamándolas** (`AnilWeb.missing? { … }`) y se definen encima.
+    El banco local imita esas funciones ocultas (con la versión anterior reproduce la falla). No se activó el
+    `syntaxTransform` del motor (Ruby 3.1 "custom"): cambia el parser de todos los scripts y Añil no lo pide.
+  - Contador de FPS: cuenta los cuadros dibujados en cada `Graphics.update` (y los de transiciones entre
+    updates); si el juego cambia `Graphics.frame_count` (Essentials lo hace al cargar la partida) el salto no
+    cuenta. En el log del usuario aparecía «FPS 1510.1» por eso.
 - **Respaldo de partidas** (pedido del usuario, prioritario) — `web/src/backup.js`:
   - Botón **«💾 Respaldar»** siempre visible arriba (antes y durante el juego): arma un .zip con toda la carpeta
     `saves/` de OPFS + `anil-respaldo.json` (fecha, juego, lista de archivos) y abre la **hoja de compartir de iOS**
@@ -597,8 +636,9 @@ recargar sin volver a pedir el .zip) · ✅ chromium/threaded juego de prueba (c
 Memoria del juego de prueba: 128 → 184 MB.
 
 **Falta (Etapas 2+3):**
-- **Séptima prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v6): poner nombre con la grilla,
-  llegar al mapa, FPS de la barra en el título, en el mapa y en combate, y las líneas `[anil-web] FPS …` del log.
+- **Octava prueba del usuario con Añil v4.14** en el iPhone (compatibilidad v7): pasar el combate con Azul,
+  botones Menú/Correr/⏩, FPS de la barra **sin grabar la pantalla** (mapa y combate) y si se siente más
+  parejo; las líneas `[anil-web] FPS …` (sobre todo `cuadros dobles`).
 - Si el FPS real queda bajo (Ruby > 16 ms por cuadro en el iPhone): ver qué scripts pesan (DBK Animated Pokémon,
   Dynamic Darkness, clima…) y si conviene bajar el objetivo o aliviar el motor.
 - Teclado de verdad para escribir: parche del core para pasar los caracteres de libretro a `Input.gets`
@@ -637,11 +677,12 @@ Memoria del juego de prueba: 128 → 184 MB.
 Modelo recomendado para seguir: **Opus, esfuerzo alto** (arreglar scripts de Añil sobre Ruby 3.3 en WebAssembly,
 Win32API, memoria, depuración solo con el log del iPhone).
 
-Cómo prueba el usuario (séptima prueba, compatibilidad v6: el juego ya está guardado en el iPhone, así que
-alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v6`, recargar otra vez).
-Qué mirar: arriba a la izquierda aparecen los **FPS** («58 FPS / 60»); en Opciones ya no están «Tamaño
-Pantalla», «VSync» ni «Entrada de Texto» (a propósito); el nombre se escribe con la **grilla de letras**
-(cruceta + A elige la letra, B borra, «Menú» salta a «OK» y A confirma). Reportar los FPS en el título, el mapa y un combate, y el log.
+Cómo prueba el usuario (octava prueba, compatibilidad v7: el juego ya está guardado en el iPhone, así que
+alcanza con recargar la página y tocar «▶ Jugar»; si el log no dice `compatibilidad v7`, recargar otra vez).
+Qué mirar: el combate con Azul; botones nuevos: **«Menú»** abre el menú (B también, como en escritorio),
+**«Correr»** (mantener mientras caminás) y **«⏩»** (turbo de Añil: ×1 → ×2 → ×2,5). En la grilla de letras,
+«Correr» salta a «OK» (es la tecla ACTION). Reportar los FPS de la barra **sin grabar la pantalla** (grabar
+le quita bastante) en el mapa y en un combate, si se siente más parejo, y el log.
 Pasos si hay que volver a cargar el juego:
 1. Safari → https://pacheragustin.github.io/Anil-web/ → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
