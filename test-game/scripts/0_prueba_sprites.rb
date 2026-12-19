@@ -393,12 +393,99 @@ module PruebaSprites
       end
     end
     took = wall - start
-    "OK · #{@bordes} valores de borde y #{ops} operaciones al azar iguales con y sin la capa · #{timing} · la prueba tardó #{format('%.1f', took)} s"
+    "OK · #{@bordes} valores de borde y #{ops} operaciones al azar iguales con y sin la capa · #{cuadro_tipico} · #{timing} · la prueba tardó #{format('%.1f', took)} s"
   ensure
     (@sprites || []).each { |pa| pa.each { |x| x.dispose unless x.disposed? } }
     (@bitmaps || []).each { |x| x.dispose unless x.disposed? }
     @vp&.dispose
     @sprites = @bitmaps = @objs = nil
+  end
+
+  # Un cuadro típico del mapa: 80 personajes con sombra (lo que hacen Sprite_Character y las sombras de
+  # Añil en cada cuadro: casi todo igual que en el cuadro anterior; 10 caminan). ms por cuadro sin y con la capa.
+  def self.cuadro_tipico(frames = 60)
+    bm = Bitmap.new(128, 192)
+    sh = Bitmap.new(32, 16)
+    a = Array.new(160) { Sprite.new(@vp) }
+    b = Array.new(160) { Sprite.new(@vp) }
+    capa = lambda do |f|
+      80.times do |e|
+        c = a[2 * e]
+        w = e < 10 ? f % 32 : 0
+        x = 16 + (e % 20) * 32 + w
+        y = 48 + (e / 20) * 32
+        c.bitmap = bm
+        c.visible = true
+        c.src_rect.set((w / 8) * 32, 0, 32, 48)
+        c.x = x
+        c.y = y
+        c.z = y + 32
+        c.zoom_x = 1.0
+        c.zoom_y = 1.0
+        c.opacity = 255
+        c.blend_type = 0
+        c.bush_depth = 0
+        c.ox = 16
+        c.oy = 48
+        c.tone.set(-20, -20, 0, 0)
+        d = a[2 * e + 1]
+        d.bitmap = sh
+        d.visible = true
+        d.x = x
+        d.y = y - 4
+        d.z = y + 31
+        d.opacity = 160
+        d.ox = 16
+        d.oy = 8
+      end
+    end
+    motor = lambda do |f|
+      80.times do |e|
+        c = b[2 * e]
+        w = e < 10 ? f % 32 : 0
+        x = 16 + (e % 20) * 32 + w
+        y = 48 + (e / 20) * 32
+        c.anil_web_sset_bitmap(bm)
+        c.anil_web_sset_visible(true)
+        c.anil_web_sget_src_rect.anil_web_vset((w / 8) * 32, 0, 32, 48)
+        c.anil_web_sset_x(x)
+        c.anil_web_sset_y(y)
+        c.anil_web_sset_z(y + 32)
+        c.anil_web_sset_zoom_x(1.0)
+        c.anil_web_sset_zoom_y(1.0)
+        c.anil_web_sset_opacity(255)
+        c.anil_web_sset_blend_type(0)
+        c.anil_web_sset_bush_depth(0)
+        c.anil_web_sset_ox(16)
+        c.anil_web_sset_oy(48)
+        c.anil_web_sget_tone.anil_web_vset(-20, -20, 0, 0)
+        d = b[2 * e + 1]
+        d.anil_web_sset_bitmap(sh)
+        d.anil_web_sset_visible(true)
+        d.anil_web_sset_x(x)
+        d.anil_web_sset_y(y - 4)
+        d.anil_web_sset_z(y + 31)
+        d.anil_web_sset_opacity(160)
+        d.anil_web_sset_ox(16)
+        d.anil_web_sset_oy(8)
+      end
+    end
+    best = { motor => nil, capa => nil }
+    3.times do
+      [motor, capa].each do |fn|
+        breathe
+        t = wall
+        frames.times { |f| fn.call(f) }
+        dt = (wall - t) / frames
+        best[fn] = dt if best[fn].nil? || dt < best[fn]
+      end
+    end
+    format("cuadro típico (80 personajes con sombra): sin la capa %.2f ms, con la capa %.2f ms", best[motor] * 1000, best[capa] * 1000)
+  ensure
+    (a || []).each(&:dispose)
+    (b || []).each(&:dispose)
+    bm&.dispose
+    sh&.dispose
   end
 
   # µs por llamada: al motor (método original) y con la capa cuando no hace falta llamarlo
