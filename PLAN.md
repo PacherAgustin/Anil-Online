@@ -187,6 +187,9 @@ Compilación: **todo en GitHub Actions** (vos no tenés PC). El workflow:
   «threaded + OPFS» y el botón «Log» (ya no los va a necesitar). Propuesta para no quedarse sin diagnóstico
   si algo falla más adelante: dejar una forma escondida de abrir el log (p. ej. mantener apretado el
   contador de FPS 2 s). Preguntarle también si quiere quitar los MB de memoria de arriba.
+- **Respuestas del usuario (19-dic-2026)**, ver la sección 6: sin vibración; quitar «threaded + OPFS», los MB
+  de memoria y el botón «Log»; el log se abre manteniendo apretado los FPS, bien escondido; el resto del HUD
+  queda como está.
 
 ---
 
@@ -980,18 +983,27 @@ Memoria del juego de prueba: 128 → 184 MB.
 ## 6. Próximo paso: **Etapa 5 — retoques finales** (sesión nueva)
 Modelo recomendado: **Opus, esfuerzo medio** (página, CSS y app de la pantalla de inicio; rarezas de iOS).
 
-Al empezar, **preguntarle al usuario** (no tienen respuesta todavía):
-1. ¿Quitar también los **MB de memoria** de la barra de arriba (además de «threaded + OPFS» y «Log», que ya
-   pidió quitar)?
-2. ¿Dejar una forma escondida de abrir el log (mantener apretado el contador de FPS 2 s) para reportar
-   problemas más adelante? (recomendado: sin log no hay diagnóstico)
-3. ¿Una **vibración leve** al tocar los botones? (en Safari no existe `navigator.vibrate`; habría que probar el
-   «tick» del interruptor de iOS 18 y ver si se nota)
-4. ¿Incluir el arreglo preparado que rechaza un respaldo de partidas elegido como juego (ver «Etapa 4 —
-   hecho»)?
+**Lo que pidió el usuario para la Etapa 5** (19-dic-2026; quiere cambios chicos y directos, pocos tokens):
+1. **Sin vibración** al tocar los botones: no la quiere (no hacer nada).
+2. **El HUD está perfecto** («el hud está perfecto»): no cambiar botones, FPS (posición, color, fondo) ni la
+   ✕.
+3. **Quitar de la barra de arriba**: el texto «threaded + OPFS» (`#variant`), los **MB de memoria** (`#mem`)
+   y el botón **«Log»**. Basta con ocultarlos (el log se sigue juntando en memoria para poder copiarlo).
+4. **Log escondido**: se abre **manteniendo apretado el contador de FPS** (~2 s). Palabras del usuario:
+   «abrir manteniendo presionado los fps pero sin un cuadro, que esté bien escondido» → nada en la pantalla
+   que delate que existe (ni botón, ni ícono, ni aviso, ni pista al tocar los FPS normalmente). Al abrirse,
+   la ventana del log puede ser la de siempre (con «Copiar log»). Cuidar que mantener apretado no seleccione
+   texto ni abra el menú de iOS (lupa/copiar): `user-select: none`, `-webkit-touch-callout: none`.
+5. **Pendiente de respuesta — arreglo del respaldo**: el usuario no entendió a qué se refería. Explicación
+   que se le dio: en la decimotercera prueba eligió el archivo de partidas (`anil-partida-….zip`) en vez del
+   juego en «📦 Elegir el .zip del juego»; la página lo aceptó y el juego no arrancó. El arreglo hace que la
+   página lo rechace con un mensaje claro («es un respaldo de partidas, no el juego»). Preguntarle al
+   empezar si lo quiere (recomendado: sí, es chico y ya está hecho; ver «Etapa 4 — hecho» para recuperarlo
+   del commit `a919128`).
+6. Al terminar: prueba automática (ajustar los chequeos que buscan `#variant`, `#mem` o el botón Log), CI,
+   PLAN.md, publicar, y darle al usuario qué probar en el iPhone (cerrar la app del todo y abrirla).
 
-Después: lo pedido + tamaño/posición/estilo en el iPhone 14 Plus, y los tirones pendientes (sección 5,
-«Falta») si molestan. El usuario quiere que se gasten pocos tokens: cambios chicos y directos.
+Opcional, solo si el usuario lo pide: los tirones pendientes (sección 5, «Falta»).
 
 Actualizaciones en la app de la pantalla de inicio: se actualiza sola (cerrarla del todo y abrirla; Pages
 tarda hasta ~10 min). No hace falta volver a agregarla; **no borrar el ícono** (se borran el juego y las
