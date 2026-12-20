@@ -80,7 +80,8 @@
     </div>
 
     <!-- Carga del juego después de «Jugar» -->
-    <div id="loading" hidden><span id="loadingtext"></span> <span id="loadingtime"></span><div id="loadingdetail"></div></div>
+    <!-- Pedido del usuario: solo «Cargando.» → «Cargando..» → «Cargando...» (las fases y los segundos van al log) -->
+    <div id="loading" hidden><span id="loadingtext">Cargando.</span></div>
 
     <!-- Avisos de la página (traer partidas) -->
     <div id="notice" hidden>

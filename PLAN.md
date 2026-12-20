@@ -982,6 +982,12 @@ Memoria del juego de prueba: 128 → 184 MB.
 - Prueba automática: `barra de arriba: solo ✕ y FPS` y `log escondido: se abre manteniendo apretados los FPS 2 s`
   (toque corto de 0,3 s → no abre; a 1,2 s sigue cerrado; a 2,5 s abierto), después «Copiar log» como antes.
   Probado en Chromium local (sin motor).
+- **Pantalla de carga** (pedido del usuario, 20-dic-2026, después de ver la Etapa 5 publicada en `d9ee13d`): después
+  de «Jugar», el cuadro de carga muestra **solo «Cargando.» → «Cargando..» → «Cargando...»** en bucle (cada 0,5 s,
+  ancho fijo) hasta el primer cuadro. Se quitaron de la pantalla la fase, los segundos y el script actual; la fase
+  y cuánto tardó cada una siguen en el log (`Carga: «…» tardó X s`). Prueba automática: `pantalla de carga: solo
+  «Cargando.» «Cargando..» «Cargando...» en orden` (anota todo texto que muestre el cuadro). Las pantallas de antes
+  de «Jugar» (descargar/preparar el motor) no cambiaron.
 - **Verificado en el CI** (commit `87bb97e`, run 50555857610): ✅ `barra de arriba: solo ✕ y FPS («✕ 60 FPS / 60»)`,
   ✅ `log escondido … (OK)` y ✅ `copiar log` en chromium con hilos (con el .zip subido y el juego de prueba con y
   sin memoria propia), chromium sin hilos y webkit sin hilos · ✅ todo lo anterior; ❌ webkit con hilos (esperable).

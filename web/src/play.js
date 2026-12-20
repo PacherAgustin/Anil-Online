@@ -289,7 +289,8 @@ let engineLines = 0; // líneas que escribió el motor (para detectar si se qued
 let toastLines = [];
 document.getElementById("toastclose").onclick = () => ($("toast").hidden = true);
 let toastTimer = 0;
-// Indicador de carga después de «Jugar»: fase y segundos, según lo que escribe el motor.
+// Indicador de carga después de «Jugar»: en pantalla solo «Cargando.» → «Cargando..» → «Cargando...» (pedido del
+// usuario); la fase (según lo que escribe el motor) y cuánto tardó cada una van al log.
 const LOAD_STEPS = [
   [/Loading path cache/, "Armando el índice de archivos del juego…"],
   [/Path cache completed/, "Iniciando Ruby…"],
@@ -299,26 +300,27 @@ const LOAD_STEPS = [
 let loadT0 = 0;
 let loadLast = 0;
 let loadTimer = 0;
+let loadPhase = "";
 function startLoading() {
   loadT0 = loadLast = Date.now();
-  $("loadingtext").textContent = "Abriendo el juego…";
-  $("loading").hidden = false;
-  const tick = () => ($("loadingtime").textContent = `${Math.round((Date.now() - loadT0) / 1000)} s`);
+  loadPhase = "Abriendo el juego…";
+  let dots = 0;
+  const tick = () => ($("loadingtext").textContent = "Cargando" + ".".repeat((dots++ % 3) + 1));
   tick();
-  loadTimer = setInterval(tick, 1000);
+  $("loading").hidden = false;
+  loadTimer = setInterval(tick, 500);
 }
 function loadingStep(t) {
   if (!loadT0) return;
   for (const [re, text] of LOAD_STEPS) {
     if (!re.test(t)) continue;
     const now = Date.now();
-    console.log(`Carga: «${$("loadingtext").textContent}» tardó ${((now - loadLast) / 1000).toFixed(1)} s (total ${((now - loadT0) / 1000).toFixed(1)} s)`);
+    console.log(`Carga: «${loadPhase}» tardó ${((now - loadLast) / 1000).toFixed(1)} s (total ${((now - loadT0) / 1000).toFixed(1)} s)`);
     loadLast = now;
-    if (text) $("loadingtext").textContent = text;
+    if (text) loadPhase = text;
     else {
       clearInterval(loadTimer);
       $("loading").hidden = true;
-      $("loadingdetail").textContent = "";
       loadT0 = 0;
     }
   }
@@ -363,7 +365,6 @@ function quietLine(t) {
   if (m[1] === "s") {
     lastScript = m[2];
     scriptCount++;
-    if (loadT0) $("loadingdetail").textContent = lastScript;
   } else lastFile = m[2];
   return true;
 }

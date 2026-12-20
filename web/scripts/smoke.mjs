@@ -103,6 +103,14 @@ async function session(context, query, t0, label, upload) {
     const status = await page.textContent("#status");
     if (status.startsWith("❌")) throw new Error(status);
     await page.click("#start");
+    // Etapa 5: el indicador de carga solo muestra «Cargando.» → «Cargando..» → «Cargando...»; se anota todo lo que muestra.
+    await page.evaluate(() => {
+      const el = document.getElementById("loading");
+      const seen = (window.__loadingSeen = []);
+      const note = () => !el.hidden && seen[seen.length - 1] !== el.innerText.trim() && seen.push(el.innerText.trim());
+      note();
+      new MutationObserver(note).observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
+    });
     const stop = (l) => l.includes("[juego] FPS") || /Failed to initialize webgl|El motor no pudo|❌|se trabó al montar/.test(l);
     for (let i = 0; i < 240 && !logs.some(stop); i++) await page.waitForTimeout(500);
     // Vigía de la página: si el montaje de OPFS se trabó, avisa; se recarga una vez (como haría el usuario)
@@ -205,7 +213,8 @@ async function session(context, query, t0, label, upload) {
       copy = "error: " + e.message.split("\n")[0];
     }
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
-    return { st, copy, hidden, backup, mountStall, fps, ui, logs: logs.join("\n") };
+    const loadingSeen = await page.evaluate(() => window.__loadingSeen || []);
+    return { st, copy, hidden, loadingSeen, backup, mountStall, fps, ui, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -367,6 +376,9 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/\[juego\] Ruby 3\./.test(a.logs) ? "✅" : "❌"} Ruby 3`);
     checks.push(`${/\[juego\] FPS (5\d|6\d)/.test(a.logs) ? "✅" : "❌"} FPS≥50 (${(a.logs.match(/\[juego\] FPS [\d.]+/g) || ["?"]).pop()})`);
     checks.push(`${/Guardar partida: OK/.test(a.logs) ? "✅" : "❌"} menú → Guardar partida`);
+    const loadBad = a.loadingSeen.filter((t) => !/^Cargando\.{1,3}$/.test(t));
+    const loadOrder = a.loadingSeen.every((t, i) => !i || t.length === (a.loadingSeen[i - 1].length === 11 ? 9 : a.loadingSeen[i - 1].length + 1));
+    checks.push(`${a.loadingSeen.length && !loadBad.length && loadOrder ? "✅" : "❌"} pantalla de carga: solo «Cargando.» «Cargando..» «Cargando...» en orden (${a.loadingSeen.length} cambios${loadBad.length ? " · otros textos: " + loadBad.slice(0, 3).join(" | ") : ""}${loadOrder ? "" : " · fuera de orden"})`);
     checks.push(`${a.hidden === "OK" ? "✅" : "❌"} log escondido: se abre manteniendo apretados los FPS 2 s (${a.hidden})`);
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
     checks.push(`${!a.ui.topbar.length ? "✅" : "❌"} barra de arriba: solo ✕ y FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
