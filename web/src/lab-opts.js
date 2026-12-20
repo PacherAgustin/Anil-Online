@@ -48,6 +48,18 @@ export const LAB_SWITCHES = [
     values: { 0: "no (como antes)", 1: "sí" },
   },
   {
+    id: "eventos",
+    name: "Mapas con muchos eventos (Ciudad Celeste, Túnel Roca): sombras, huellas y escaleras más rápidas (mismo resultado)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "sí" },
+  },
+  {
+    id: "aleatorio",
+    name: "Randomizer: movimientos al azar sin tirones al aparecer salvajes de especies nuevas (mismo sorteo)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "sí" },
+  },
+  {
     id: "nucleo",
     name: "Motor (se aplica al recargar la página)",
     def: "normal",

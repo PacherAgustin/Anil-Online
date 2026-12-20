@@ -1586,7 +1586,7 @@ module AnilWeb
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
-                   long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark].freeze
+                   long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_rand].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -2652,6 +2652,17 @@ end
 #     e) oscuro: los círculos de luz de la oscuridad de los mapas oscuros (DarknessSprite#drawCircle) con las
 #        mismas llamadas a fill_rect pero sin rehacer las cuentas (ver la sección e más abajo). Log cada 10 s (si
 #        hubo): «laboratorio oscuro=1: círculos de luz rápidos N (x ms c/u) · originales M (y ms c/u)».
+#     f) eventos: en mapas con muchos eventos (Ciudad Celeste, Túnel Roca) cuatro atajos con el mismo resultado:
+#        sombras de Overworld Shadows EX que quedan ocultas, huellas de Marin sin huellas, escaleras laterales
+#        de Marin y personajes ocultos (flechas de salida lejos) sin recalcular lo que no se ve (ver la sección f
+#        más abajo). Log: «laboratorio eventos=1: …» al activarse; el tiempo se compara
+#        en la línea «mapa (ms de Ruby por cuadro)» (eventos, personajes).
+#     g) aleatorio: con el randomizer de Añil, el movimiento al azar que se le sortea a cada Pokémon (random_move,
+#        ~15-20 por especie nueva: cada salvaje visible de una especie que todavía no salió) sale de la misma lista
+#        y con el mismo sorteo, pero la lista se arma una vez en lugar de recorrer los ~900 movimientos (y crear
+#        miles de textos) en cada sorteo (ver la sección g más abajo). Log cada 10 s (si hubo): «laboratorio
+#        aleatorio=1: movimientos al azar N (x ms c/u) · listas armadas M · originales K (y ms c/u)»; con
+#        aleatorio=0 la misma línea solo con los originales.
 # ---------------------------------------------------------------------------------------------
 module AnilWebLab
   OPTS = {}.freeze unless const_defined?(:OPTS, false)
@@ -2855,6 +2866,7 @@ module AnilWeb
   def self.lab_flush
     tiles_flush if TILES_KEEP > 0
     dark_flush if DARK_ON
+    rand_flush
     st = @img_st
     n = st[:hit] + st[:miss]
     return if n.zero?
@@ -3267,6 +3279,344 @@ module AnilWeb
     end
     log("laboratorio oscuro=1: círculos de luz de la oscuridad más rápidos (mismo dibujo) · huella #{huella} " \
         "(#{@dark_ok ? 'la de Añil' : 'se compara en la primera llamada'})")
+  end
+
+  # --- f) eventos: mapas con muchos eventos (Ciudad Celeste 112, Túnel Roca 143) ---
+  # Essentials actualiza todos los eventos en cada cuadro (una vez que un evento se actualizó, `should_update?`
+  # sigue dando true), y Añil le suma por evento sombras, huellas y escaleras. Cuatro atajos con el mismo resultado,
+  # cada uno solo si el código del juego es exactamente el de Añil (misma huella del código compilado, también de
+  # los métodos de los que depende); si no, queda el original:
+  # 1) Sprite_OWShadow#update (Overworld Shadows EX): cuando la sombra va a quedar oculta (el personaje está
+  #    oculto o no lleva sombra: eventos sin gráfico, flechas de salida, puertas…, ~95 de 112 en Celeste), el
+  #    original le pone 9 propiedades a un sprite oculto y después lo oculta; acá solo se oculta (y se sigue
+  #    animando su imagen). Lo que no se cambió no se ve mientras está oculta, y el cuadro en que vuelve a verse
+  #    pasa por el original, que se las pone todas antes de mostrarla. Si el personaje está en una escalera lateral
+  #    (screen_y_ground de Marin cambia cosas) o saltando, se usa el original.
+  # 2) Sprite_Character#update_footsteps (Marin's Footprints): sin huellas a la vista no hace nada (el original
+  #    recorre una lista vacía y la compacta), dos veces por evento y por cuadro.
+  # 3) Game_Event#mss_check_events (Marin Side Stairs): cada evento compara su casilla con todas las escaleras
+  #    laterales del mapa (34 en el Túnel Roca) recalculando en cada vuelta lo que no cambia (si está en una
+  #    escalera y su casilla); acá se calcula una vez. Mismas comparaciones con cada escalera, mismo resultado.
+  EV_ON = AnilWebLab.opt(:eventos, "0") != "0"
+  EV_PRINTS = {
+    "Sprite_OWShadow#update" => %w[cbb47de], "Game_Character#screen_y_ground" => %w[e9d568fe],
+    "Game_Character#screen_z" => %w[c56bd81b], "Game_Character#on_stair?" => %w[d14b6163],
+    "Game_Character#shows_shadow?" => %w[de849daa], "Sprite_OWShadow#jump_sprite" => %w[d5d38f1],
+    "Sprite_Character#update_footsteps" => %w[d104c155], "Game_Event#mss_check_events" => %w[259bf1],
+    "Sprite_Character#shadow_update" => %w[793c6942], "RPG::Sprite#x=" => %w[67a2db3],
+    "RPG::Sprite#y=" => %w[50ce9656], "Game_Character#screen_x" => %w[a930d860],
+    "Game_Character#screen_y" => %w[bdc7a82b], "Game_Character#jumping?" => %w[9de316b4],
+    "Game_Character#bob_height" => %w[ee157f50], "Game_Character#x_offset" => %w[75e4034a],
+    "Game_Character#y_offset" => %w[52ffc0bd], "Game_Character#pattern" => %w[nativo],
+    "Game_Character#direction" => %w[nativo], "Game_Character#opacity" => %w[nativo],
+    "Game_Character#blend_type" => %w[nativo], "Game_Character#transparent" => %w[nativo]
+  }.freeze
+  EV_PARTS = {
+    sombras: ["Sprite_OWShadow", :update, %w[Sprite_OWShadow#update Sprite_OWShadow#jump_sprite
+                                             Game_Character#screen_y_ground Game_Character#screen_z
+                                             Game_Character#on_stair? Game_Character#shows_shadow?]],
+    huellas: ["Sprite_Character", :update_footsteps, %w[Sprite_Character#update_footsteps]],
+    escaleras: ["Game_Event", :mss_check_events, %w[Game_Event#mss_check_events Game_Character#on_stair?]],
+    ocultos: ["Sprite_Character", :shadow_update, %w[Sprite_Character#shadow_update RPG::Sprite#x= RPG::Sprite#y=
+                                                     Game_Character#screen_x Game_Character#screen_y
+                                                     Game_Character#screen_z Game_Character#screen_y_ground
+                                                     Game_Character#on_stair? Game_Character#jumping?
+                                                     Game_Character#bob_height Game_Character#x_offset
+                                                     Game_Character#y_offset Game_Character#pattern
+                                                     Game_Character#direction Game_Character#opacity
+                                                     Game_Character#blend_type Game_Character#transparent]]
+  }.freeze
+
+  # Huella del código compilado de un método (sin rutas ni números de línea): la misma en cualquier copia del
+  # mismo código; cambia si cambia una sola instrucción.
+  def self.code_print(klass, meth)
+    require "zlib"
+    iseq = RubyVM::InstructionSequence.of(klass.instance_method(meth))
+    return "nativo" unless iseq   # attr_reader/attr_accessor o método del motor: no tiene código Ruby
+    txt = iseq.disasm
+    Zlib.crc32(txt.gsub(/#<ISeq:([^@>]*)@[^>]*>/, '#<ISeq:\1>').gsub(/\(\s*\d+\)/, "")).to_s(16)
+  rescue Exception => e
+    "?#{e.class}"
+  end
+
+  # Solo personajes cuya clase usa los mismos screen_z, screen_y_ground, on_stair?, shows_shadow? y jumping? que
+  # Game_Character (los revisados con su huella): eventos y Pokémon salvajes visibles. El jugador y el Pokémon
+  # que te sigue tienen su propio screen_z y siempre pasan por el original.
+  EV_PLAIN = {}
+  EV_PLAIN_METHODS = %i[screen_z screen_y_ground on_stair? shows_shadow? jumping?].freeze
+  EV_PLAIN_SPR = {}
+  EV_PLAIN_SPR_METHODS = %i[screen_x screen_y screen_z screen_y_ground on_stair? jumping? bob_height x_offset
+                            y_offset].freeze
+  # Lectores simples (attr_reader): pueden estar redefinidos en otra clase (Lens of truth vuelve a declarar
+  # opacity en Game_Event) mientras sigan siendo lectores sin código Ruby.
+  EV_PLAIN_SPR_READERS = %i[pattern direction opacity blend_type transparent animation_id].freeze
+  def self.ev_same_methods?(klass, list)
+    list.all? { |m| (klass.instance_method(m).owner == ::Game_Character.instance_method(m).owner rescue false) }
+  end
+  def self.ev_plain?(klass)
+    r = EV_PLAIN[klass]
+    return r unless r.nil?
+    EV_PLAIN[klass] = ev_same_methods?(klass, EV_PLAIN_METHODS)
+  end
+  def self.ev_plain_spr?(klass)
+    r = EV_PLAIN_SPR[klass]
+    return r unless r.nil?
+    EV_PLAIN_SPR[klass] = ev_same_methods?(klass, EV_PLAIN_SPR_METHODS) &&
+                          EV_PLAIN_SPR_READERS.all? { |m| code_print(klass, m) == "nativo" }
+  end
+
+  module EvFast
+    module Shadow
+      def anil_web_fast_update
+        return if disposed? || !$scene.is_a?(Scene_Map)
+        ev = @event
+        unless @sprite.nil? || !AnilWeb.ev_plain?(ev.class) || ev.jumping? || ev.on_stair? ||
+               (@rsprite.visible && ev.shows_shadow?)
+          @ow_shadow_bitmap.update
+          @sprite.visible = false
+          return
+        end
+        anil_web_lab_update
+      end
+    end
+
+    module Steps
+      def anil_web_fast_update_footsteps
+        s = @steps
+        return nil if s.is_a?(Array) && s.empty?
+        anil_web_lab_update_footsteps
+      end
+    end
+
+    module Stairs
+      def anil_web_fast_mss_check_events
+        return if !($game_map && $game_map.events)
+        return if self.is_stair_event?
+        map_id = $game_map.map_id
+        side_stairs = $game_map.side_stairs[map_id]
+        return if side_stairs.nil?
+        # (el original pregunta on_stair? y recalcula la casilla en cada vuelta; nada de la vuelta los cambia)
+        return side_stairs if side_stairs.empty? || on_stair?
+        rx = (@real_x / Game_Map::REAL_RES_X).round
+        ry = nil
+        for event in side_stairs
+          if rx == event.x && (ry ||= (@real_y / Game_Map::REAL_RES_Y).round) == event.y
+            if event.is_stair_event?
+              next if $game_player.x == event.x && $game_player.y == event.y
+              self.slope(*event.get_stair_data)
+              return
+            end
+          end
+        end
+      end
+    end
+
+    # 4) Sprite_Character (la actualización de base, la de 0066, que las demás capas llaman shadow_update): un
+    #    personaje oculto (transparent: flechas de salida lejos del jugador, ~47 en Celeste) queda invisible igual;
+    #    acá no se le recalculan posición, recorte, origen, z, opacidad ni mezcla, que no se ven. Todo lo demás
+    #    se hace igual y en el mismo orden (animación del sprite, gráfico, imagen, visible = false, bob_height).
+    #    El cuadro en que vuelve a verse pasa por el original, que se las pone todas antes de mostrarlo. Con
+    #    reflejo, base de surf, animaciones, salto o escalera lateral se usa el original.
+    module Hidden
+      RPG_UPDATE = []   # RPG::Sprite#update (se llena al instalar; acá no sirve super por el alias)
+      def anil_web_fast_shadow_update
+        ch = @character
+        return if ch.is_a?(Game_Event) && !ch.should_update?
+        unless ch && ch.transparent && @reflection.nil? && @surfbase.nil? && ch.animation_id == 0 &&
+               @animations.empty? && @loopAnimations.empty? && AnilWeb.ev_plain_spr?(ch.class) &&
+               !ch.jumping? && !ch.on_stair?
+          return anil_web_lab_shadow_update
+        end
+        RPG_UPDATE[0].bind_call(self)
+        refresh_graphic
+        return if !@charbitmap
+        @charbitmap.update if @charbitmapAnimated
+        bushdepth = ch.bush_depth
+        if bushdepth == 0
+          self.bitmap = (@charbitmapAnimated) ? @charbitmap.bitmap : @charbitmap
+        else
+          @bushbitmap = BushBitmap.new(@charbitmap, (@tile_id >= 384), bushdepth) if !@bushbitmap
+          self.bitmap = @bushbitmap.bitmap
+        end
+        self.visible = false
+        ch.bob_height if @tile_id == 0
+        nil
+      end
+    end
+  end
+
+  def self.lab_ev
+    return if !EV_ON || @adjusted[:lab_ev]
+    return unless defined?(::Sprite_Character) && defined?(::Game_Event)
+    @adjusted[:lab_ev] = true
+    mods = { sombras: EvFast::Shadow, huellas: EvFast::Steps, escaleras: EvFast::Stairs, ocultos: EvFast::Hidden }
+    EvFast::Hidden::RPG_UPDATE[0] = (::RPG::Sprite.instance_method(:update) rescue nil)
+    done = []
+    skip = []
+    EV_PARTS.each do |part, (cname, meth, deps)|
+      klass = (Object.const_get(cname) rescue nil)
+      unless klass.is_a?(Class) && klass.method_defined?(meth) && (part != :ocultos || EvFast::Hidden::RPG_UPDATE[0])
+        skip << "#{part} (no está)"
+        next
+      end
+      bad = deps.filter_map do |d|
+        c, m = d.split("#")
+        k = (Object.const_get(c) rescue nil)
+        next "#{d} no está" unless k.is_a?(Module) && (k.method_defined?(m) || k.private_method_defined?(m))
+        pr = code_print(k, m.to_sym)
+        Array(EV_PRINTS[d]).include?(pr) ? nil : "#{d} distinto: #{pr}"
+      end
+      unless bad.empty?
+        skip << "#{part} (#{bad.join(', ')})"
+        next
+      end
+      klass.send(:include, mods[part])
+      klass.send(:alias_method, :"anil_web_lab_#{meth}", meth)
+      klass.send(:alias_method, meth, :"anil_web_fast_#{meth}")
+      done << part
+    end
+    log("laboratorio eventos=1: atajos con el mismo resultado #{done.empty? ? 'ninguno' : done.join(', ')}" \
+        "#{skip.empty? ? '' : " · quedan como estaban: #{skip.join(', ')}"}")
+  end
+
+  # --- g) aleatorio: movimientos al azar del randomizer ---
+  # Con el randomizer («Random Pokemon & Moves + Randomizer EX») cada especie nueva sortea sus movimientos con
+  # find_valid_move → random_move, y cada random_move arma desde cero la lista de candidatos: los ~900
+  # movimientos del juego, sacando los de KO en un golpe (ohko? crea un texto en minúsculas por movimiento y por
+  # cada marca) y filtrando por potencia y tipo; después elige uno con sample. Son miles de objetos por sorteo
+  # y ~20 sorteos por especie: en el iPhone, 1-2 s y varias limpiezas de memoria cada vez que aparece un salvaje
+  # de una especie nueva. Acá la lista (la misma, en el mismo orden: los mismos objetos GameData::Move) se arma
+  # la primera vez para cada combinación de «sin KO en un golpe», potencia mínima y tipos, y se guarda; el
+  # sorteo es el mismo sample sobre una lista igual, así que con la misma semilla sale el mismo movimiento y el
+  # azar del juego avanza igual. La lista solo depende de los datos de los movimientos (que no cambian) y de la
+  # opción «sin KO en un golpe», que se consulta en cada sorteo. Solo si random_move, ohko? y
+  # display_max_power son exactamente los de Añil (huella); si no, queda el original.
+  RAND_ON = AnilWebLab.opt(:aleatorio, "0") != "0"
+  RAND_PRINTS = {
+    "Object#random_move" => %w[1500087e], "GameData::Move#ohko?" => %w[f647fba2],
+    "GameData::Move#display_max_power" => %w[1cf9522a]
+  }.freeze
+  RAND_MAX_LISTS = 512
+  @rand_st = Hash.new(0)
+  @rand_lists = {}
+  @rand_data = nil
+  @rand_size = -1
+
+  # La lista que armaría random_move(min_damage, types), o nil si los argumentos no son los de siempre (entonces
+  # se usa el original). Misma cuenta que el original, una sola vez por combinación.
+  def self.rand_move_list(min_damage, types)
+    return nil unless min_damage.is_a?(Integer) && types.is_a?(Array)
+    data = ::GameData::Move::DATA
+    unless @rand_data.equal?(data) && @rand_size == data.size
+      @rand_data = data
+      @rand_size = data.size
+      @rand_lists = {}
+    end
+    banned = ::RandomizedChallenge.ohko_banned?
+    key = [banned, min_damage, types]
+    list = @rand_lists[key]
+    return list if list
+    return nil if @rand_lists.size >= RAND_MAX_LISTS
+    t = wall
+    if min_damage == 0 && types.empty?
+      moves = ::GameData::Move.keys
+      if banned
+        moves.reject! { |m| ::GameData::Move.get(m)&.ohko? }
+      end
+      list = moves.filter_map do |move_key|
+        move_data = ::GameData::Move.get(move_key)
+        next unless move_data
+        move_data
+      end
+    else
+      # Cada movimiento se queda o se va por sí solo (sin KO en un golpe, potencia, tipo), así que filtrar la
+      # lista base (la de potencia 0 y cualquier tipo) da la misma lista en el mismo orden, sin volver a sacar
+      # los de KO en un golpe
+      base = rand_move_list(0, [])
+      return nil unless base
+      t = wall
+      list = base.select do |move_data|
+        !(min_damage.positive? && move_data.display_max_power < min_damage) &&
+          (types.empty? || types.include?(move_data.type))
+      end
+    end
+    list.freeze
+    @rand_lists[[banned, min_damage, types.dup.freeze].freeze] = list
+    @rand_st[:built] += 1
+    @rand_st[:t_built] += wall - t
+    list
+  end
+
+  def self.rand_note(kind, t0)
+    @rand_st[kind] += 1
+    @rand_st[:"t_#{kind}"] += wall - t0
+  end
+
+  def self.rand_flush
+    st = @rand_st
+    return if (st[:n] + st[:no]).zero?
+    if RAND_ON
+      log(format("laboratorio aleatorio=1: movimientos al azar %d (%.2f ms c/u) · listas armadas %d (%.1f ms c/u)%s",
+                 st[:n], st[:n] > 0 ? (st[:t_n] - st[:t_built]) * 1000 / st[:n] : 0, st[:built],
+                 st[:built] > 0 ? st[:t_built] * 1000 / st[:built] : 0,
+                 st[:no] > 0 ? format(" · originales %d (%.2f ms c/u)", st[:no], st[:t_no] * 1000 / st[:no]) : ""))
+    else
+      log(format("laboratorio aleatorio=0: movimientos al azar originales %d (%.2f ms c/u)",
+                 st[:no], st[:t_no] * 1000 / st[:no]))
+    end
+    @rand_st = Hash.new(0)
+  end
+
+  module RandFast
+    def anil_web_fast_random_move(min_damage = 0, types = [], for_tm = false)
+      t = AnilWeb.wall
+      list = AnilWeb.rand_move_list(min_damage, types)
+      if list.nil?
+        r = anil_web_lab_random_move(min_damage, types, for_tm)
+        AnilWeb.rand_note(:no, t)
+        return r
+      end
+      r = list.empty? ? nil : list.sample
+      AnilWeb.rand_note(:n, t)
+      r
+    end
+
+    def anil_web_timed_random_move(*args)
+      t = AnilWeb.wall
+      r = anil_web_lab_random_move(*args)
+      AnilWeb.rand_note(:no, t)
+      r
+    end
+  end
+
+  def self.lab_rand
+    return if @adjusted[:lab_rand]
+    return unless Object.private_method_defined?(:random_move) && defined?(::RandomizedChallenge) &&
+                  defined?(::GameData::Move::DATA)
+    @adjusted[:lab_rand] = true
+    ::Object.send(:include, RandFast)
+    ::Object.send(:alias_method, :anil_web_lab_random_move, :random_move)
+    use = :anil_web_timed_random_move
+    msg = "laboratorio aleatorio=0: se mide random_move (el original)"
+    if RAND_ON
+      bad = RAND_PRINTS.filter_map do |d, ok|
+        c, m = d.split("#")
+        k = (Object.const_get(c) rescue nil)
+        next "#{d} no está" unless k.is_a?(Module) && (k.method_defined?(m) || k.private_method_defined?(m))
+        pr = code_print(k, m.to_sym)
+        ok.include?(pr) ? nil : "#{d} distinto: #{pr}"
+      end
+      if bad.empty?
+        use = :anil_web_fast_random_move
+        msg = "laboratorio aleatorio=1: movimientos al azar del randomizer con la lista guardada (mismo sorteo)"
+      else
+        msg = "laboratorio aleatorio=1: queda el original (#{bad.join(', ')})"
+      end
+    end
+    ::Object.send(:alias_method, :random_move, use)
+    ::Object.send(:private, :random_move, :anil_web_lab_random_move, :anil_web_fast_random_move,
+                  :anil_web_timed_random_move)
+    log(msg)
   end
 
   # --- c) pre ---

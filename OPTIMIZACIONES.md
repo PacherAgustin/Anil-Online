@@ -77,11 +77,13 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 | `pre` | `0` (como antes) · `1` | precalentar efectos de dibujo en el primer cuadro, sin que se vea | `laboratorio pre=1: efectos precalentados en N ms` |
 | `tiles` | `0` (como antes) · `1` · `2` | guardar el tileset y los autotiles ya armados de 1 o 2 mapas anteriores (puertas, vuelta de los combates) | `laboratorio tiles=…: tileset «X» reutilizado / leído del archivo en N ms` y `autotiles reutilizados N …` |
 | `oscuro` | `0` (como antes) · `1` | círculos de luz de la oscuridad de los mapas oscuros (Túnel Roca) con las mismas llamadas a `fill_rect` pero sin rehacer las cuentas | `laboratorio oscuro=1: círculos de luz rápidos N (x ms c/u) …` |
+| `eventos` | `0` (como antes) · `1` | mapas con muchos eventos (Ciudad Celeste, Túnel Roca): sombras ocultas, huellas, escaleras laterales y personajes ocultos sin trabajo que no se ve (mismo resultado) | `laboratorio eventos=1: atajos con el mismo resultado …` al empezar; el tiempo en `mapa (ms de Ruby por cuadro)` |
+| `aleatorio` | `0` (como antes) · `1` | randomizer: el sorteo de movimientos de cada especie nueva con la lista ya armada (mismo sorteo, mismo movimiento) | `laboratorio aleatorio=…: movimientos al azar N (x ms c/u) …` (cada 10 s) |
 | `nucleo` | `normal` (como antes) · `rapido` | motor con hilos con Ruby sin controles de límites de memoria (al recargar) | `Laboratorio: motor threaded-rapido` |
 | `banco` | `0` · `1` | banco de medición del juego de prueba (no hace nada en Añil) | `[lab] banco …` |
 
-Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · oscuro=1 · nucleo=normal · banco=0**. «Como antes»
-(= original): `?lab=gc:full,img:0,pre:0,tiles:0,oscuro:0`.
+Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · oscuro=1 · eventos=1 · aleatorio=1 · nucleo=normal ·
+banco=0**. «Como antes» (= original): `?lab=gc:full,img:0,pre:0,tiles:0,oscuro:0,eventos:0,aleatorio:0`.
 
 ## Experimentos
 
@@ -304,6 +306,9 @@ Recorrido fijo: cargar la partida → bajar la escalera → salir de la casa →
 | `RPG::Cache.clear` (promedio por puerta) | 112 ms | 31 ms | 21-28 ms |
 | Primera visita a un mapa (hay que leer los archivos) | 720-800 ms | 570-650 ms | 580-750 ms (sin cambio) |
 | Ruby por cuadro con el cartel del turbo | 5,9-8,9 ms | 4,0-4,6 ms | 4,0-4,6 ms |
+| `Scene_Map#update` en Ciudad Celeste (E19, con y sin `eventos`) | 8,74 ms | 8,74 ms | **7,50 ms** |
+| `Scene_Map#update` en el Túnel Roca (E19, con y sin `eventos`) | 12,99 ms | 12,99 ms | **10,93 ms** |
+| Salvaje de una especie nueva con el randomizer (E20) | 350-1050 ms, 3-8 GC | igual | **4-45 ms, 0-1 GC** |
 
 ## Ronda 3 · Logs del iPhone (Monte Moon, Ruta 4, Ciudad Celeste) y la cueva oscura
 
@@ -376,11 +381,90 @@ que «prender la linterna». Lo que mostraban los logs:
     con un sprite de oscuridad propio: 19 máscaras iguales píxel por píxel; quieto 4,5 → 1,6 ms por máscara.
 - **Resultado**: **conservado, por defecto `oscuro=1`**.
 
-### Ciudad Celeste (112 eventos): todavía sin cambio
-- El tiempo se reparte entre los eventos (`Game_Event#update`, ~39 µs cada uno por cuadro) y sus sprites
-  (`Sprite_Character#update` ~49 µs; Añil le suma dos sistemas de sombras y las huellas de Marin, con ~15 llamadas al
-  motor por evento y por cuadro). Una capa general sobre `Sprite` ya resultó más lenta (ronda 1); queda para una
-  ronda siguiente, midiendo con Añil real en ese mapa.
+## Ronda 4 · Ciudad Celeste (112 eventos) y el Túnel Roca con la partida del usuario
+
+El usuario confirmó que la «cueva de la linterna» es el **Túnel Roca (mapas 25 y 26)** y pasó un log de su partida
+original (sitio `4e021c2`, mucho más avanzada): 16-29 FPS, Ruby 18-50 ms por cuadro y, cada 5-10 s, **tirones de 1,2
+a 2,4 s** con «Sprite_Character.new 1 · imágenes 1 (Followers/…) · Game_Event.new 1 · limpieza de memoria de Ruby
+(GC) 3-9»: la aparición de cada Pokémon salvaje visible. Los Pokémon que aparecían (Honchkrow, Mantine, Machamp,
+Scizor, Gliscor, Weavile, Rapidash de Galar…) muestran que juega con el **randomizer** de Añil.
+
+Mediciones con Añil real en copias privadas dentro de la sesión (nunca en el repositorio ni en la página), Chromium
+de escritorio, reloj real, dentro del motor. Partida nueva que empieza en cada mapa.
+
+**Dónde se va el tiempo en Ciudad Celeste** (apagando una parte por vez, alternando cada 60 cuadros en el mismo
+lugar; `Scene_Map#update` 12,7 ms por cuadro, solo para medir: apagar cambia el juego):
+
+| Parte apagada | Ahorro por cuadro |
+|---|---|
+| Todos los `Sprite_Character#update` | 5,8 ms |
+| Todos los `Game_Event#update` | 4,1 ms |
+| La actualización de base de los sprites (`Sprite_Character` de Essentials) | 3,0 ms |
+| Sombras de Overworld Shadows EX (`Sprite_OWShadow#update`) | 1,7 ms |
+| Huellas de Marin | 1,0 ms |
+| Lente de la verdad · tinte de día y noche · disparo automático | 0,3 · 0,3 · 0,1 ms |
+
+En Celeste hay 49 flechas de salida (ocultas salvo la que está al lado del jugador) y ~95 de 112 sombras ocultas;
+en el Túnel Roca, 143 eventos con 34 escaleras laterales («Slope») y 58 bloques de tile. Essentials actualiza todos
+los eventos en cada cuadro aunque estén lejos (`should_update?` sigue en true una vez que un evento se actualizó):
+eso es comportamiento del juego y no se toca.
+
+### E19 · Mapas con muchos eventos: cuatro atajos con el mismo resultado (`eventos`)
+- **Hipótesis**: buena parte del trabajo por evento termina en algo que no se ve (un sprite oculto al que se le
+  ponen 9 propiedades, una lista de huellas vacía que se recorre, la misma cuenta repetida en cada vuelta).
+- **Cambio** (sección 16 f de la precarga): 1) **sombras**: si la sombra va a quedar oculta, solo se oculta (y se
+  sigue animando su imagen); el cuadro en que vuelve a verse pasa por el original, que le pone todo antes de
+  mostrarla. 2) **huellas**: sin huellas, no se recorre la lista vacía. 3) **escaleras laterales**: el original
+  compara cada evento con todas las escaleras del mapa recalculando en cada vuelta si el evento está en una escalera
+  y su casilla; acá se calculan una vez (mismas comparaciones, mismo resultado). 4) **personajes ocultos** (flechas
+  de salida lejos): la actualización de base hace todo igual y en el mismo orden (animación, gráfico, imagen,
+  `visible = false`, `bob_height`), salvo recalcular posición, recorte, origen, z, opacidad y mezcla, que no se ven;
+  el cuadro en que el personaje vuelve a verse pasa por el original. Con reflejo, base de surf, animaciones, salto,
+  escalera lateral, jugador o Pokémon que te sigue, siempre el original. Cada atajo se instala solo si el código de
+  Añil es exactamente el revisado (huella del código compilado del método y de cada método del que depende, 22 en
+  total); si no, queda el original y el log dice cuál difiere.
+- **Medición** (alternando atajos encendidos y apagados cada 60 cuadros, 294 cuadros por modo, `Scene_Map#update`):
+
+| | Original | Con los 4 atajos | Sombras | Huellas | Escaleras | Ocultos |
+|---|---|---|---|---|---|---|
+| Ciudad Celeste | 8,74 ms | **7,50 ms (−14 %)** | −0,76 | ±0 | ±0 | −0,35 |
+| Túnel Roca (mapa 25) | 12,99 ms | **10,93 ms (−16 %)** | −1,46 | −0,45 | −1,15 | −0,62 |
+
+  Comprobación en el motor: cada 5 cuadros con los atajos, cada sombra visible se recalculó con el original y quedó
+  igual (1728 en Celeste y 1152 en el Túnel Roca, 0 diferencias).
+- **Resultado**: **conservado, por defecto `eventos=1`**. En el iPhone se compara la línea «mapa (ms de Ruby por
+  cuadro)» (eventos, personajes) en Celeste y en el Túnel Roca con `eventos=0` y `eventos=1`.
+
+### E20 · Randomizer: el sorteo de movimientos sin rehacer la lista (`aleatorio`) — los tirones de 1-2 s
+- **Hallazgo**: con el randomizer, cada Pokémon de una especie que todavía no salió (salvajes visibles, salvajes de
+  combate, entrenadores) sortea su lista de movimientos (~15-20 `find_valid_move`, que a veces repiten). Cada
+  `random_move` arma desde cero la lista de candidatos: los ~900 movimientos, sacando los de KO en un golpe (`ohko?`
+  crea un texto en minúsculas por movimiento y por cada marca) y filtrando por potencia y tipo, para después elegir
+  uno con `sample`: **~19 000 objetos y 25 ms por sorteo** en el escritorio. Con el randomizer, casi cada salvaje es
+  de una especie nueva.
+- **Cambio** (sección 16 g de la precarga): la lista se arma una vez por combinación de «sin KO en un golpe», potencia
+  mínima y tipos (las filtradas, a partir de la lista base: cada movimiento se queda o se va por sí solo, así que da
+  la misma lista en el mismo orden) y se guarda en memoria (nunca en la partida). El sorteo es el mismo `sample` sobre
+  una lista igual: con la misma semilla sale el mismo movimiento y el azar del juego avanza igual. La opción «sin KO
+  en un golpe» se consulta en cada sorteo. Solo con la huella de Añil de `random_move`, `ohko?` y
+  `display_max_power`; si no, queda el original (y se sigue midiendo).
+- **Medición** (dentro del motor, randomizer con los valores por defecto de Añil):
+  - `random_move` suelto, 400 sorteos con 10 combinaciones y semillas fijas: **400/400 iguales** (mismo objeto y
+    mismo estado del azar después); 25 ms y 19 340 objetos → 0,03-0,13 ms y 10 objetos por sorteo.
+  - Pokémon salvaje entero (`pbGenerateWildPokemon`, misma semilla, mismo caché de movimientos): **12/12 iguales**
+    (especie, movimientos, IVs, naturaleza, habilidad, ID personal, objeto, experiencia, el caché de movimientos de
+    la partida y el azar después); **en total 9163 ms, 5,1 millones de objetos y 60 limpiezas → 65 ms, 20 mil
+    objetos y 0 limpiezas** (por salvaje: 350-1050 ms con 3-8 limpiezas → 4-45 ms).
+  - Al empezar la partida (Pokémon iniciales al azar): tirón de 2515 ms → 975 ms.
+- **Resultado**: **conservado, por defecto `aleatorio=1`**. En el iPhone: los tirones al aparecer salvajes (antes
+  1,2-2,4 s con «GC 3-9») y al entrar a combates, y la línea «laboratorio aleatorio=…».
+
+### E21 · `nucleo=rapido` en Ciudad Celeste — sin cambio
+- Ruby por cuadro en Celeste: 10,3-11 ms con `normal` y 11,3 ms con `rapido`. Confirma E13: no se cambia.
+
+### Lo que queda en los eventos
+- `Game_Event#update` (~40 µs por evento y por cuadro) es lógica del juego: movimiento, disparadores, procesos en
+  paralelo. Saltear eventos lejanos cambiaría el comportamiento. No se toca.
 
 ## Decisiones tomadas solo (modo autónomo)
 
@@ -412,10 +496,21 @@ que «prender la linterna». Lo que mostraban los logs:
 - Ronda 3: la oscuridad se verificó con el plugin real de Añil solo en copias privadas dentro de la sesión (nunca en
   el repositorio); la prueba automática usa un sprite de oscuridad propio. La versión rápida se activa por la huella
   del código de Añil, o comparando en la primera llamada: así, si Añil cambia el plugin, queda el original.
+- Ronda 4: `eventos` y `aleatorio` solo se activan con la huella exacta del código de Añil (de cada método y de los
+  que usan). La prueba automática no puede probarlos (no se puede subir el código de Añil ni de sus plugins, y las
+  versiones públicas de esos plugins no son iguales a las de Añil); se verificaron con Añil real en la sesión. En el
+  juego de prueba no se instalan y la prueba automática comprueba que nada se rompe.
+- Ronda 4: el atajo de sombras y el de personajes ocultos solo actúan en clases cuyo `screen_z`, `screen_y`, etc.
+  son los de `Game_Character` (eventos y salvajes visibles); el jugador y el Pokémon que te sigue siempre pasan por
+  el original. Diferencia aceptada: si un evento oculto tuviera un tile fuera de rango, el original daría error al
+  calcular la z de la sombra oculta y el atajo no (no pasa en los mapas de Añil).
+- Ronda 4: con `aleatorio=0` igual se mide `random_move` (una capa que solo toma el tiempo), para poder comparar.
 
 ## Recomendaciones (no aplicadas)
 
-- **Llevar al original** (en este orden, después de compararlos en el iPhone): 1) guardar el tileset y los autotiles
+- **Llevar al original** (en este orden, después de compararlos en el iPhone): 0) **`aleatorio=1`** (sección 16 g:
+  los tirones de 1-2 s al aparecer salvajes y al entrar a combates con el randomizer) y **`eventos=1`** (16 f:
+  Celeste y el Túnel Roca, −14/16 % de Ruby en el mapa), 1) guardar el tileset y los autotiles
   del mapa anterior (sección 16 d de la precarga, `tiles=1`: la mejora más grande con Añil real; **con el arreglo de
   la ronda 3**, sin él empeora las puertas de mapas con rocas o árboles como eventos), 2) los círculos de luz rápidos
   de la oscuridad (16 e, `oscuro=1`: el Túnel Roca, ~2 veces más rápido), 3) caché de
