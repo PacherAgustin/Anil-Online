@@ -150,6 +150,42 @@ automática). En el iPhone todo es varias veces más lento (un GC completo de A�
   igual. **Sin mejora** (el código del intérprete no tiene bucles vectorizables).
 - **Resultado**: **descartado**.
 
+### E6 · Transición de precalentamiento más larga (8 cuadros en vez de 2)
+- **Hipótesis**: la primera transición sigue tardando ~115 ms de más aun con pre=1; quizás hace falta una transición
+  de precalentamiento más parecida.
+- **Medición** (2 corridas cada una): 1ª transición con 2 cuadros 252 / 216 ms · con 8 cuadros 213 / 212 ms; la 2ª
+  transición varía 132-201 ms. Dentro del ruido, y el arranque cuesta hasta 260 ms más.
+- **Resultado**: **descartado** (queda en 2 cuadros).
+
+### E7 · Medición: volver a un mapa (puntos 2 y 4) con el caché de imágenes de E1
+- **Cambio**: parte «mapa» del banco: RPG::Cache.clear + 30 sprites con 6 imágenes por RPG::Cache.load_bitmap (como
+  `Scene_Map#transfer_player` → `createSpritesets`, y como los Pokémon salvajes visibles, que cargan su imagen al
+  aparecer).
+- **Medición** (4 corridas): al volver al mapa, sin caché 45 / 58 / 54 / 49 ms → con caché 6 / 6 / 4 / 4 ms
+  (**−87 % a −93 %**). La primera visita no cambia (hay que leer la imagen una vez).
+- **Resultado**: confirma E1 para los puntos 2 y 4 en la parte de **imágenes**. El resto de `Spriteset_Map.new`
+  (crear objetos de Ruby de Añil/Essentials) se acelera con `nucleo=rapido` (E4); sin los scripts de Añil no se puede
+  medir más fino acá: el log del iPhone lo separa («tirón … Spriteset_Map.new … imágenes N · imágenes del caché N»).
+
+### E8 · Costo de los ganchos de la precarga en cada cuadro
+- **Hipótesis**: medir FPS, tirones y GC en cada Graphics.update podría costar una parte visible del cuadro.
+- **Medición**: 0,005-0,007 ms por cuadro (0,0 % de 16,7 ms).
+- **Resultado**: **nada que optimizar** (sin cambio).
+
+### Condiciones de fin
+- a) Los 7 puntos quedaron resueltos o descartados con evidencia (tabla de abajo).
+- b) Los últimos 3 experimentos (E5 SIMD, E6 transición, E8 ganchos) no mejoraron. → **Se terminó la ronda.**
+
+| Punto | Qué se hizo | Antes → después (banco, Chromium) | Interruptor |
+|---|---|---|---|
+| 1. Pausas del GC | GC rápido en RPG::Cache.clear (E2) | pausa máx. 119 / 84 → 42 / 35 ms (−58/−65 %) | `gc=rapida` (por defecto) |
+| 2. Pokémon salvajes visibles | caché de imágenes (E1, E7) | imagen repetida 5-18 → 0,05-0,1 ms | `img=4` (por defecto) |
+| 3. Mochila `overlay_lv.png` | caché de imágenes (E1) | 13,7 → 0,1 ms por carga (512×384) | `img=4` |
+| 4. Cambio de mapa | caché (E7) + motor rápido (E4) | volver a un mapa 45-58 → 4-6 ms (imágenes) | `img=4`, `nucleo=rapido` |
+| 5. Cartel `TurboN` | caché de imágenes (E1) | 5,4 → 0,05 ms por cuadro (96×32) | `img=4` |
+| 6. ~190 ms en combate | precalentar efectos (E3) | 1er cuadro con efecto 30-61 → 15-18 ms (viewport 61 → 34) | `pre=1` (por defecto) |
+| 7. Compilación del motor | sin controles de límites (E4); SIMD (E5) descartado | Ruby −23/−32 %, motor 42,3 → 35,7 MB | `nucleo=rapido` (apagado) |
+
 ## Decisiones tomadas solo (modo autónomo)
 
 - Prefijo «lab» con carpeta `lab/` en OPFS (y no `lab-…` en la raíz): así el laboratorio ocupa una sola entrada en
@@ -163,6 +199,18 @@ automática). En el iPhone todo es varias veces más lento (un GC completo de A�
 - Localmente no se puede correr WebKit (el navegador de Playwright no está instalado y no se puede bajar) ni el motor
   sin hilos (no se compiló, para ahorrar tiempo): esos casos los corre el CI cuando Actions esté activo.
 
+- `gc=rapida` y no `no` (medían parecido): la opción más segura para la memoria del iPhone.
+- `nucleo=rapido` apagado por defecto aunque midió mejor: pierde la protección ante errores internos de Ruby; lo tiene
+  que probar el usuario en el iPhone antes de pasarlo a valor por defecto.
+
 ## Recomendaciones (no aplicadas)
 
-(Versiones nuevas u otros cambios que no se pueden hacer acá.)
+- **Llevar al original** (en este orden): 1) caché de imágenes (sección 16 b de la precarga, `img`), 2) GC rápido en
+  RPG::Cache.clear (16 a, `gc=rapida`), 3) precalentar efectos (16 c, `pre`); los tres son solo de la precarga (no
+  hace falta recompilar). 4) El motor «rápido» solo si en el iPhone anduvo bien varias sesiones (es otra variante
+  del core: una entrada más en la matriz del CI). Conviene llevarlos con su interruptor, para poder apagarlos.
+- **Ajustes del GC de Ruby** (`RUBY_GC_HEAP_INIT_SLOTS`, `RUBY_GC_HEAP_OLDOBJECT_LIMIT_FACTOR`…): mkxp-z solo le pasa
+  `HOME` al Ruby del sandbox; habría que agregar variables con un parche del core. Podría espaciar las limpiezas
+  completas naturales a cambio de más memoria; no se probó (riesgo de memoria en el iPhone y una compilación más).
+- **Versiones**: no se cambió ninguna. El `wasm-opt` 108 de Ubuntu 24.04 rompe la compilación del sandbox (sin
+  asyncify); si el CI llegara a correr en 24.04, instalar un binaryen más nuevo (no cambia versiones fijadas).

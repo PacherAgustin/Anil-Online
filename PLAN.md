@@ -10,6 +10,13 @@
 > descartado) en [OPTIMIZACIONES.md](OPTIMIZACIONES.md). Experimentos en ramas `claude/**`; a `main` solo pasa lo
 > que midió mejor y no rompió la prueba automática. Tag `lab-base` = preparación sin optimizaciones.
 >
+> **Estado del laboratorio (20-dic-2026): ronda de optimizaciones terminada** (condiciones de fin cumplidas). En
+> `main`: caché de imágenes (`img=4`), limpieza rápida en RPG::Cache.clear (`gc=rapida`), precalentar efectos
+> (`pre=1`) y, opcional y apagado, el motor «rápido» (`nucleo=rapido`). Interruptores en el panel «🧪 Laboratorio» de
+> play.html o con `?lab=…`; «como antes» = `?lab=gc:full,img:0,pre:0`. Banco dentro del motor: `?game=prueba&lab=banco:1`.
+> Falta del lado del usuario: **activar GitHub Actions y Pages** en el repositorio (no corren todavía), crear el tag
+> `lab-base` (el proxy de la sesión no deja subir tags) y comparar en el iPhone. Detalle en OPTIMIZACIONES.md.
+>
 > **Al empezar cada sesión: leer este archivo completo primero.**
 > Estado actual: **Etapa 5 (retoques finales) cerrada el 20-dic-2026** (el usuario: «se ve bien»; «se ve bien la
 > pantalla de carga»). **Las 5 etapas del plan están terminadas.** Barra de arriba solo con la ✕ y los FPS; el log

@@ -33,7 +33,7 @@ module LabBanco
     return unless on?
     t0 = wall
     log("inicio · interruptores: #{AnilWebLab::OPTS.map { |k, v| "#{k}=#{v}" }.join(' ')}")
-    %i[ruby imagenes gc efectos].each do |part|
+    %i[ruby ganchos imagenes mapa gc efectos].each do |part|
       begin
         send(part)
       rescue Exception => e # (un error en una parte no corta las demás)
@@ -68,6 +68,22 @@ module LabBanco
       best = dt if best.nil? || dt < best
     end
     log("ruby: #{ms(best)} ms (mejor de 3)")
+  end
+
+  # --- ganchos: lo que agrega la precarga a cada Graphics.update (FPS, tirones, GC) ---
+  def self.ganchos
+    n = 3000
+    t1 = wall
+    fc = Graphics.frame_count
+    AnilWeb.lf_end(t1, t1, fc, fc)
+    t = wall
+    n.times { AnilWeb.perf_frame(t1, t1, fc, fc) }
+    perf = (wall - t) / n
+    t = wall
+    n.times { AnilWeb.lf_end(t1, t1, fc, fc) }
+    lf = (wall - t) / n
+    log(format("ganchos por cuadro: FPS %.3f ms · tirones/GC %.3f ms · total %.3f ms (%.1f %% de un cuadro de 16,7 ms)",
+               perf * 1000, lf * 1000, (perf + lf) * 1000, 100.0 * (perf + lf) / (1 / 60.0)))
   end
 
   # --- imágenes ---
@@ -154,6 +170,42 @@ module LabBanco
       AnilWeb.img_clear
       log("imágenes copia exacta: " + checks.join(" · "))
     end
+  end
+
+  # --- mapa: volver a un mapa (como Scene_Map#transfer_player: RPG::Cache.clear y crear los sprites de nuevo) ---
+  def self.mapa_vuelta
+    t = wall
+    RPG::Cache.clear
+    sprites = Array.new(30) do |i|
+      sp = Sprite.new
+      sp.bitmap = RPG::Cache.load_bitmap("Graphics/Pictures/", IMGS[i % IMGS.size])
+      sp
+    end
+    dt = wall - t
+    Graphics.update
+    sprites.each(&:dispose)
+    dt
+  end
+
+  def self.mapa
+    return log("mapa: sin RPG::Cache") unless defined?(RPG::Cache) && RPG::Cache.respond_to?(:load_bitmap)
+    had = AnilWeb.img_on
+    res = {}
+    [false, true].each do |cache|
+      next if cache && AnilWeb::IMG_BUDGET <= 0
+      AnilWeb.img_clear
+      AnilWeb.img_on = cache
+      first = mapa_vuelta
+      backs = Array.new(3) { mapa_vuelta }
+      res[cache] = [first, backs.sum / backs.size]
+    end
+    AnilWeb.img_on = had
+    AnilWeb.img_clear
+    off = res[false]
+    on = res[true]
+    msg = format("mapa (RPG::Cache.clear + 30 sprites con 6 imágenes): sin caché 1ª vez %s ms, al volver %s ms", ms(off[0]), ms(off[1]))
+    msg += format(" · con caché 1ª vez %s ms, al volver %s ms (%.0f %% menos)", ms(on[0]), ms(on[1]), 100.0 * (off[1] - on[1]) / off[1]) if on
+    log(msg)
   end
 
   # --- gc ---
