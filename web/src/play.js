@@ -7,6 +7,7 @@ import { restoreSaves, startSaveSync } from "./save-sync.js";
 import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
 import { listSaveFiles, readBackup, applyBackup, takePendingImport } from "./backup.js";
 import { isStandalone } from "./app-mode.js";
+import { LAB_DIR, labKey, labRoot } from "./lab.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
 
@@ -31,10 +32,13 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
 // Sin OPFS: disco en memoria + copia de las partidas a IndexedDB (save-sync.js).
+// LABORATORIO: todo lo del laboratorio va en la carpeta lab/ de OPFS (BASE), aparte del juego y las partidas del
+// original, que está en el mismo dominio (ver lab.js). Las rutas de OPFS de esta página son relativas a lab/.
 const PERSIST = USE_OPFS ? "/anil/opfs" : "/anil/mem";
-const SAVE_DIR = PERSIST + "/saves";
-const STATE_DIR = PERSIST + "/states";
-const SYSTEM_DIR = USE_OPFS ? PERSIST + "/system" : "/home/web_user/retroarch/userdata/system";
+const BASE = USE_OPFS ? `${PERSIST}/${LAB_DIR}` : PERSIST;
+const SAVE_DIR = BASE + "/saves";
+const STATE_DIR = BASE + "/states";
+const SYSTEM_DIR = USE_OPFS ? BASE + "/system" : "/home/web_user/retroarch/userdata/system";
 
 const $ = (id) => document.getElementById(id);
 // Con un mensaje de error aparece «📋 Ver el log» (antes de jugar no hay contador de FPS para abrirlo).
@@ -67,9 +71,11 @@ function fail(msg, err) {
   throw new Error(msg);
 }
 
-// Log escondido (pedido del usuario): se abre manteniendo apretado el contador de FPS ~2 s. Nada en pantalla
-// lo delata: un toque corto no hace nada. Con un error, también desde «📋 Ver el log» o el botón del aviso.
+// LABORATORIO: botón «Log» visible arriba a la derecha para copiar y pegar el log, como antes de la Etapa 5 (pedido
+// del usuario). También se abre manteniendo apretado el contador de FPS ~2 s (un toque corto no hace nada) y, con
+// un error, desde «📋 Ver el log» o el botón del aviso.
 $("logopen").onclick = openLog;
+$("logbtn").onclick = openLog;
 {
   let timer = 0;
   const cancel = () => clearTimeout(timer);
@@ -98,7 +104,7 @@ for (const ev of ["touchstart", "touchmove", "touchend"]) {
 
 // ---------- 1. Aislamiento (SharedArrayBuffer) para la variante threaded ----------
 function ensureIsolation() {
-  const KEY = "anil-coi-reloads";
+  const KEY = labKey("anil-coi-reloads");
   if (!THREADED || window.crossOriginIsolated) {
     sessionStorage.removeItem(KEY);
     return true;
@@ -163,8 +169,9 @@ function createSharedMemory() {
 }
 
 // ---------- 3. OPFS ----------
+// Rutas relativas a la carpeta lab/ de OPFS (laboratorio, ver lab.js).
 async function opfsDir(path) {
-  let dir = await navigator.storage.getDirectory();
+  let dir = await labRoot();
   for (const p of path.split("/").filter(Boolean)) dir = await dir.getDirectoryHandle(p, { create: true });
   return dir;
 }
@@ -190,7 +197,7 @@ async function opfsWriteWorker(path, blob) {
     const res = await new Promise((resolve, reject) => {
       w.onmessage = (e) => resolve(e.data);
       w.onerror = (e) => reject(new Error(e.message || "error en el worker de OPFS"));
-      w.postMessage({ path, blob });
+      w.postMessage({ path: `${LAB_DIR}/${path}`, blob }); // el worker usa rutas desde la raíz de OPFS
     });
     if (!res.ok) throw new Error(res.error);
     return res.size;
@@ -696,12 +703,12 @@ async function main() {
   if (USE_OPFS) {
     setStatus("Preparando el disco del navegador (OPFS)…");
     try {
-      for (const d of [SAVE_DIR, STATE_DIR, SYSTEM_DIR]) await opfsDir(d.slice(PERSIST.length));
+      for (const d of [SAVE_DIR, STATE_DIR, SYSTEM_DIR]) await opfsDir(d.slice(BASE.length));
       // Script de compatibilidad: carpeta de precarga de mkxp-z dentro de la carpeta "system" de RetroArch
-      await opfsWrite(SYSTEM_DIR.slice(PERSIST.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatRb]));
+      await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatRb]));
       if (testGame) {
         const size = await opfsWrite("games/" + TEST_GAME_FILE, testGame);
-        console.log(`OPFS: games/${TEST_GAME_FILE} escrito (${size} B)`);
+        console.log(`OPFS: ${LAB_DIR}/games/${TEST_GAME_FILE} escrito (${size} B)`);
       }
     } catch (e) {
       fail("No se pudo usar OPFS: " + e.message, e);
@@ -804,7 +811,7 @@ async function main() {
   phase("Nostalgist.prepare terminó");
   if (USE_OPFS) {
     const module = nostalgist.getEmscripten().Module;
-    module.arguments = [USER_GAME ? `${PERSIST}/${game.archive}` : `${PERSIST}/games/${TEST_GAME_FILE}`];
+    module.arguments = [USER_GAME ? `${BASE}/${game.archive}` : `${BASE}/games/${TEST_GAME_FILE}`];
     console.log("Contenido: " + module.arguments[0]);
   } else {
     try {

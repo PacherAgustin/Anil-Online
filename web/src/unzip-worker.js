@@ -85,12 +85,12 @@ function dosDateTime(d) {
   };
 }
 
-// Mensaje: { file: File, archive: "game.mkxpz" }
+// Mensaje: { file: File, archive: "game.mkxpz", dir: "lab" } (dir: carpeta de OPFS donde va el juego; laboratorio)
 // Arma un .mkxpz (zip SIN compresión, con la carpeta raíz del juego quitada) en un solo archivo de OPFS.
 // Por qué un solo archivo: el motor lee OPFS con operaciones asíncronas por archivo; con 26 000 archivos sueltos,
 // armar su índice de nombres (pathCache) tardaba minutos. Con un .mkxpz el índice se arma en memoria leyendo solo
 // el directorio central, y cada archivo del juego se lee con un "seek" dentro del mismo archivo.
-self.onmessage = async ({ data: { file, archive = "game.mkxpz" } }) => {
+self.onmessage = async ({ data: { file, archive = "game.mkxpz", dir = "" } }) => {
   const t0 = Date.now();
   let reader;
   let handle;
@@ -110,7 +110,8 @@ self.onmessage = async ({ data: { file, archive = "game.mkxpz" } }) => {
       throw new Error(`El juego es demasiado grande para el formato actual (${files.length} archivos, ${(total / 1073741824).toFixed(2)} GB). Avisame.`);
     }
 
-    const opfs = await navigator.storage.getDirectory();
+    let opfs = await navigator.storage.getDirectory();
+    if (dir) opfs = await opfs.getDirectoryHandle(dir, { create: true });
     await removeEntry(opfs, "game", true); // formato viejo (carpeta con los archivos sueltos)
     const fh = await opfs.getFileHandle(archive, { create: true });
     handle = await fh.createSyncAccessHandle();

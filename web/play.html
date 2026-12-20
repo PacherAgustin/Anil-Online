@@ -8,14 +8,14 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Añil" />
+    <meta name="apple-mobile-web-app-title" content="Añil LAB" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#000000" />
-    <title>Añil Web — motor</title>
+    <title>Añil LAB — motor</title>
     <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
          y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
     <script>window.coi = { coepCredentialless: () => false };</script>
-    <script src="coi-serviceworker.min.js"></script>
+    <script src="lab-coi-serviceworker.min.js"></script>
   </head>
   <body class="play">
     <!-- Nostalgist le pone id="canvas" sí o sí: usamos ese id desde el principio -->
@@ -37,8 +37,10 @@
 
     <div id="topbar">
       <!-- FPS al lado de la ✕ (pedido del usuario), en verde suave -->
-      <!-- El log se abre manteniendo apretado el contador de FPS ~2 s (pedido del usuario: bien escondido, sin botón) -->
       <span class="tleft"><a href="./">✕</a><span id="fps"></span></span>
+      <!-- LABORATORIO: cartel «LAB» y botón «Log» visible para copiar y pegar el log, como antes de la Etapa 5
+           (pedido del usuario). Mantener apretado el contador de FPS ~2 s también abre el log. -->
+      <span class="tbtns"><span id="labtag">LAB</span><button id="logbtn">Log</button></span>
     </div>
 
     <div id="pad" hidden>

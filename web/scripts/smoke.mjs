@@ -160,8 +160,10 @@ async function session(context, query, t0, label, upload) {
       const size = (sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().width || 0);
       return {
         extra: ["#actions .run", "#backup", "#importbtn"].filter((sel) => document.querySelector(sel)),
-        // Etapa 5: la barra de arriba solo tiene la ✕ y los FPS (sin variante, memoria ni botón «Log»)
-        topbar: ["#variant", "#mem", "#logbtn"].filter((sel) => document.querySelector(sel)),
+        // LABORATORIO: la barra de arriba tiene la ✕, los FPS, el cartel «LAB» y el botón «Log» visible (sin variante ni memoria)
+        topbar: ["#variant", "#mem"].filter((sel) => document.querySelector(sel)),
+        labtag: document.getElementById("labtag")?.textContent.trim() || "",
+        logbtn: Math.round(document.getElementById("logbtn")?.getBoundingClientRect().width || 0),
         topText: document.getElementById("topbar").innerText.replace(/\s+/g, " ").trim(),
         a: size("#actions .a"),
         b: size("#actions .b"),
@@ -190,10 +192,17 @@ async function session(context, query, t0, label, upload) {
       }
     }
     // Panel de Log: "Copiar log" tiene que confirmar la copia (el usuario manda el log desde el iPhone).
-    // Etapa 5: el log está escondido: se abre manteniendo apretado el contador de FPS ~2 s (un toque corto no).
+    // LABORATORIO: se abre con el botón «Log» visible (como antes de la Etapa 5) y también manteniendo apretado el
+    // contador de FPS ~2 s (un toque corto no).
     let copy = "?";
     let hidden = "?";
+    let button = "?";
     try {
+      await page.click("#logbtn");
+      await page.waitForTimeout(300);
+      button = (await page.isVisible("#log")) ? "OK" : "el botón «Log» no abrió el panel";
+      await page.click("#logclose");
+      await page.waitForTimeout(300);
       await page.dispatchEvent("#fps", "pointerdown");
       await page.waitForTimeout(300);
       await page.dispatchEvent("#fps", "pointerup");
@@ -214,7 +223,7 @@ async function session(context, query, t0, label, upload) {
     }
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
     const loadingSeen = await page.evaluate(() => window.__loadingSeen || []);
-    return { st, copy, hidden, loadingSeen, backup, mountStall, fps, ui, logs: logs.join("\n") };
+    return { st, copy, hidden, button, loadingSeen, backup, mountStall, fps, ui, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -379,9 +388,10 @@ for (const [bname, btype, query, upload] of CASES) {
     const loadBad = a.loadingSeen.filter((t) => !/^Cargando\.{1,3}$/.test(t));
     const loadOrder = a.loadingSeen.every((t, i) => !i || t.length === (a.loadingSeen[i - 1].length === 11 ? 9 : a.loadingSeen[i - 1].length + 1));
     checks.push(`${a.loadingSeen.length && !loadBad.length && loadOrder ? "✅" : "❌"} pantalla de carga: solo «Cargando.» «Cargando..» «Cargando...» en orden (${a.loadingSeen.length} cambios${loadBad.length ? " · otros textos: " + loadBad.slice(0, 3).join(" | ") : ""}${loadOrder ? "" : " · fuera de orden"})`);
-    checks.push(`${a.hidden === "OK" ? "✅" : "❌"} log escondido: se abre manteniendo apretados los FPS 2 s (${a.hidden})`);
+    checks.push(`${a.button === "OK" ? "✅" : "❌"} botón «Log» visible: abre el panel del log (${a.button})`);
+    checks.push(`${a.hidden === "OK" ? "✅" : "❌"} log también manteniendo apretados los FPS 2 s (${a.hidden})`);
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
-    checks.push(`${!a.ui.topbar.length ? "✅" : "❌"} barra de arriba: solo ✕ y FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
+    checks.push(`${!a.ui.topbar.length && a.ui.labtag === "LAB" && a.ui.logbtn > 0 ? "✅" : "❌"} barra de arriba: ✕, FPS, cartel «LAB» y botón «Log» («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR AnilWeb::NoNetworkError/.test(a.logs) && /HTTPLite con rescue MKXPError: OK atrapado/.test(a.logs) ? "✅" : "❌"} HTTPLite falso (también lo atrapa \`rescue MKXPError\`)`);
@@ -417,7 +427,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} guardar partidas para la app, desde el Inicio (${a.backup?.name || a.backup?.error})`);
-    if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a game.mkxpz y abierto desde OPFS`);
+    if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/lab\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a lab/game.mkxpz y abierto desde OPFS (carpeta del laboratorio)`);
     if (upload) checks.push(`${/primer cuadro/.test(a.logs) ? "✅" : "❌"} indicador de carga (${(a.logs.match(/Carga: [^\n]*total [\d.]+ s\)/g) || ["?"]).pop()})`);
     if (a.mountStall) checks.push(a.mountStall);
     const b = await session(context, query, t0, "2ª", upload);

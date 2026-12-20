@@ -81,7 +81,7 @@ async function main() {
   // OPFS en el hilo principal
   try {
     const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle("anil-diag", { create: true });
+    const dir = await root.getDirectoryHandle("lab-anil-diag", { create: true }) // laboratorio: prefijo «lab»;
     const fh = await dir.getFileHandle("w.txt", { create: true });
     let detail = "getDirectory OK";
     if (typeof fh.createWritable === "function") {

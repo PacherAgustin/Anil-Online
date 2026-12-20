@@ -1,5 +1,15 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
+> **LABORATORIO (este repositorio, `PacherAgustin/anil-web-lab`)**: copia de Añil Web solo para optimizaciones de
+> rendimiento. URL: **https://pacheragustin.github.io/anil-web-lab/** (el original, que no se toca:
+> https://pacheragustin.github.io/Anil-web/). Todo lo que guarda lleva el prefijo «lab» (carpeta `lab/` de OPFS,
+> `lab-…` en IndexedDB/localStorage, service worker `lab-coi-serviceworker.min.js`): no toca el juego ni las
+> partidas del original, que está en el mismo dominio. Cartel «LAB» visible y botón «Log» visible arriba.
+> **Modo autónomo** (solo en este repositorio, reemplaza la regla 1 «una etapa por vez»): se trabaja de corrido
+> y se anota cada decisión y cada experimento (hipótesis, cambio, medición antes/después, conservado o
+> descartado) en [OPTIMIZACIONES.md](OPTIMIZACIONES.md). Experimentos en ramas `claude/**`; a `main` solo pasa lo
+> que midió mejor y no rompió la prueba automática. Tag `lab-base` = preparación sin optimizaciones.
+>
 > **Al empezar cada sesión: leer este archivo completo primero.**
 > Estado actual: **Etapa 5 (retoques finales) cerrada el 20-dic-2026** (el usuario: «se ve bien»; «se ve bien la
 > pantalla de carga»). **Las 5 etapas del plan están terminadas.** Barra de arriba solo con la ✕ y los FPS; el log

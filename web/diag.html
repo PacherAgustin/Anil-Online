@@ -3,23 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Añil Web — diagnóstico</title>
+    <title>Añil LAB — diagnóstico</title>
     <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
          y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
     <script>window.coi = { coepCredentialless: () => false };</script>
-    <script src="coi-serviceworker.min.js"></script>
+    <script src="lab-coi-serviceworker.min.js"></script>
     <script>
       // Si un service worker viejo controla la página y no quedó aislada, recargar una vez por sesión.
-      if (navigator.serviceWorker && navigator.serviceWorker.controller && window.crossOriginIsolated === false && !sessionStorage.getItem("anil-coi-fix")) {
-        sessionStorage.setItem("anil-coi-fix", "1");
+      if (navigator.serviceWorker && navigator.serviceWorker.controller && window.crossOriginIsolated === false && !sessionStorage.getItem("lab-anil-coi-fix")) {
+        sessionStorage.setItem("lab-anil-coi-fix", "1");
         setTimeout(() => location.reload(), 300);
       }
     </script>
   </head>
   <body>
     <main>
+      <div class="labbanner"><b>LAB</b> · Copia de laboratorio de Añil Web (optimizaciones de rendimiento).</div>
       <p><a href="./">← Inicio</a></p>
-      <h1>Diagnóstico</h1>
+      <h1>Diagnóstico <span class="labtag">LAB</span></h1>
       <p class="muted">Revisa lo que el motor necesita. Al terminar, tocá “Copiar resultados” y pegalos en el chat.</p>
       <button class="btn" id="copy" disabled>Copiar resultados</button>
       <table><tbody id="results"></tbody></table>
