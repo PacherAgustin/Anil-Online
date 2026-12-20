@@ -42,6 +42,12 @@ export const LAB_SWITCHES = [
     values: { 0: "no (como antes)", 1: "1 mapa anterior", 2: "2 mapas anteriores" },
   },
   {
+    id: "oscuro",
+    name: "Oscuridad de las cuevas oscuras (Túnel Roca): círculos de luz más rápidos (mismo dibujo)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "sí" },
+  },
+  {
     id: "nucleo",
     name: "Motor (se aplica al recargar la página)",
     def: "normal",

@@ -310,7 +310,11 @@ jobs:
           curl -fsSL --retry 4 -o "$RUNNER_TEMP/essentials-v21.1/001_TilemapRenderer.rb" \
             "https://raw.githubusercontent.com/Maruno17/pokemon-essentials/v21.1/Data/Scripts/006_Map%20renderer/001_TilemapRenderer.rb"
           echo "5ccca09476a6843bcda02bfd384b6d7efa9e101877541a0161a408c8a5cada01  $RUNNER_TEMP/essentials-v21.1/001_TilemapRenderer.rb" | sha256sum -c
+          curl -fsSL --retry 4 -o "$RUNNER_TEMP/essentials-v21.1/001_RPG_Cache.rb" \
+            "https://raw.githubusercontent.com/Maruno17/pokemon-essentials/v21.1/Data/Scripts/007_Objects%20and%20windows/001_RPG_Cache.rb"
+          echo "ff92196fcc11f6d163d73d8f67a77d1858f0ea847b0097f867798c0b48612ca6  $RUNNER_TEMP/essentials-v21.1/001_RPG_Cache.rb" | sha256sum -c
           ANIL_TILEMAP_OFICIAL="$RUNNER_TEMP/essentials-v21.1/001_TilemapRenderer.rb" \
+          ANIL_RPGCACHE_OFICIAL="$RUNNER_TEMP/essentials-v21.1/001_RPG_Cache.rb" \
             ruby ../test-game/build.rb "$RUNNER_TEMP/prueba.mkxpz" "$RUNNER_TEMP/anil-prueba-subir.zip"
           # Versión "del tamaño de Añil": el mismo juego + 26 000 archivos de relleno (mide cuánto tarda en abrir)
           python3 -I - "$RUNNER_TEMP/anil-prueba-subir.zip" "$RUNNER_TEMP/anil-prueba-grande.zip" <<'PY'

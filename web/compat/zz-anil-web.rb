@@ -675,8 +675,14 @@ end
 # Graphics.frame_count: sin descontarla, cada puerta se anotaba como un "tirón" de 0,4-0,8 s sin causa.
 module AnilWeb
   @trans_t = 0.0
+  @trans_cum = 0.0 # total desde el arranque (para descontar las transiciones de adentro de un método medido)
+  class << self
+    attr_reader :trans_cum
+  end
+
   def self.trans_add(dt)
     @trans_t += dt
+    @trans_cum += dt
   end
 
   def self.trans_take
@@ -1310,13 +1316,33 @@ module AnilWeb
   def self.img_done(_how, dt, path)
     lf_add(:imagenes, dt, path)
   end
+
+  # Bitmaps creados en el cuadro (leídos o en blanco) y sus píxeles: el motor los sube a la GPU
+  @bmp_n = 0
+  @bmp_px = 0
+  def self.bmp_new(w, h)
+    return unless w.is_a?(Integer) && h.is_a?(Integer)
+    @bmp_n += 1
+    @bmp_px += w * h
+  end
+
+  def self.bmp_take
+    r = [@bmp_n, @bmp_px]
+    @bmp_n = 0
+    @bmp_px = 0
+    r
+  end
 end
 
 if defined?(Bitmap)
   class Bitmap
     alias_method(:anil_web_initialize, :initialize) unless private_method_defined?(:anil_web_initialize)
     def initialize(*args)
-      return anil_web_initialize(*args) unless args[0].is_a?(String)
+      unless args[0].is_a?(String)
+        r = anil_web_initialize(*args)
+        AnilWeb.bmp_new(args[0], args[1]) if args.size == 2
+        return r
+      end
       AnilWeb.track(:bitmap, args[0])
       t = AnilWeb.wall
       how = nil
@@ -1324,6 +1350,7 @@ if defined?(Bitmap)
         # LABORATORIO (sección 16, interruptor img): la segunda vez, copia de la imagen ya leída
         how = AnilWeb.img_init(self, args[0]) if args.size == 1 && AnilWeb.img_on
         anil_web_initialize(*args) unless how
+        AnilWeb.bmp_new(width, height)
       ensure
         AnilWeb.img_done(how, AnilWeb.wall - t, args[0])
       end
@@ -1559,7 +1586,7 @@ module AnilWeb
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
-                   long_frames follower_steps lab_gc lab_pre lab_tiles].freeze
+                   long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -1791,6 +1818,8 @@ module AnilWeb
     return false if klass.method_defined?(orig) || klass.private_method_defined?(orig)
     klass.send(:alias_method, orig, meth)
     klass.send(:define_method, meth) { |*args, &blk| instance_exec(orig, args, blk, &body) }
+    # (con argumentos con nombre: llegan al original como argumentos con nombre, igual que sin el gancho)
+    klass.send(:ruby2_keywords, meth) if klass.respond_to?(:ruby2_keywords, true)
     klass.send(:private, meth) if priv
     true
   end
@@ -2310,8 +2339,30 @@ module AnilWeb
     spriteset: "Spriteset_Map.new", spriteset_fuera: "Spriteset_Map#dispose", personajes: "Sprite_Character.new",
     eventos: "Game_Event.new", tiles: "tiles (cargar tileset/autotiles)", datos: "load_data", imagenes: "imágenes",
     audio: "audio (empezar música/sonido)", imagenes_cache: "imágenes del caché (lab)",
-    cache_clear: "RPG::Cache.clear (limpieza de memoria forzada)"
+    cache_clear: "RPG::Cache.clear (limpieza de memoria forzada)",
+    paso: "paso del jugador (pbOnStepTaken)", salvaje: "aparece un salvaje visible (pbSpawnOnStepTaken)",
+    salvaje_crear: "crear el salvaje (pbGenerateWildPokemon)", salvaje_evento: "evento del salvaje (spawnPokeEvent)",
+    grito: "grito en el mapa", animacion: "animación en el mapa (addUserAnimation)", pokemon_nuevo: "Pokemon.new",
+    sonido: "sonido (Audio.se_play)", captura: "captura de pantalla (Graphics.snap_to_bitmap)",
+    intro_combate: "entrada al combate (pbBattleAnimation)", combate_espera: "pbSceneStandby",
+    combate_salvaje: "preparar combate salvaje (WildBattle)", combate_entrenador: "preparar combate con entrenador (TrainerBattle)",
+    entrenador: "cargar entrenador (pbLoadTrainer)", combate_crear: "Battle.new", combate_escena: "escena del combate (pbStartBattle)",
+    equipo: "abrir el equipo (PokemonParty_Scene)", equipo_panel: "paneles del equipo (PokemonPartyPanel.new)"
   }.freeze
+  # Más cosas a medir (si el juego las tiene; solo medir): [clase o módulo, método, clave, ¿del módulo?, ¿con detalle?]
+  # Todas cuentan solo el tiempo del cuadro en que se mide: si adentro hay un Graphics.update (escenas, combates),
+  # solo lo que pasó después del último; y sin las transiciones (Graphics.transition) de adentro.
+  LF_MORE = [
+    ["Object", :pbOnStepTaken, :paso], ["Object", :pbSpawnOnStepTaken, :salvaje],
+    ["Object", :pbGenerateWildPokemon, :salvaje_crear], ["Game_Map", :spawnPokeEvent, :salvaje_evento],
+    ["Object", :pbPlayCryOnOverworld, :grito], ["Spriteset_Map", :addUserAnimation, :animacion],
+    ["Pokemon", :initialize, :pokemon_nuevo, false, true], ["Audio", :se_play, :sonido, true, true],
+    ["Graphics", :snap_to_bitmap, :captura, true], ["Object", :pbBattleAnimation, :intro_combate],
+    ["Object", :pbSceneStandby, :combate_espera], ["WildBattle", :start_core, :combate_salvaje, true],
+    ["TrainerBattle", :start_core, :combate_entrenador, true], ["Object", :pbLoadTrainer, :entrenador],
+    ["Battle", :initialize, :combate_crear], ["Battle::Scene", :pbStartBattle, :combate_escena],
+    ["PokemonParty_Scene", :pbStartScene, :equipo], ["PokemonPartyPanel", :initialize, :equipo_panel]
+  ].freeze
   LF_MAX = 80
   @lf_last = nil
   @lf_fc = nil
@@ -2321,6 +2372,9 @@ module AnilWeb
   @lf_n = 0
   @lf_skip = 0
   @lf_t = 0.0
+  @lf_seq = 0       # cuántos Graphics.update van (para lo medido que tiene cuadros adentro)
+  @lf_trm = 0.0     # transiciones acumuladas al terminar el último Graphics.update
+  @lf_alloc = nil   # objetos creados por Ruby hasta el último Graphics.update
 
   # Cuadros por segundo del juego (los cuadros de una transición o Graphics.wait se dibujan a ese ritmo)
   def self.lf_rate
@@ -2343,9 +2397,12 @@ module AnilWeb
     gcm = gc_major_count
     rz = @pr ? @pr[:raises] : 0
     gc_watch_tick(t2) if @gc_watch
+    alloc = gc_alloc
+    bmp = bmp_take
     if last && (gap = t2 - last - tr) > LONG_FRAME && gap - (between.clamp(0, 600) / lf_rate) > LONG_FRAME
       if @lf_n < LF_MAX && t2 - @lf_t >= 1.0
-        lf_log(gap, t2 - t1, gc - (@lf_gc || gc), gct - (@lf_gct || gct), rz - @lf_rz, gcm - (@lf_gcm || gcm))
+        lf_log(gap, t2 - t1, gc - (@lf_gc || gc), gct - (@lf_gct || gct), rz - @lf_rz, gcm - (@lf_gcm || gcm),
+               @lf_alloc ? alloc - @lf_alloc : 0, bmp)
         @lf_n += 1
         @lf_t = t2
       else
@@ -2354,6 +2411,9 @@ module AnilWeb
     end
     @lf.clear unless @lf.empty?
     @lf_last = t2
+    @lf_seq += 1
+    @lf_trm = @trans_cum
+    @lf_alloc = alloc
     @lf_fc = fc2
     @lf_gc = gc
     @lf_gct = gct
@@ -2363,6 +2423,12 @@ module AnilWeb
     @lf.clear
   end
 
+  def self.gc_alloc
+    GC.stat(:total_allocated_objects)
+  rescue StandardError
+    0
+  end
+
   # GC completas (marcan toda la memoria: las largas); el resto son las rápidas (solo los objetos nuevos)
   def self.gc_major_count
     GC.stat(:major_gc_count)
@@ -2370,10 +2436,11 @@ module AnilWeb
     0
   end
 
-  def self.lf_log(gap, engine, ngc, gc_ms, raises, nmajor = 0)
+  def self.lf_log(gap, engine, ngc, gc_ms, raises, nmajor = 0, alloc = 0, bmp = nil)
     items = @lf.map do |k, (n, secs, det)|
-      d = det ? ", #{{ imagenes: 'última ', datos: 'último ', setup: 'mapa ' }[k]}#{short(det.to_s, 60)}" : ""
-      [secs, format("%s %d (%.0f ms%s)", LF_NAMES[k] || k, n, secs * 1000, d)]
+      d = det ? ", #{{ imagenes: 'última ', datos: 'último ', setup: 'mapa ', sonido: 'último ' }[k]}#{short(det.to_s, 60)}" : ""
+      name = LF_NAMES[k] || (k.to_s.start_with?("on_") ? "evento #{k}" : k)
+      [secs, format("%s %d (%.0f ms%s)", name, n, secs * 1000, d)]
     end
     # En la web Ruby no puede medir cuánto tarda el GC (GC.stat(:time) queda en 0): entonces solo cuántas veces
     gct = gc_ms > 0 ? format("limpieza de memoria de Ruby (GC) %d (%d ms)", ngc, gc_ms) : "limpieza de memoria de Ruby (GC) #{ngc}"
@@ -2381,8 +2448,12 @@ module AnilWeb
     items << [gc_ms / 1000.0, gct] if ngc > 0
     items << [0, "excepciones #{raises}"] if raises > 0
     items = items.sort_by { |x| -x[0] }.map { |x| x[1] }
+    extra = []
+    extra << format("Ruby creó %d mil objetos", (alloc / 1000.0).round) if alloc >= 1000
+    extra << format("bitmaps nuevos %d (%.2f Mpx)", bmp[0], bmp[1] / 1e6) if bmp && bmp[0] > 0
     scene = ($scene ? $scene.class.name : "sin escena") rescue "?"
     what = items.empty? ? "nada de lo que se mide (Ruby del juego)" : items.first(9).join(" · ")
+    what += " · " + extra.join(" · ") unless extra.empty?
     more = @lf_skip > 0 ? " · (+#{@lf_skip} tirones sin anotar)" : ""
     @lf_skip = 0
     log(format("tirón de %.0f ms en %s%s (motor %.0f ms): %s%s", gap * 1000, scene, map_tag(","), engine * 1000, what, more))
@@ -2391,10 +2462,56 @@ module AnilWeb
   def self.lf_timed(klass, meth, key, detail = nil)
     wrap(klass, meth, "lf") do |orig, args, blk|
       t = AnilWeb.wall
+      seq = AnilWeb.lf_seq
+      tr = AnilWeb.trans_cum
       begin
         __send__(orig, *args, &blk)
       ensure
-        AnilWeb.lf_add(key, AnilWeb.wall - t, detail && args[0])
+        AnilWeb.lf_done(key, t, seq, tr, detail && args[0])
+      end
+    end
+  end
+
+  def self.lf_seq
+    @lf_seq
+  end
+
+  # Solo lo del cuadro actual: si en el medio hubo Graphics.update, desde el último; sin las transiciones de adentro
+  def self.lf_done(key, t, seq, tr, det)
+    now = wall
+    if seq != @lf_seq && @lf_last
+      t = @lf_last
+      tr = @lf_trm
+    end
+    dt = now - t - (@trans_cum - tr)
+    lf_add(key, dt > 0 ? dt : 0.0, det)
+  end
+
+  def self.lf_const(name)
+    name.split("::").inject(Object) { |m, c| m.const_defined?(c, false) ? m.const_get(c, false) : (return nil) }
+  end
+
+  def self.lf_more
+    LF_MORE.each do |cname, meth, key, single, det|
+      mod = lf_const(cname)
+      next unless mod.is_a?(Module)
+      if single
+        lf_timed(mod.singleton_class, meth, key, det) if mod.respond_to?(meth, true)
+      elsif mod.method_defined?(meth) || mod.private_method_defined?(meth)
+        lf_timed(mod, meth, key, det)
+      end
+    end
+    # Los eventos de Essentials (EventHandlers.trigger), cada uno por su nombre (lo de los plugins adentro)
+    if defined?(EventHandlers) && EventHandlers.respond_to?(:trigger)
+      wrap(EventHandlers.singleton_class, :trigger, "lf") do |orig, args, blk|
+        t = AnilWeb.wall
+        seq = AnilWeb.lf_seq
+        tr = AnilWeb.trans_cum
+        begin
+          __send__(orig, *args, &blk)
+        ensure
+          AnilWeb.lf_done(args[0], t, seq, tr, nil) if args[0].is_a?(Symbol)
+        end
       end
     end
   end
@@ -2420,6 +2537,7 @@ module AnilWeb
         lf_timed(Audio.singleton_class, m, :audio, true) if Audio.respond_to?(m)
       end
     end
+    lf_more
   end
 end
 
@@ -2530,6 +2648,10 @@ end
 #        cuadro del juego se dibujan una vez esos efectos SIN que se vea nada: sprites con píxeles 100 % transparentes,
 #        un viewport de 1×1 píxel con un tono casi nulo, y una transición de la pantalla a sí misma (2 cuadros).
 #        Log: «laboratorio pre=1: efectos precalentados en N ms».
+#     d) tiles: guardar el tileset y los autotiles del mapa anterior (ver la sección d más abajo).
+#     e) oscuro: los círculos de luz de la oscuridad de los mapas oscuros (DarknessSprite#drawCircle) con las
+#        mismas llamadas a fill_rect pero sin rehacer las cuentas (ver la sección e más abajo). Log cada 10 s (si
+#        hubo): «laboratorio oscuro=1: círculos de luz rápidos N (x ms c/u) · originales M (y ms c/u)».
 # ---------------------------------------------------------------------------------------------
 module AnilWebLab
   OPTS = {}.freeze unless const_defined?(:OPTS, false)
@@ -2732,6 +2854,7 @@ module AnilWeb
   # Cada 10 s con la línea «FPS» (si hubo actividad)
   def self.lab_flush
     tiles_flush if TILES_KEEP > 0
+    dark_flush if DARK_ON
     st = @img_st
     n = st[:hit] + st[:miss]
     return if n.zero?
@@ -2767,11 +2890,11 @@ module AnilWeb
     end
   end
 
-  def self.tiles_park(kind, file, bmp, wraps, dur)
+  def self.tiles_park(kind, file, bmp, wraps, dur, ckey = nil)
     h = @tiles_park[kind]
     old = h.delete(file)
     old[0].dispose if old && !old[0].equal?(bmp) && !old[0].disposed?
-    h[file] = [bmp, wraps, dur]
+    h[file] = [bmp, wraps, dur, ckey]
     tiles_trim(kind, tiles_keep(kind) + (kind == :t ? 1 : 16))
   end
 
@@ -2794,11 +2917,118 @@ module AnilWeb
 
   def self.tiles_flush
     st = @tiles_st
-    return if (st[:a_hit] + st[:a_miss]).zero?
-    log(format("laboratorio tiles=%d: autotiles reutilizados %d (%.1f ms c/u) · armados de nuevo %d (%.1f ms c/u) · guardados %d",
-               TILES_KEEP, st[:a_hit], st[:a_hit] > 0 ? st[:a_t_hit] * 1000 / st[:a_hit] : 0,
-               st[:a_miss], st[:a_miss] > 0 ? st[:a_t_miss] * 1000 / st[:a_miss] : 0, @tiles_park[:a].size))
-    %i[a_hit a_miss a_t_hit a_t_miss].each { |k| st.delete(k) }
+    if (st[:a_hit] + st[:a_miss]).positive?
+      log(format("laboratorio tiles=%d: autotiles reutilizados %d (%.1f ms c/u) · armados de nuevo %d (%.1f ms c/u) · guardados %d",
+                 TILES_KEEP, st[:a_hit], st[:a_hit] > 0 ? st[:a_t_hit] * 1000 / st[:a_hit] : 0,
+                 st[:a_miss], st[:a_miss] > 0 ? st[:a_t_miss] * 1000 / st[:a_miss] : 0, @tiles_park[:a].size))
+      %i[a_hit a_miss a_t_hit a_t_miss].each { |k| st.delete(k) }
+    end
+    return if (st[:x_hit] + st[:x_miss]).zero?
+    log(format("laboratorio tiles=%d: tiles de eventos (rocas, árboles…) copiados %d (%.1f ms c/u) · sacados del tileset %d " \
+               "(%.1f ms c/u, contando leerlo) · tileset guardado devuelto al caché de imágenes %d · guardados %d",
+               TILES_KEEP, st[:x_hit], st[:x_hit] > 0 ? st[:x_t_hit] * 1000 / st[:x_hit] : 0,
+               st[:x_miss], st[:x_miss] > 0 ? st[:x_t_miss] * 1000 / st[:x_miss] : 0, st[:t_recache], @tilex.size))
+    %i[x_hit x_miss x_t_hit x_t_miss t_recache].each { |k| st.delete(k) }
+  end
+
+  # Clave con la que Essentials guarda el tileset en RPG::Cache (pbGetTileset → AnimatedBitmap → load_bitmap)
+  def self.tiles_cache_key(file)
+    parts = ("Graphics/Tilesets/" + file).split(/[\\\/]/)
+    name = parts.pop
+    parts.join("/") + "/" + name.to_s
+  end
+
+  # El tileset que estaba en RPG::Cache al guardarlo vuelve a quedar ahí al reutilizarlo (como si se hubiera leído
+  # del archivo): los eventos con gráfico de tile (pbGetTileBitmap) lo buscan en RPG::Cache y, si no está, leen
+  # el tileset entero del archivo otra vez (y lo liberan enseguida: uno por cada tile distinto del mapa).
+  def self.tiles_recache(key, bmp)
+    return unless key && defined?(RPG::Cache) && RPG::Cache.respond_to?(:fromCache) && RPG::Cache.respond_to?(:setKey)
+    return if bmp.disposed? || RPG::Cache.fromCache(key)
+    RPG::Cache.setKey(key, bmp)
+    @tiles_st[:t_recache] += 1
+  rescue StandardError
+    nil
+  end
+
+  def self.tiles_cached_key(file, bmp)
+    return nil unless defined?(RPG::Cache) && RPG::Cache.respond_to?(:fromCache)
+    key = tiles_cache_key(file)
+    RPG::Cache.fromCache(key).equal?(bmp) ? key : nil
+  rescue StandardError
+    nil
+  end
+
+  # --- d') tiles de eventos: RPG::Cache.tileEx (pbGetTileBitmap: eventos con gráfico de tile y sus sombras) ---
+  # Cada tile se recorta del tileset y se guarda en RPG::Cache hasta el próximo RPG::Cache.clear (cada puerta y
+  # cada combate). Después, para volver a recortarlo, Essentials lee el tileset entero del archivo (87-450 ms en el
+  # iPhone en Monte Moon). Con tiles≥1 se guarda aparte una copia de cada tile ya recortado (con su tono) y, si
+  # RPG::Cache no lo tiene, se arma igual que el original (BitmapWrapper nuevo del mismo tamaño + blt sin mezcla =
+  # copia exacta) sin leer el tileset. El tile del tileset no cambia nunca: el resultado es el mismo.
+  TILEX_MAX = 400
+  @tilex = {}
+
+  def self.tilex_key(args)
+    return nil unless args.size.between?(3, 5)
+    filename, tile_id, hue, width, height = args
+    width = 1 if args.size < 4
+    height = 1 if args.size < 5
+    return nil unless filename.is_a?(String) && tile_id.is_a?(Integer) && hue.is_a?(Integer) &&
+                      width.is_a?(Integer) && height.is_a?(Integer) && width.between?(1, 16) && height.between?(1, 16)
+    [filename, tile_id, hue, width, height]
+  end
+
+  def self.tilex_copy(key)
+    e = @tilex.delete(key)
+    return nil unless e
+    if e[0].disposed?
+      return nil
+    end
+    @tilex[key] = e # (el más usado al final)
+    ret = e[1].new(32 * key[3], 32 * key[4])
+    IMG_BLT.bind_call(ret, 0, 0, e[0], e[0].rect)
+    ret
+  end
+
+  def self.tilex_store(key, ret)
+    return unless ret.is_a?(Bitmap) && !ret.disposed? && ret.width == 32 * key[3] && ret.height == 32 * key[4]
+    copy = Bitmap.new(ret.width, ret.height)
+    IMG_BLT.bind_call(copy, 0, 0, ret, ret.rect)
+    old = @tilex.delete(key)
+    old[0].dispose if old && !old[0].disposed?
+    @tilex[key] = [copy, ret.class]
+    while @tilex.size > TILEX_MAX && (o = @tilex.shift)
+      o[1][0].dispose unless o[1][0].disposed?
+    end
+  rescue StandardError => e
+    log_once("tilex_store:#{e.class}", "laboratorio tiles: no se pudo guardar un tile de evento (#{e.class}: #{e.message})")
+  end
+
+  def self.tilex_note(how, dt)
+    @tiles_st[:"x_#{how}"] += 1
+    @tiles_st[:"x_t_#{how}"] += dt
+  end
+
+  def self.lab_tilex
+    return if TILES_KEEP <= 0 || @adjusted[:lab_tilex] || IMG_BLT.nil?
+    return unless defined?(RPG::Cache) && RPG::Cache.respond_to?(:tileEx) &&
+                  RPG::Cache.respond_to?(:fromCache) && RPG::Cache.respond_to?(:setKey)
+    @adjusted[:lab_tilex] = true
+    wrap(RPG::Cache.singleton_class, :tileEx, "lab") do |orig, args, blk|
+      key = AnilWeb.tilex_key(args)
+      next __send__(orig, *args, &blk) if key.nil? || fromCache(key)
+      t = AnilWeb.wall
+      ret = (AnilWeb.tilex_copy(key) rescue nil)
+      if ret
+        setKey(key, ret)
+        AnilWeb.tilex_note(:hit, AnilWeb.wall - t)
+        next ret
+      end
+      ret = __send__(orig, *args, &blk)
+      AnilWeb.tilex_store(key, ret)
+      AnilWeb.tilex_note(:miss, AnilWeb.wall - t)
+      ret
+    end
+    log("laboratorio tiles=#{TILES_KEEP}: los tiles de eventos se copian de los ya recortados (sin volver a leer el tileset)")
   end
 
   # TilemapRenderer::TilesetBitmaps y AutotileBitmaps (los tilesets reacomodados y los autotiles expandidos del
@@ -2820,10 +3050,11 @@ module AnilWeb
       bm = kind && f && @bitmaps.is_a?(Hash) ? @bitmaps[f] : nil
       if bm && @load_counts.is_a?(Hash) && @load_counts[f] == 1 && !bm.disposed?
         dur = kind == :a ? @frame_durations[f] : nil
+        ckey = kind == :t && !@bitmap_wraps[f] ? AnilWeb.tiles_cached_key(f, bm) : nil
         @bitmaps.delete(f)
         w = @bitmap_wraps.delete(f)
         @load_counts.delete(f)
-        AnilWeb.tiles_park(kind, f, bm, w, dur)
+        AnilWeb.tiles_park(kind, f, bm, w, dur, ckey)
         next nil
       end
       __send__(orig, *args, &blk)
@@ -2833,6 +3064,7 @@ module AnilWeb
       t = AnilWeb.wall
       mine = instance_of?(TilemapRenderer::TilesetBitmaps) && f.is_a?(String) && !f.empty? && !@bitmaps[f]
       if mine && (e = AnilWeb.tiles_unpark(:t, f))
+        AnilWeb.tiles_recache(e[3], e[0])
         self[f] = e[0]
         @bitmap_wraps[f] = e[1]
         @load_counts[f] = 1
@@ -2864,6 +3096,177 @@ module AnilWeb
       r
     end
     log("laboratorio tiles=#{TILES_KEEP}: además del mapa actual se guardan #{TILES_KEEP} tileset(s) y sus autotiles de mapas anteriores")
+  end
+
+  # --- e) oscuro: la oscuridad de los mapas oscuros (plugin «Caruban's Dynamic Darkness», DarknessSprite) ---
+  # DarknessSprite#refresh redibuja su máscara entera cada vez que la luz «respira» (unas 6 veces por segundo) y en
+  # cada paso. Casi todo el tiempo se va en drawCircle: por cada columna de 2 píxeles de cada círculo de luz (3
+  # tonos por luz) hace una raíz cuadrada, varias cuentas en Ruby, un Color.new y un fill_rect (~1300 por vez en el
+  # Túnel Roca). Con oscuro=1, drawCircle (solo el círculo entero, dir 0) se hace con las mismas llamadas a
+  # fill_rect, con los mismos números y en el mismo orden, pero con las alturas de cada radio ya calculadas (la
+  # misma raíz, redondeada igual, guardada por radio) y un solo Color por tono (fill_rect copia el color; nadie más
+  # lo ve). Se activa solo si el drawCircle del juego da exactamente lo mismo: o es el de Añil (misma huella del
+  # código compilado), o la primera vez que se llama se comparan las dos versiones, llamada por llamada, en ~70
+  # casos (bordes de la pantalla, radios chicos y grandes); si algo difiere, queda el original.
+  DARK_ON = AnilWebLab.opt(:oscuro, "0") != "0"
+  DARK_PRINTS = %w[dde51309].freeze # huella del drawCircle de Añil (Caruban's Dynamic Darkness 1.2.1 modificado)
+  DARK_RMAX = 2048
+
+  @dark_tbl = {}
+  @dark_col = {}
+  @dark_ok = nil # nil: sin decidir · true: versión rápida · false: el original
+  @dark_st = Hash.new(0)
+
+  # Alturas de las columnas de un círculo de radio r (índice: distancia al centro + r), redondeadas como drawCircle
+  def self.dark_tbl(r)
+    @dark_tbl[r] ||= begin
+      t = Array.new(2 * r + 1)
+      (-r..r).each do |dx|
+        d = Math.sqrt(r * r - dx * dx).to_i
+        d += 1 if d.odd?
+        t[dx + r] = d
+      end
+      t.freeze
+    end
+  end
+
+  def self.dark_color(alpha)
+    @dark_col.clear if @dark_col.size > 64
+    @dark_col[alpha] ||= Color.new(0, 0, 0, alpha)
+  end
+
+  # drawCircle(cx, cy, numfades, i, cradius) con dir 0, sobre bmp (mismas llamadas que el original)
+  def self.dark_fast(bmp, cx, cy, numfades, i, cradius)
+    alpha = pbGetDarknessOpacity.to_f * (numfades - i) / numfades
+    c = dark_color(alpha)
+    t = dark_tbl(cradius)
+    gh = Graphics.height
+    j = cx - cradius
+    j = 0 if j < 0
+    x_end = cx + cradius
+    gw = Graphics.width
+    x_end = gw if x_end > gw
+    while j <= x_end
+      d = t[j - cx + cradius]
+      y0 = cy - d
+      y0 = 0 if y0 < 0
+      y1 = cy + d
+      y1 = gh if y1 > gh
+      h = y1 - y0
+      bmp.fill_rect(j, y0, 2, h, c) if h > 0
+      j += 2
+    end
+    nil
+  end
+
+  # Anota los fill_rect (con los números del color) en vez de dibujarlos: para comparar las dos versiones
+  class DarkCheck
+    attr_reader :ops
+
+    def initialize
+      @ops = []
+    end
+
+    def fill_rect(*a)
+      raise ArgumentError, "fill_rect con #{a.size} argumentos" unless a.size == 5
+      c = a[4]
+      @ops << [a[0], a[1], a[2], a[3], c.red, c.green, c.blue, c.alpha]
+      nil
+    end
+  end
+
+  def self.dark_args?(args)
+    return false unless args.size == 5 || (args.size == 6 && (args[5].nil? || args[5] == 0))
+    cr = args[4]
+    args[0].is_a?(Integer) && args[1].is_a?(Integer) && args[2].is_a?(Integer) && args[3].is_a?(Integer) &&
+      cr.is_a?(Integer) && cr > 0 && cr <= DARK_RMAX && args[2] > 0
+  end
+
+  # ¿El drawCircle del juego (meth) da lo mismo que la versión rápida? Llamada por llamada, en varios casos.
+  def self.dark_same?(spr, meth, args)
+    cx, cy, nf, i, cr = args
+    gw = Graphics.width
+    gh = Graphics.height
+    pos = [[cx, cy], [0, 0], [1, 1], [gw / 2, gh / 2], [gw - 1, gh - 1], [gw + 5, gh / 2], [-5, gh / 2], [gw / 2 + 1, gh + 3]]
+    casos = []
+    [cr, 1, 2, 5, 64, 201].uniq.each { |r| pos.each { |x, y| [i, 1, nf - 1].uniq.select(&:positive?).each { |f| casos << [x, y, nf, f, r] } } }
+    real = spr.instance_variable_get(:@darkness)
+    a = DarkCheck.new
+    b = DarkCheck.new
+    begin
+      casos.each do |c|
+        spr.instance_variable_set(:@darkness, a)
+        spr.__send__(meth, *c)
+        dark_fast(b, *c)
+      end
+    ensure
+      spr.instance_variable_set(:@darkness, real)
+    end
+    return [true, casos.size, a.ops.size] if a.ops == b.ops
+    [false, casos.size, a.ops.size]
+  end
+
+  def self.dark_circle(spr, orig, args, blk)
+    if @dark_ok && blk.nil? && dark_args?(args)
+      t = wall
+      dark_fast(spr.instance_variable_get(:@darkness), *args.first(5))
+      @dark_st[:n] += 1
+      @dark_st[:t] += wall - t
+      return nil
+    end
+    if @dark_ok.nil? && blk.nil? && dark_args?(args)
+      t = wall
+      @dark_ok = false
+      begin
+        ok, n, nops = dark_same?(spr, orig, args)
+        @dark_ok = ok
+        log(format("laboratorio oscuro=1: %s (comparadas %d llamadas, %d fill_rect, en %.0f ms)",
+                   ok ? "drawCircle comprobado: igual a la versión rápida, activada" : "drawCircle distinto: queda el original",
+                   n, nops, (wall - t) * 1000))
+      rescue StandardError => e
+        log("laboratorio oscuro=1: no se pudo comprobar drawCircle (#{e.class}: #{e.message.to_s[0, 100]}); queda el original")
+      end
+      return dark_circle(spr, orig, args, blk) if @dark_ok
+    end
+    t = wall
+    r = spr.__send__(orig, *args, &blk)
+    @dark_st[:no] += 1
+    @dark_st[:t_no] += wall - t
+    r
+  end
+
+  def self.dark_print
+    require "zlib"
+    txt = RubyVM::InstructionSequence.of(::DarknessSprite.instance_method(:drawCircle)).disasm
+    Zlib.crc32(txt.gsub(/#<ISeq:([^@>]*)@[^>]*>/, '#<ISeq:\1>').gsub(/\(\s*\d+\)/, "")).to_s(16)
+  rescue Exception => e # (sin RubyVM o sin Zlib: se compara en la primera llamada)
+    "?#{e.class}"
+  end
+
+  def self.dark_flush
+    st = @dark_st
+    return if (st[:n] + st[:no]).zero?
+    log(format("laboratorio oscuro=1: círculos de luz rápidos %d (%.2f ms c/u) · originales %d (%.2f ms c/u)",
+               st[:n], st[:n] > 0 ? st[:t] * 1000 / st[:n] : 0, st[:no], st[:no] > 0 ? st[:t_no] * 1000 / st[:no] : 0))
+    @dark_st = Hash.new(0)
+  end
+
+  def self.lab_dark
+    return if !DARK_ON || @adjusted[:lab_dark]
+    return unless defined?(::DarknessSprite) && ::DarknessSprite.is_a?(Class) && ::DarknessSprite.method_defined?(:drawCircle)
+    @adjusted[:lab_dark] = true
+    prms = ::DarknessSprite.instance_method(:drawCircle).parameters.map(&:first)
+    unless prms == %i[req req req req req opt]
+      log("laboratorio oscuro=1: DarknessSprite#drawCircle con otros parámetros (#{prms.inspect}): queda el original")
+      return
+    end
+    huella = dark_print
+    @dark_ok = true if DARK_PRINTS.include?(huella)
+    wrap(::DarknessSprite, :drawCircle, "lab") do |orig, args, blk|
+      AnilWeb.dark_circle(self, orig, args, blk)
+    end
+    log("laboratorio oscuro=1: círculos de luz de la oscuridad más rápidos (mismo dibujo) · huella #{huella} " \
+        "(#{@dark_ok ? 'la de Añil' : 'se compara en la primera llamada'})")
   end
 
   # --- c) pre ---

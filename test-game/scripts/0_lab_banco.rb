@@ -9,6 +9,8 @@
 #   gc       — con ~1 millón de objetos viejos (como los datos de Añil en memoria): RPG::Cache.clear con la limpieza
 #              completa de una vez (full), repartida (inc) y sin forzarla (no), y los cuadros que siguen.
 #   efectos  — cuánto tarda el primer cuadro que dibuja cada efecto (tono, color, mezclas, transición…) contra el segundo.
+#   oscuro   — la oscuridad de las cuevas (laboratorio oscuro): fill_rect angostos con y sin un Color.new cada uno, y un
+#              círculo de luz con el drawCircle de prueba contra la versión rápida de la precarga.
 module LabBanco
   def self.on?
     defined?(AnilWebLab) && AnilWebLab::OPTS["banco"] == "1" && defined?(AnilWeb)
@@ -33,7 +35,7 @@ module LabBanco
     return unless on?
     t0 = wall
     log("inicio · interruptores: #{AnilWebLab::OPTS.map { |k, v| "#{k}=#{v}" }.join(' ')}")
-    %i[ruby ganchos imagenes mapa gc efectos].each do |part|
+    %i[ruby ganchos imagenes mapa gc efectos oscuro].each do |part|
       begin
         send(part)
       rescue Exception => e # (un error en una parte no corta las demás)
@@ -335,5 +337,54 @@ module LabBanco
     end
     src.dispose
     log("efectos (1er cuadro→2º, ms; pre=#{AnilWebLab::OPTS['pre']}): " + out.join(" · "))
+  end
+
+  # --- oscuro ---
+  # (cada parte se repite R veces: el reloj del motor web tiene 1 ms de resolución)
+  def self.oscuro
+    w = 512
+    h = 384
+    n = 600
+    r = 20
+    bmp = Bitmap.new(w, h)
+    out = []
+    2.times do |vuelta|
+      Graphics.update
+      t = wall
+      r.times do
+        bmp.clear
+        bmp.fill_rect(0, 0, w, h, Color.new(0, 0, 0, 245))
+        n.times { |i| bmp.fill_rect((i * 2) % w, 40, 2, 200 + i % 50, Color.new(0, 0, 0, 163.3)) }
+      end
+      t_dib = (wall - t) / r
+      Graphics.update
+      t = wall
+      r.times { n.times { Color.new(0, 0, 0, 163.3) } }
+      t_col = (wall - t) / r
+      Graphics.update
+      c = Color.new(0, 0, 0, 163.3)
+      t = wall
+      r.times { n.times { |i| bmp.fill_rect((i * 2) % w, 40, 2, 200 + i % 50, c) } }
+      t_uno = (wall - t) / r
+      t_c = t_f = 0.0
+      if defined?(DarknessSprite) && DarknessSprite.method_defined?(:anil_web_lab_drawCircle) && defined?(AnilWeb::DARK_ON)
+        s = DarknessSprite.new
+        s.visible = false
+        Graphics.update
+        t = wall
+        r.times { (1..3).each { |f| s.anil_web_lab_drawCircle(256, 192, 3, f, 200) } }
+        t_c = (wall - t) / r
+        t = wall
+        r.times { (1..3).each { |f| AnilWeb.dark_fast(bmp, 256, 192, 3, f, 200) } }
+        t_f = (wall - t) / r
+        s.dispose
+      end
+      Graphics.update
+      out << format("%d: %d fill_rect con su Color.new %.2f ms (los Color.new solos %.2f ms; con un solo Color %.2f ms) · " \
+                    "círculo de radio 200 (3 tonos): drawCircle %.2f ms, rápido %.2f ms",
+                    vuelta + 1, n + 1, t_dib * 1000, t_col * 1000, t_uno * 1000, t_c * 1000, t_f * 1000)
+    end
+    bmp.dispose
+    log("oscuro (#{w}×#{h}): " + out.join(" | "))
   end
 end

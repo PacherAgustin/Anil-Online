@@ -76,11 +76,12 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 | `img` | `0` (como antes) · `2` · `4` · `8` Mpx | caché de imágenes leídas de `Graphics/` (copia exacta en la GPU) | `laboratorio img=…: N imágenes del caché …` (cada 10 s) |
 | `pre` | `0` (como antes) · `1` | precalentar efectos de dibujo en el primer cuadro, sin que se vea | `laboratorio pre=1: efectos precalentados en N ms` |
 | `tiles` | `0` (como antes) · `1` · `2` | guardar el tileset y los autotiles ya armados de 1 o 2 mapas anteriores (puertas, vuelta de los combates) | `laboratorio tiles=…: tileset «X» reutilizado / leído del archivo en N ms` y `autotiles reutilizados N …` |
+| `oscuro` | `0` (como antes) · `1` | círculos de luz de la oscuridad de los mapas oscuros (Túnel Roca) con las mismas llamadas a `fill_rect` pero sin rehacer las cuentas | `laboratorio oscuro=1: círculos de luz rápidos N (x ms c/u) …` |
 | `nucleo` | `normal` (como antes) · `rapido` | motor con hilos con Ruby sin controles de límites de memoria (al recargar) | `Laboratorio: motor threaded-rapido` |
 | `banco` | `0` · `1` | banco de medición del juego de prueba (no hace nada en Añil) | `[lab] banco …` |
 
-Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · nucleo=normal · banco=0**. «Como antes» (= original):
-`?lab=gc:full,img:0,pre:0,tiles:0`.
+Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · oscuro=1 · nucleo=normal · banco=0**. «Como antes»
+(= original): `?lab=gc:full,img:0,pre:0,tiles:0,oscuro:0`.
 
 ## Experimentos
 
@@ -304,6 +305,83 @@ Recorrido fijo: cargar la partida → bajar la escalera → salir de la casa →
 | Primera visita a un mapa (hay que leer los archivos) | 720-800 ms | 570-650 ms | 580-750 ms (sin cambio) |
 | Ruby por cuadro con el cartel del turbo | 5,9-8,9 ms | 4,0-4,6 ms | 4,0-4,6 ms |
 
+## Ronda 3 · Logs del iPhone (Monte Moon, Ruta 4, Ciudad Celeste) y la cueva oscura
+
+El usuario pasó dos logs del iPhone (sitio `ae2de96`, valores por defecto) y contó que lo peor fue la cueva donde hay
+que «prender la linterna». Lo que mostraban los logs:
+- **Monte Moon (mapa 13)**: cada puerta 567-600 ms, con «imágenes 5 (437 ms, última Graphics/Tilesets/Cueva1)».
+- **Pokémon salvajes visibles**: un tirón de 1304 ms al aparecer uno. **Entrada a combates**: 728-2702 ms. **Menú del
+  equipo**: 366-483 ms. **Mochila** al bajar por la lista: 166-212 ms. En esos casos el log no decía en qué se iba
+  el tiempo («nada de lo que se mide»).
+- **Ciudad Celeste (mapa 15, 112 eventos)**: 31,8 FPS, Ruby 16,5 ms por cuadro (eventos 4,4 · sprites 8,1, de los
+  que personajes 5,5) y motor 14,9 ms.
+- Los únicos mapas con oscuridad dinámica de Añil (plugin «Caruban's Dynamic Darkness», metadato `dark_map`) son el
+  **Túnel Roca (mapas 25 y 26, con 15 y 19 antorchas)**. El Túnel Diglett (mapa 21) no es oscuro: lo más probable es
+  que el usuario se refiera al Túnel Roca (se le pregunta en el informe).
+
+### E15 · Tileset guardado devuelto a RPG::Cache y tiles de eventos copiados (`tiles`) — arreglo de E10, punto 4
+- **Hallazgo** (regresión de `tiles=1`): cuando un tileset se reutilizaba de los guardados, ya no estaba en
+  RPG::Cache (Essentials lo vacía en cada puerta). Cada evento con gráfico de tile (rocas, árboles, carteles: 103 de
+  ~220 mapas los tienen; Monte Moon 4 distintos, el Laboratorio 6) pide su tile con `RPG::Cache.tileEx`, que en un
+  fallo lee **el tileset entero del archivo** para recortar 32×32 píxeles. Eso eran los 437 ms de «imágenes» del
+  Monte Moon.
+- **Cambio** (sección 16 d de la precarga, con `tiles`≥1): 1) el tileset guardado que vuelve a usarse se registra
+  otra vez en RPG::Cache con la misma clave que le pone Essentials (si nadie lo puso antes); 2) un tile de evento ya
+  recortado se guarda (copia privada, hasta 400) y, después de un `RPG::Cache.clear`, se arma uno nuevo copiando esa
+  copia (blt exacto sobre un bitmap nuevo) en vez de leer el tileset: mismo tamaño, mismos píxeles (también tono y
+  alfa) y mismo estado en RPG::Cache (un BitmapWrapper nuevo con su contador en 1).
+- **Medición**: prueba automática con el RPG_Cache oficial de Essentials v21.1 (que el CI baja de su repositorio):
+  «3 tiles de eventos copiados sin leer el tileset» (antes, 3 lecturas del tileset). En el iPhone: la línea «tiles de
+  eventos (rocas, árboles…) copiados N (x ms c/u) · sacados del tileset M (y ms c/u, contando leerlo)» y el tirón de
+  las puertas del Monte Moon (antes «imágenes 5 (437 ms…)»).
+- **Resultado**: **conservado** (es parte de `tiles`; con `tiles=0` no hace nada).
+
+### E16 · Log: en qué se va el tiempo en salvajes visibles, combates y el equipo (medición)
+- **Cambio**: los tirones ahora también nombran (si el juego los tiene) el paso del jugador, la aparición del
+  salvaje visible (crear el Pokémon, su evento, el grito y la animación), `Pokemon.new`, los sonidos, la captura de
+  pantalla y la entrada al combate (animación, preparar el combate salvaje o con entrenador, cargar el entrenador,
+  `Battle.new`, la escena), el menú del equipo y sus paneles, y cada evento de Essentials (`EventHandlers.trigger`,
+  como «evento on_step_taken»). Agrega «Ruby creó N mil objetos» y «bitmaps nuevos N (X Mpx)». Un método que
+  adentro dibuja cuadros (escenas, combates) cuenta solo la parte del cuadro del tirón (prueba automática «medición
+  por cuadro: 250 ms de ~250»).
+- **Resultado**: conservado (solo mide). Hace falta un log nuevo del iPhone para atacar esos tirones.
+
+### E17 · Oscuridad: guardar las máscaras ya dibujadas y copiarlas — descartado
+- **Hipótesis**: la máscara de la oscuridad se repite (quieto, 7 tamaños de la «respiración»): anotar lo que dibuja el
+  refresh y, si ya se dibujó igual, copiarla.
+- **Medición** (plugin real de Añil con datos falsos, dentro del motor, copia privada que no se subió): píxeles
+  idénticos, pero quieto 524 → 488 ms (−7 %), **caminando 418 → 613 ms (+47 %)**, Destello quieto 298 → 289 ms,
+  Destello caminando 243 → 371 ms (+53 %). Anotar cada rectángulo cuesta casi lo mismo que dibujarlo, y al caminar
+  la máscara siempre es nueva (las antorchas se mueven en la pantalla).
+- **Resultado**: **descartado**.
+
+### E18 · Oscuridad: círculos de luz más rápidos con las mismas llamadas (`oscuro`)
+- **Hipótesis**: casi todo el tiempo del refresh se va en `DarknessSprite#drawCircle`: por cada columna de 2 píxeles
+  de cada círculo (3 tonos por luz) hace una raíz cuadrada, varias cuentas en Ruby, un `Color.new` (otra llamada al
+  motor) y un `fill_rect` (~1300 por refresh en el Túnel Roca, unas 6-10 veces por segundo).
+- **Cambio** (sección 16 e de la precarga): el `drawCircle` del círculo entero (dir 0; las medias lunas de la
+  linterna quedan como estaban) hace las **mismas llamadas a `fill_rect`, con los mismos números y en el mismo
+  orden**, pero con las alturas de cada radio ya calculadas (la misma raíz, redondeada igual) y un solo `Color` por
+  tono (`fill_rect` copia el color; nadie más lo ve). Solo se activa si el `drawCircle` del juego es el de Añil (misma
+  huella del código compilado, `dde51309`) o, si no, si en su primera llamada da exactamente lo mismo que la versión
+  rápida en ~80 casos (bordes, radios de 1 a 201); si algo difiere, queda el original.
+- **Medición**:
+  - Plugin real de Añil en Ruby de escritorio: **146 260 llamadas a `fill_rect` idénticas una por una** (quieto,
+    caminando, Destello), `Color.new` de 146 260 a 1584; mismo comportamiento ante errores; mapa con imagen de niebla
+    y linterna (mapa 50 de la configuración) igual.
+  - Plugin real dentro del motor (copia privada): huella «la de Añil», 0 diferencias de píxeles, **quieto 518 → 237 ms
+    (−54 %) · caminando 415 → 195 ms (−53 %) · Destello quieto 320 → 149 ms (−53 %) · Destello caminando 233 → 100 ms
+    (−57 %)**.
+  - Banco (juego de prueba): un círculo de radio 200 con 3 tonos, 5,3-6,2 → 1,7-1,8 ms (−70 %). Prueba automática
+    con un sprite de oscuridad propio: 19 máscaras iguales píxel por píxel; quieto 4,5 → 1,6 ms por máscara.
+- **Resultado**: **conservado, por defecto `oscuro=1`**.
+
+### Ciudad Celeste (112 eventos): todavía sin cambio
+- El tiempo se reparte entre los eventos (`Game_Event#update`, ~39 µs cada uno por cuadro) y sus sprites
+  (`Sprite_Character#update` ~49 µs; Añil le suma dos sistemas de sombras y las huellas de Marin, con ~15 llamadas al
+  motor por evento y por cuadro). Una capa general sobre `Sprite` ya resultó más lenta (ronda 1); queda para una
+  ronda siguiente, midiendo con Añil real en ese mapa.
+
 ## Decisiones tomadas solo (modo autónomo)
 
 - Prefijo «lab» con carpeta `lab/` en OPFS (y no `lab-…` en la raíz): así el laboratorio ocupa una sola entrada en
@@ -329,13 +407,20 @@ Recorrido fijo: cargar la partida → bajar la escalera → salir de la casa →
   interruptor: solo miden (no cambian nada del juego) y hacen falta para comparar en el iPhone.
 - La prueba automática ahora también revisa `tiles` con el TilemapRenderer oficial de Essentials (línea «Tiles
   guardados: OK …»): un tileset y un autotile reutilizados dejan exactamente el mismo estado que antes de sacarlos.
+- Ronda 3: el CI baja también el `RPG_Cache` oficial de Essentials v21.1 (con su sha256) para el .zip privado de la
+  prueba, como el TilemapRenderer. Nada de eso se publica.
+- Ronda 3: la oscuridad se verificó con el plugin real de Añil solo en copias privadas dentro de la sesión (nunca en
+  el repositorio); la prueba automática usa un sprite de oscuridad propio. La versión rápida se activa por la huella
+  del código de Añil, o comparando en la primera llamada: así, si Añil cambia el plugin, queda el original.
 
 ## Recomendaciones (no aplicadas)
 
 - **Llevar al original** (en este orden, después de compararlos en el iPhone): 1) guardar el tileset y los autotiles
-  del mapa anterior (sección 16 d de la precarga, `tiles=1`: la mejora más grande con Añil real), 2) caché de
-  imágenes (16 b, `img=4`), 3) GC rápido en RPG::Cache.clear (16 a, `gc=rapida`), 4) precalentar efectos (16 c,
-  `pre=1`), 5) el log que descuenta los fundidos y cuenta las limpiezas (secciones 3 y 14). Todo es de la precarga
+  del mapa anterior (sección 16 d de la precarga, `tiles=1`: la mejora más grande con Añil real; **con el arreglo de
+  la ronda 3**, sin él empeora las puertas de mapas con rocas o árboles como eventos), 2) los círculos de luz rápidos
+  de la oscuridad (16 e, `oscuro=1`: el Túnel Roca, ~2 veces más rápido), 3) caché de
+  imágenes (16 b, `img=4`), 4) GC rápido en RPG::Cache.clear (16 a, `gc=rapida`), 5) precalentar efectos (16 c,
+  `pre=1`), 6) el log que descuenta los fundidos y cuenta las limpiezas (secciones 3 y 14). Todo es de la precarga
   (no hace falta recompilar). Conviene llevarlos con su interruptor, para poder apagarlos. El motor «rápido» ya no
   (con Añil real no mejoró).
 - **Idea no probada**: si en el iPhone la línea de FPS muestra «completas» en ventanas sin puertas (pausas mientras

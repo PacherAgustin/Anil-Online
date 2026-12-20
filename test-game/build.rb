@@ -6,6 +6,7 @@
 # Con ANIL_TILEMAP_OFICIAL=<archivo> agrega una sección "TilemapRenderer" (antes de main) con ese archivo (el
 #   oficial de Essentials v21.1, que la prueba automática baja de su repositorio) para probar los tiles
 #   rápidos de la precarga. Solo para los .zip privados de la prueba: nunca para el juego publicado.
+# Con ANIL_RPGCACHE_OFICIAL=<archivo>, lo mismo con el RPG_Cache oficial (tiles de eventos del laboratorio).
 require "zlib"
 require "fileutils"
 require "tmpdir"
@@ -25,6 +26,12 @@ if (oficial = ENV["ANIL_TILEMAP_OFICIAL"].to_s) != ""
   # Antes de main y después de 0_prueba_tiles (que define Game_Map::TILE_WIDTH, como Essentials antes del dibujo)
   scripts.insert(scripts.index { |e| e[1] == "main" } || scripts.size, [0, "TilemapRenderer", Zlib::Deflate.deflate(File.binread(oficial))])
   puts "Con el TilemapRenderer oficial (#{File.size(oficial)} bytes): solo para la prueba, no se publica"
+end
+if (oficial = ENV["ANIL_RPGCACHE_OFICIAL"].to_s) != ""
+  abort("ANIL_RPGCACHE_OFICIAL no es para el juego que se publica") if out.include?("/dist/")
+  # RPG::Cache de Essentials v21.1 (tileEx, fromCache, setKey y BitmapWrapper): para probar los tiles de eventos
+  scripts.insert(scripts.index { |e| e[1] == "main" } || scripts.size, [0, "RPG_Cache", Zlib::Deflate.deflate(File.binread(oficial))])
+  puts "Con el RPG_Cache oficial (#{File.size(oficial)} bytes): solo para la prueba, no se publica"
 end
 File.binwrite(File.join(stage, "Data", "Scripts.rxdata"), Marshal.dump(scripts))
 # Plugin de prueba (propio), con el formato de Data/PluginScripts.rxdata de Essentials v21:

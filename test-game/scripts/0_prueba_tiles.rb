@@ -258,11 +258,92 @@ module PruebaTiles
     return "FALLA: el autotile reutilizado no quedó igual: #{snap(u).inspect} · antes #{b0.inspect}" unless snap(u) == b0
     t.remove("PruebaGuardarA")
     u.remove("PruebaGuardarWater")
+    extra = ""
+    # Con el RPG::Cache de Essentials: el tileset que estaba en RPG::Cache (como lo deja pbGetTileset) vuelve a
+    # quedar ahí al reutilizarlo, para que los eventos con gráfico de tile no relean el archivo
+    if ::RPG::Cache.respond_to?(:setKey) && ::RPG::Cache.respond_to?(:fromCache)
+      key = ::AnilWeb.tiles_cache_key("PruebaGuardarC")
+      return "FALLA: clave del tileset en RPG::Cache #{key.inspect}" unless key == "Graphics/Tilesets/PruebaGuardarC"
+      t.add("PruebaGuardarC")
+      bm = t["PruebaGuardarC"]
+      ::RPG::Cache.setKey(key, bm)
+      t.remove("PruebaGuardarC")
+      ::RPG::Cache.clear
+      return "FALLA: RPG::Cache.clear no vació el caché" if ::RPG::Cache.fromCache(key)
+      t.add("PruebaGuardarC")
+      return "FALLA: el tileset reutilizado no es el mismo" unless t["PruebaGuardarC"].equal?(bm)
+      return "FALLA: el tileset reutilizado no volvió a RPG::Cache" unless ::RPG::Cache.fromCache(key).equal?(bm)
+      t.remove("PruebaGuardarC")
+      ::RPG::Cache.clear
+      extra = "; vuelve a RPG::Cache"
+    end
     park = ::AnilWeb.instance_variable_get(:@tiles_park)
     n = park[:t].size + park[:a].size
     ::AnilWeb.tiles_trim(:t, 0)
     ::AnilWeb.tiles_trim(:a, 0)
-    "OK (tiles=#{keep}: tileset y autotile reutilizados con el mismo estado; #{n} guardados al final)"
+    "OK (tiles=#{keep}: tileset y autotile reutilizados con el mismo estado#{extra}; #{n} guardados al final)"
+  rescue StandardError => e
+    "FALLA: #{e.class}: #{e.message} (#{(e.backtrace || [])[0, 3].join(' < ')})"
+  end
+
+  def self.pixels(b)
+    a = []
+    b.height.times do |y|
+      b.width.times do |x|
+        c = b.get_pixel(x, y)
+        a << [c.red.to_i, c.green.to_i, c.blue.to_i, c.alpha.to_i]
+      end
+    end
+    a
+  end
+
+  # Tiles de eventos (laboratorio tiles, sección 16 d' de la precarga): después de RPG::Cache.clear, un tile ya
+  # recortado se arma de nuevo sin leer el tileset, con los mismos píxeles (también tono y alfa) y el mismo estado
+  # en RPG::Cache que el RPG::Cache.tileEx oficial de Essentials v21.1 (el CI lo agrega al .zip privado).
+  def self.tilex_check
+    unless defined?(::BitmapWrapper) && ::RPG::Cache.respond_to?(:tileEx) && ::RPG::Cache.respond_to?(:setKey)
+      return "sin RPG::Cache.tileEx de Essentials (se prueba en el CI con el archivo oficial)"
+    end
+    keep = defined?(::AnilWeb::TILES_KEEP) ? ::AnilWeb::TILES_KEEP : 0
+    return "sin probar (tiles=0)" if keep <= 0
+    return "FALLA: la precarga no envolvió RPG::Cache.tileEx" unless ::RPG::Cache.respond_to?(:anil_web_lab_tileEx)
+    src = ::BitmapWrapper.new(256, 128)
+    16.times do |i|
+      x = (i % 8) * 32
+      y = (i / 8) * 32
+      src.fill_rect(x, y, 32, 32, Color.new(10 + i * 13, 200 - i * 9, (i * 37) % 256, 60 + i * 12))
+      src.fill_rect(x + 3, y + 5, 7, 4, Color.new(255, i * 15, 0, 255))
+      src.set_pixel(x + 31, y + 31, Color.new(0, 0, 255, 128))
+    end
+    lecturas = 0
+    blk = proc { |_f| lecturas += 1; src.addRef; src }
+    casos = [[384 + 9, 0, 1, 1], [384 + 12, 40, 1, 2], [384 + 3, 0, 2, 1]]
+    ::RPG::Cache.clear
+    ref = casos.map do |id, hue, w, h|
+      b = ::RPG::Cache.anil_web_lab_tileEx("PruebaTileEx", id, hue, w, h, &blk)
+      [pixels(b), b.width, b.height]
+    end
+    ::RPG::Cache.clear
+    lecturas = 0
+    first = casos.map { |id, hue, w, h| ::RPG::Cache.tileEx("PruebaTileEx", id, hue, w, h, &blk) }
+    return "FALLA: la 1ª vez leyó el tileset #{lecturas} veces (tenían que ser 3)" unless lecturas == 3
+    again = casos.map { |id, hue, w, h| ::RPG::Cache.tileEx("PruebaTileEx", id, hue, w, h, &blk) }
+    return "FALLA: con el tile en RPG::Cache no devolvió el mismo" unless again.zip(first).all? { |a, b| a.equal?(b) }
+    ::RPG::Cache.clear
+    lecturas = 0
+    copias = casos.map { |id, hue, w, h| ::RPG::Cache.tileEx("PruebaTileEx", id, hue, w, h, &blk) }
+    return "FALLA: después de RPG::Cache.clear volvió a leer el tileset #{lecturas} veces" unless lecturas.zero?
+    casos.each_with_index do |(id, hue, w, h), i|
+      c = copias[i]
+      return "FALLA: tile #{id}: no es un BitmapWrapper nuevo" unless c.instance_of?(::BitmapWrapper) && !c.equal?(first[i])
+      return "FALLA: tile #{id}: refcount #{c.refcount}" unless c.refcount == 1
+      return "FALLA: tile #{id}: tamaño #{c.width}x#{c.height}" unless [c.width, c.height] == ref[i][1, 2]
+      return "FALLA: tile #{id}: píxeles distintos" unless pixels(c) == ref[i][0]
+      return "FALLA: tile #{id}: no quedó en RPG::Cache" unless ::RPG::Cache.fromCache(["PruebaTileEx", id, hue, w, h]).equal?(c)
+    end
+    ::RPG::Cache.clear
+    src.dispose
+    "OK (tiles=#{keep}: #{casos.size} tiles de eventos copiados sin leer el tileset, mismos píxeles y mismo estado en RPG::Cache)"
   rescue StandardError => e
     "FALLA: #{e.class}: #{e.message} (#{(e.backtrace || [])[0, 3].join(' < ')})"
   end

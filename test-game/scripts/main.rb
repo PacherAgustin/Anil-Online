@@ -343,6 +343,8 @@ if save[:boots] == 1
   Graphics.update
   anil_log("Tiles rápidos: #{PruebaTiles.run}")
   anil_log("Tiles guardados: #{PruebaTiles.parking_check}")
+  anil_log("Tiles de eventos: #{PruebaTiles.tilex_check}")
+  anil_log("Oscuridad: #{anil_check { PruebaOscuro.run }}")
 end
 
 # Tirones (sección 14 de la precarga): un cuadro de 0,2 s con un load_data adentro tiene que quedar anotado
@@ -360,6 +362,33 @@ tiron = anil_check {
   "anotado"
 }
 anil_log("Tirones anotados: #{tiron}")
+
+# Medición por cuadro (sección 14): un método medido con un Graphics.update adentro cuenta solo lo que pasó en
+# el cuadro actual (después de ese Graphics.update); y los argumentos con nombre llegan igual al original.
+medido = anil_check {
+  raise "la precarga no lo tiene" unless defined?(AnilWeb) && AnilWeb.respond_to?(:lf_done)
+  k = Class.new do
+    def pasos(antes, despues, extra: 0)
+      w = AnilWeb.wall
+      nil while AnilWeb.wall - w < antes
+      Graphics.update
+      w = AnilWeb.wall
+      nil while AnilWeb.wall - w < despues
+      extra
+    end
+  end
+  AnilWeb.lf_timed(k, :pasos, :prueba_cuadro)
+  Graphics.update
+  r = k.new.pasos(0.15, 0.25, extra: 7)
+  raise "argumentos con nombre: #{r.inspect}" unless r == 7
+  e = AnilWeb.instance_variable_get(:@lf)[:prueba_cuadro]
+  raise "no lo midió" unless e
+  ms = (e[1] * 1000).round
+  raise "midió #{ms} ms (tenían que ser ~250)" unless e[1] > 0.2 && e[1] < 0.36
+  Graphics.update
+  "(#{ms} ms de ~250: solo el cuadro actual)"
+}
+anil_log("Medición por cuadro: #{medido}")
 
 # Acompañante con turbo (sección 15 de la precarga): un paso que empieza y termina en el mismo
 # Game_Player#update igual tiene que darle al Pokémon que sigue al jugador la orden de seguirlo; un paso

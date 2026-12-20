@@ -449,6 +449,15 @@ for (const [bname, btype, query, upload] of CASES) {
     const park = (a.logs.match(/Tiles guardados: [^\n]*/) || ["Tiles guardados: sin línea"])[0];
     const parkOk = upload ? /Tiles guardados: (OK|sin probar \(tiles=0\))/.test(park) : /Tiles guardados: sin TilemapRenderer/.test(park);
     checks.push(`${parkOk ? "✅" : "❌"} tiles guardados entre mapas (${park.slice(17, 200)})`);
+    // Laboratorio (interruptor tiles): tiles de eventos copiados sin releer el tileset, con el RPG_Cache oficial
+    const tilex = (a.logs.match(/Tiles de eventos: [^\n]*/) || ["Tiles de eventos: sin línea"])[0];
+    const tilexOk = upload ? /Tiles de eventos: (OK|sin probar \(tiles=0\))/.test(tilex) : /Tiles de eventos: sin RPG::Cache\.tileEx/.test(tilex);
+    checks.push(`${tilexOk ? "✅" : "❌"} tiles de eventos sin releer el tileset (${tilex.slice(18, 200)})`);
+    // Oscuridad (laboratorio oscuro, sección 16 e): con los círculos rápidos, la máscara es igual píxel por píxel
+    const dark = (a.logs.match(/Oscuridad: [^\n]*/) || ["Oscuridad: sin línea"])[0];
+    checks.push(`${/Oscuridad: (OK|sin probar \(oscuro=0\))/.test(dark) ? "✅" : "❌"} oscuridad: círculos rápidos, mismo dibujo (${dark.slice(11, 170)})`);
+    // Medición por cuadro (sección 14): con un Graphics.update adentro, solo lo del cuadro actual
+    checks.push(`${/Medición por cuadro: OK/.test(a.logs) ? "✅" : "❌"} medición por cuadro (${(a.logs.match(/Medición por cuadro: [^\n]*/) || ["sin línea"])[0].slice(20, 140)})`);
     // Tirones (sección 14): el juego de prueba provoca uno con un load_data adentro y tiene que quedar anotado
     checks.push(`${/Tirones anotados: OK/.test(a.logs) && /tirón de \d+ ms en [^\n]*load_data 1 \(\d+ ms, último Data\/PluginScripts\.rxdata\)/.test(a.logs) ? "✅" : "❌"} tirones anotados (${(a.logs.match(/tirón de \d+ ms en [^\n]*PluginScripts[^\n]*/) || a.logs.match(/Tirones anotados: [^\n]*/) || ["?"])[0].slice(0, 200)})`);
     // Acompañante con turbo (sección 15): un paso que empieza y termina en un solo cuadro igual da la orden de seguir
