@@ -1,9 +1,10 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
 > **Al empezar cada sesión: leer este archivo completo primero.**
-> Estado actual: **Etapa 5 (retoques finales) hecha el 19-dic-2026, esperando la prueba del usuario** en el
-> iPhone: barra de arriba solo con la ✕ y los FPS; el log se abre manteniendo apretados los FPS 2 s. Ver
-> «Etapa 5 — hecho» (sección 5) y la sección 6. Etapa 4 cerrada el mismo día.
+> Estado actual: **Etapa 5 (retoques finales) cerrada el 20-dic-2026** (el usuario: «se ve bien»; «se ve bien la
+> pantalla de carga»). **Las 5 etapas del plan están terminadas.** Barra de arriba solo con la ✕ y los FPS; el log
+> se abre manteniendo apretados los FPS 2 s; carga con «Cargando.» «Cargando..» «Cargando...». Ver «Etapa 5 —
+> hecho» (sección 5) y la sección 6 (qué queda, solo si el usuario lo pide).
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
 ---
@@ -987,7 +988,9 @@ Memoria del juego de prueba: 128 → 184 MB.
   ancho fijo) hasta el primer cuadro. Se quitaron de la pantalla la fase, los segundos y el script actual; la fase
   y cuánto tardó cada una siguen en el log (`Carga: «…» tardó X s`). Prueba automática: `pantalla de carga: solo
   «Cargando.» «Cargando..» «Cargando...» en orden` (anota todo texto que muestre el cuadro). Las pantallas de antes
-  de «Jugar» (descargar/preparar el motor) no cambiaron.
+  de «Jugar» (descargar/preparar el motor) no cambiaron. **Verificado en el CI** (commit `0a073b8`, run 50559833429:
+  la prueba ahora mira el cuadro desde antes del toque) y **por el usuario en el iPhone** (sitio `c10aa71`).
+- **Cerrada el 20-dic-2026**: el usuario confirmó la barra, el log escondido y la pantalla de carga.
 - **Verificado en el CI** (commit `87bb97e`, run 50555857610): ✅ `barra de arriba: solo ✕ y FPS («✕ 60 FPS / 60»)`,
   ✅ `log escondido … (OK)` y ✅ `copiar log` en chromium con hilos (con el .zip subido y el juego de prueba con y
   sin memoria propia), chromium sin hilos y webkit sin hilos · ✅ todo lo anterior; ❌ webkit con hilos (esperable).
@@ -1004,9 +1007,11 @@ Memoria del juego de prueba: 128 → 184 MB.
   funciones nuevas salvo que haga falta. El usuario confirmó (19-dic-2026) que casi no la usa: solo el motor
   con hilos. En la prueba automática se mantiene para que no se rompa, sin invertir más en ella.
 
-## 6. Próximo paso: **prueba de la Etapa 5 en el iPhone** (después, cerrar el proyecto o lo que pida el usuario)
-Qué probar: cerrar la app «Añil» del todo y abrirla (Pages tarda hasta ~10 min); arriba solo la ✕ y los FPS;
-mantener apretados los FPS ~2 s abre el log (sin lupa ni menú de iOS); un toque corto no hace nada.
+## 6. Próximo paso: **ninguno fijo — las 5 etapas están cerradas** (20-dic-2026)
+Solo si el usuario lo pide: los tirones pendientes (sección 5, «Falta (Etapas 2+3)»: GC de Ruby, Pokémon salvajes
+visibles, mochila, cambio de mapa, cartel del turbo), teclado de verdad para escribir, `.rar`/`.7z`, o la pantalla
+de antes de «Jugar» con «Cargando…» (hoy dice «Descargando el motor…», «Listo»). Modelo recomendado para los
+tirones: **Opus, esfuerzo alto** (hay que medir dentro del motor); para retoques de la página: **Opus, esfuerzo medio**.
 
 ### Lo que se pidió para la Etapa 5 (hecho)
 Modelo recomendado: **Opus, esfuerzo medio** (página, CSS y app de la pantalla de inicio; rarezas de iOS).
