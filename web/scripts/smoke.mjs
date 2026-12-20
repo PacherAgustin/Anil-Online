@@ -354,6 +354,7 @@ const CASES = [
   ["chromium", chromium, "v=threaded", UPLOAD_ZIP], // juego del usuario: sube el .zip y arranca desde OPFS
   ["chromium", chromium, "v=threaded&game=prueba"],
   ["chromium", chromium, "v=threaded&game=prueba&wasmmem=0"], // memoria del core (2 GB), para comparar si vuelve el cuelgue ocasional
+  ["chromium", chromium, "v=threaded&game=prueba&lab=nucleo:rapido"], // LABORATORIO: motor «rápido» (sin controles de límites)
   ["chromium", chromium, "v=unthreaded"],
   ["webkit", webkit, "v=threaded&opfs=0"], // el WebKit de Playwright en Linux no deja usar OPFS
   ["webkit", webkit, "v=unthreaded"],

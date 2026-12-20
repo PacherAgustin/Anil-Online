@@ -74,6 +74,7 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 | `gc` | `full` (como antes) · `inc` · `no` | GC.start de adentro de RPG::Cache.clear: completo de una vez, repartido en cuadros, o sin forzarlo | `laboratorio gc=…: RPG::Cache.clear N ms …` |
 | `img` | `0` (como antes) · `2` · `4` · `8` Mpx | caché de imágenes leídas de `Graphics/` (copia exacta en la GPU) | `laboratorio img=…: N imágenes del caché …` (cada 10 s) |
 | `pre` | `0` (como antes) · `1` | precalentar efectos de dibujo en el primer cuadro, sin que se vea | `laboratorio pre=1: efectos precalentados en N ms` |
+| `nucleo` | `normal` (como antes) · `rapido` | motor con hilos con Ruby sin controles de límites de memoria (al recargar) | `Laboratorio: motor threaded-rapido` |
 | `banco` | `0` · `1` | banco de medición del juego de prueba (no hace nada en Añil) | `[lab] banco …` |
 
 Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · banco=0**. «Como antes» (= original): `?lab=gc:full,img:0,pre:0`.
@@ -125,6 +126,29 @@ automática). En el iPhone todo es varias veces más lento (un GC completo de A�
   (también con precalentamiento: no es el programa de la GPU).
 - **Resultado**: **conservado**, por defecto `pre=1`. Invisible: sprites con píxeles 100 % transparentes, un viewport
   de 1×1 píxel con tono casi nulo un cuadro, y una transición de la pantalla a sí misma (solo si no está congelada).
+
+### E4 · Motor sin controles de límites de memoria en Ruby (`nucleo=rapido`) — punto 7
+- **Hipótesis**: wasm2c traduce Ruby (WebAssembly) a C y, como el `wasm-rt.h` de mkxp-z no usa páginas de guarda,
+  pone una comparación de límites en **cada** lectura y escritura de memoria de Ruby.
+- **Cambio**: `-DWASM_RT_MEMCHECK_GUARD_PAGES=1` solo en la biblioteca del sandbox (el C de Ruby). Variante aparte
+  del motor con hilos: `cores/threaded-rapido` (el CI la compila como otra entrada de la matriz, con su propio caché).
+- **Medición** (3 corridas cada uno): bucle de Ruby normal 144 / 111 / 90 ms → rápido 76 / 69 / 81 ms (**−23 % a
+  −32 %**). GC completo y lectura de imágenes: sin cambio claro (52-82 ms en los dos; dominados por otras cosas).
+- **Riesgo**: si Ruby tuviera un error interno que leyera o escribiera fuera de su memoria, en vez de detenerse con
+  un error escribiría memoria del motor (podría colgarse o, en el peor caso, guardar datos dañados). Ruby 3.3 es
+  maduro y no lo hace en uso normal, pero se pierde esa red de seguridad.
+- **Resultado**: **conservado como interruptor, apagado por defecto** (la opción más segura): `nucleo=normal`.
+  Para probarlo en el iPhone: panel 🧪 → «Motor: rápido» y recargar. Si en varias sesiones no hay problemas, se
+  puede pasar a valor por defecto.
+
+  Además el archivo del motor pesa **16 % menos** (42,3 → 35,7 MB): se descarga y Safari lo compila antes. La
+  prueba automática pasa completa con este motor (caso `lab=nucleo:rapido`).
+
+### E5 · SIMD de WebAssembly en el código de Ruby (`-msimd128`) — punto 7
+- **Hipótesis**: Safari 18 soporta SIMD; con `-msimd128` clang podría vectorizar bucles del C de Ruby.
+- **Medición** (3 corridas): normal 87 / 105 / 79 ms · SIMD 89 / 128 / 89 ms. GC completo 56-59 → 63-83 ms. Tamaño
+  igual. **Sin mejora** (el código del intérprete no tiene bucles vectorizables).
+- **Resultado**: **descartado**.
 
 ## Decisiones tomadas solo (modo autónomo)
 

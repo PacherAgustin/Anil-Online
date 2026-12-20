@@ -36,6 +36,15 @@ export const LAB_SWITCHES = [
     values: { 0: "no (como antes)", 1: "sí" },
   },
   {
+    id: "nucleo",
+    name: "Motor (se aplica al recargar la página)",
+    def: "normal",
+    values: {
+      normal: "normal (como antes)",
+      rapido: "rápido: Ruby sin controles de límites de memoria (~25 % más rápido; menos protegido ante errores internos)",
+    },
+  },
+  {
     id: "banco",
     name: "Banco de medición (solo el juego de prueba)",
     def: "0",

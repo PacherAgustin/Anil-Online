@@ -677,9 +677,16 @@ async function main() {
     console.log(`Juego: «${game.title}» (${game.zipName}, ${game.files} archivos, ${fmtMB(game.bytes)}, entrada ${game.entry})`);
   }
 
+  // LABORATORIO (interruptor nucleo): motor con hilos «rápido» (cores/threaded-rapido), si el sitio lo trae
+  let coreDir = VARIANT;
+  if (THREADED && LAB.nucleo === "rapido") {
+    if (info.files?.["cores/threaded-rapido/mkxp-z_libretro.wasm"]) coreDir = "threaded-rapido";
+    else console.warn("Laboratorio: el sitio no trae el motor «rápido»; se usa el normal");
+  }
+  console.log(`Laboratorio: motor ${coreDir}`);
   const files = {
-    js: `cores/${VARIANT}/mkxp-z_libretro.js`,
-    wasm: `cores/${VARIANT}/mkxp-z_libretro.wasm`,
+    js: `cores/${coreDir}/mkxp-z_libretro.js`,
+    wasm: `cores/${coreDir}/mkxp-z_libretro.wasm`,
     ...(USER_GAME ? {} : { game: `games/${TEST_GAME_FILE}` }),
   };
   const total = Object.values(files).reduce((s, f) => s + (info.files?.[f]?.size || 0), 0);
