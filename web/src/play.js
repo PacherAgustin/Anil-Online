@@ -8,6 +8,7 @@ import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
 import { listSaveFiles, readBackup, applyBackup, takePendingImport } from "./backup.js";
 import { isStandalone } from "./app-mode.js";
 import { LAB_DIR, labKey, labRoot } from "./lab.js";
+import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
 
@@ -28,6 +29,10 @@ const TEST_GAME_FILE = "anil-prueba.mkxpz";
 const COMPAT_NAME = "zz-anil-web.rb";
 // Opción del core que activa un script de precarga: "mkxp-z_preload-" + nombre en hexadecimal.
 const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+// LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
+// vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
+const LAB = labOptions();
+const compatText = () => compatWithLab(compatRb, LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -654,6 +659,7 @@ async function main() {
   if (!ensureIsolation()) return;
 
   console.log(`Variante: ${VARIANT} · juego: ${USER_GAME ? "del usuario" : "de prueba"} · crossOriginIsolated=${window.crossOriginIsolated} · UA: ${navigator.userAgent}`);
+  console.log("Laboratorio: " + describeLabOptions(LAB));
   const info = await getBuildInfo();
   if (!info) fail("No se encontró build-info.json (¿el sitio terminó de publicarse?).");
   console.log(`Sitio ${short(info.site_commit)} · mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
@@ -705,7 +711,7 @@ async function main() {
     try {
       for (const d of [SAVE_DIR, STATE_DIR, SYSTEM_DIR]) await opfsDir(d.slice(BASE.length));
       // Script de compatibilidad: carpeta de precarga de mkxp-z dentro de la carpeta "system" de RetroArch
-      await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatRb]));
+      await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatText()]));
       if (testGame) {
         const size = await opfsWrite("games/" + TEST_GAME_FILE, testGame);
         console.log(`OPFS: ${LAB_DIR}/games/${TEST_GAME_FILE} escrito (${size} B)`);
@@ -817,7 +823,7 @@ async function main() {
     try {
       const fs = nostalgist.getEmscriptenFS();
       fs.mkdirTree(SYSTEM_DIR + "/mkxp-z/Scripts/Preload");
-      fs.writeFile(SYSTEM_DIR + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, compatRb);
+      fs.writeFile(SYSTEM_DIR + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, compatText());
       fs.mkdirTree(SAVE_DIR);
       fs.mkdirTree(STATE_DIR);
       const n = await restoreSaves(fs, SAVE_DIR);
@@ -844,8 +850,17 @@ async function main() {
     };
   }
   if (!USER_GAME) currentTitle = "Juego de prueba";
+  mountLabPanel($("overlay"), LAB, (o) => console.log("Laboratorio (cambiado en el panel): " + describeLabOptions(o)));
   $("start").onclick = async () => {
     requestPersist("al jugar");
+    // LABORATORIO: el script de compatibilidad con los interruptores que quedaron elegidos
+    try {
+      if (USE_OPFS) await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatText()]));
+      else nostalgist.getEmscriptenFS().writeFile(SYSTEM_DIR + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, compatText());
+    } catch (e) {
+      console.warn("Laboratorio: no se pudo reescribir el script de compatibilidad:", e);
+    }
+    console.log("Laboratorio: " + describeLabOptions(LAB));
     $("overlay").hidden = true;
     $("notice").hidden = true;
     startLoading();

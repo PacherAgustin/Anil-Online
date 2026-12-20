@@ -347,6 +347,9 @@ async function manifestCheck() {
   }
 }
 
+// LABORATORIO: SMOKE_ONLY=<expresión regular> corre solo los casos cuyo nombre coincide (p. ej. "chromium v=threaded"
+// para probar en una máquina sin el motor sin hilos); SMOKE_BANCO=0 saltea el banco de medición.
+const ONLY = process.env.SMOKE_ONLY ? new RegExp(process.env.SMOKE_ONLY) : null;
 const CASES = [
   ["chromium", chromium, "v=threaded", UPLOAD_ZIP], // juego del usuario: sube el .zip y arranca desde OPFS
   ["chromium", chromium, "v=threaded&game=prueba"],
@@ -354,10 +357,32 @@ const CASES = [
   ["chromium", chromium, "v=unthreaded"],
   ["webkit", webkit, "v=threaded&opfs=0"], // el WebKit de Playwright en Linux no deja usar OPFS
   ["webkit", webkit, "v=unthreaded"],
-].filter((c) => c.length < 4 || c[3]);
+].filter((c) => (c.length < 4 || c[3]) && (!ONLY || ONLY.test(`${c[0]} ${c[2]}` + (c[3] ? " (subir .zip)" : ""))))
+  // SMOKE_LAB=gc:full,img:0,… agrega esos interruptores a todos los casos (para comparar con todo apagado)
+  .map((c) => (process.env.SMOKE_LAB ? [c[0], c[1], `${c[2]}&lab=${process.env.SMOKE_LAB}`, ...c.slice(3)] : c));
+
+// LABORATORIO: banco de medición dentro del motor (juego de prueba con banco=1, test-game/scripts/0_lab_banco.rb).
+// Devuelve las líneas «[lab] banco …» y «[anil-web] laboratorio …» del log.
+async function benchSession(context, query, t0) {
+  const page = await context.newPage();
+  const logs = [];
+  page.on("console", (m) => {
+    logs.push(m.text());
+    if (/\[lab\]|laboratorio|❌|Error/.test(m.text())) console.log(`[banco ${((Date.now() - t0) / 1000).toFixed(1)}s] ${m.text()}`);
+  });
+  try {
+    await page.goto(`http://localhost:8123/play.html?${query}`);
+    await page.waitForFunction(() => !document.getElementById("start").hidden || document.getElementById("status").textContent.startsWith("❌"), null, { timeout: 240000, polling: 500 });
+    await page.click("#start");
+    for (let i = 0; i < 900 && !logs.some((l) => /\[lab\] banco fin|El motor no pudo|❌/.test(l)); i++) await page.waitForTimeout(500);
+  } finally {
+    await page.close();
+  }
+  return logs.filter((l) => /\[lab\] banco|\[anil-web\] laboratorio/.test(l));
+}
 const results = [];
 results.push(await manifestCheck());
-for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]]) {
+for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]].filter(([b]) => !ONLY || ONLY.test(b))) {
   const browser = await btype.launch();
   try {
     const page = await browser.newPage();
@@ -453,7 +478,27 @@ for (const [bname, btype, query, upload] of CASES) {
   console.log("RESULTADO " + line);
   results.push(line);
 }
-if (BIG_ZIP) {
+if (process.env.SMOKE_BANCO !== "0") {
+  console.log("\n==================== banco de medición (chromium v=threaded, juego de prueba) ====================");
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 926, height: 428 } });
+  try {
+    // SMOKE_BANCO_RUNS: corridas separadas por «;», cada una con interruptores extra (p. ej. "pre:0;pre:1")
+    for (const extra of (process.env.SMOKE_BANCO_RUNS ?? "pre:0;pre:1").split(";")) {
+      const lines = await benchSession(context, `v=threaded&game=prueba&lab=banco:1${extra ? "," + extra : ""}`, Date.now());
+      const done = lines.some((l) => /\[lab\] banco fin/.test(l));
+      const errs = lines.filter((l) => /ERROR|DISTINTA|no vino del caché/.test(l));
+      const line = `${done && !errs.length ? "✅" : "❌"} banco de medición (${extra || "por defecto"})${done ? "" : " (no terminó)"}${errs.length ? " · " + errs.join(" | ") : ""}`;
+      console.log("RESULTADO " + line);
+      results.push(line, ...lines.filter((l) => /\[lab\] banco (?!inicio)|laboratorio pre=/.test(l)).map((l) => "   " + l.replace(/^.*?\[(lab|anil-web)\] /, "")));
+    }
+  } catch (e) {
+    results.push("❌ banco de medición: " + String(e.message || e).split("\n")[0]);
+  } finally {
+    await browser.close();
+  }
+}
+if (BIG_ZIP && (!ONLY || ONLY.test("chromium v=threaded (juego grande)"))) {
   console.log("\n==================== chromium v=threaded (juego grande) ====================");
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 926, height: 428 } });

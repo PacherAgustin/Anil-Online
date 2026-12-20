@@ -57,3 +57,9 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #loading { position: fixed; z-index: 12; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 12px; background: #0b1026e8; border: 1px solid #fff3; font-size: 15px; white-space: nowrap; pointer-events: none; }
 /* Ancho fijo (el de «Cargando...») para que el cuadro no cambie de tamaño con los puntos */
 #loadingtext { display: inline-block; min-width: 6.2em; text-align: left; }
+/* LABORATORIO: panel de interruptores (lab-opts.js), antes de jugar */
+#labpanel { width: 100%; max-width: 420px; text-align: left; font-size: 13px; background: #ffc14d14; border: 1px solid #ffc14d55; border-radius: 10px; padding: 6px 10px; overflow-y: auto; max-height: 45vh; }
+#labpanel summary { cursor: pointer; color: #ffc14d; font-weight: 600; }
+#labpanel .labrow { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
+#labpanel select { font-size: 14px; padding: 4px; border-radius: 6px; }
+#labpanel .btn { margin-top: 4px; font-size: 13px; padding: 6px 10px; }

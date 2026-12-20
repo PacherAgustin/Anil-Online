@@ -36,9 +36,12 @@
 #      (load_data, imágenes, preparar mapas y sprites, música, limpieza de memoria de Ruby…).
 #  15. El Pokémon que te sigue no se queda atrás con el turbo: cuando el jugador da un paso entero en un
 #      solo cuadro (corriendo con turbo pasa seguido en la web), recibe igual la orden de seguirlo.
+#  16. LABORATORIO (anil-web-lab): optimizaciones con interruptor (la página agrega AnilWebLab::OPTS arriba):
+#      gc  = limpieza de memoria de RPG::Cache.clear (cambio de mapa, antes de combatir) completa o repartida;
+#      img = caché de imágenes ya leídas (Bitmap.new de "Graphics/…" la segunda vez es una copia en la GPU).
 
 module AnilWeb
-  VERSION = "11"
+  VERSION = "12"
   @logged = {}
 
   def self.log(msg)
@@ -647,6 +650,7 @@ module AnilWeb
                pf[:eng] * 1000 / n, (100.0 * pf[:double] / n).round, (LONG_FRAME * 1000).round, pf[:long],
                (@up_calls - pf[:up0]) / n, pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
     map_profile_flush if respond_to?(:map_profile_flush)
+    lab_flush if respond_to?(:lab_flush)
     last = pf[:last]
     perf_reset(t2, fc2)
     @pf[:last] = last
@@ -1251,6 +1255,18 @@ class << Dir
   end
 end
 
+# (el caché de imágenes del laboratorio está en la sección 16; hasta que carga, sin caché)
+module AnilWeb
+  @img_on = false
+  class << self
+    attr_accessor :img_on
+  end
+
+  def self.img_done(_how, dt, path)
+    lf_add(:imagenes, dt, path)
+  end
+end
+
 if defined?(Bitmap)
   class Bitmap
     alias_method(:anil_web_initialize, :initialize) unless private_method_defined?(:anil_web_initialize)
@@ -1258,10 +1274,13 @@ if defined?(Bitmap)
       return anil_web_initialize(*args) unless args[0].is_a?(String)
       AnilWeb.track(:bitmap, args[0])
       t = AnilWeb.wall
+      how = nil
       begin
-        anil_web_initialize(*args)
+        # LABORATORIO (sección 16, interruptor img): la segunda vez, copia de la imagen ya leída
+        how = AnilWeb.img_init(self, args[0]) if args.size == 1 && AnilWeb.img_on
+        anil_web_initialize(*args) unless how
       ensure
-        AnilWeb.lf_add(:imagenes, AnilWeb.wall - t, args[0])
+        AnilWeb.img_done(how, AnilWeb.wall - t, args[0])
       end
     end
   end
@@ -1495,7 +1514,7 @@ module AnilWeb
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
-                   long_frames follower_steps].freeze
+                   long_frames follower_steps lab_gc lab_pre].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -2245,7 +2264,8 @@ module AnilWeb
     mapas: "cambio de mapa ($map_factory)", setup: "Game_Map#setup",
     spriteset: "Spriteset_Map.new", spriteset_fuera: "Spriteset_Map#dispose", personajes: "Sprite_Character.new",
     eventos: "Game_Event.new", tiles: "tiles (cargar tileset/autotiles)", datos: "load_data", imagenes: "imágenes",
-    audio: "audio (empezar música/sonido)"
+    audio: "audio (empezar música/sonido)", imagenes_cache: "imágenes del caché (lab)",
+    cache_clear: "RPG::Cache.clear (limpieza de memoria forzada)"
   }.freeze
   LF_MAX = 80
   @lf_last = nil
@@ -2275,10 +2295,12 @@ module AnilWeb
     between = @lf_fc ? fc1 - @lf_fc : 0
     gc = GC.count
     gct = gc_time
+    gcm = gc_major_count
     rz = @pr ? @pr[:raises] : 0
+    gc_watch_tick(t2) if @gc_watch
     if last && (gap = t2 - last) > LONG_FRAME && gap - (between.clamp(0, 600) / lf_rate) > LONG_FRAME
       if @lf_n < LF_MAX && t2 - @lf_t >= 1.0
-        lf_log(gap, t2 - t1, gc - (@lf_gc || gc), gct - (@lf_gct || gct), rz - @lf_rz)
+        lf_log(gap, t2 - t1, gc - (@lf_gc || gc), gct - (@lf_gct || gct), rz - @lf_rz, gcm - (@lf_gcm || gcm))
         @lf_n += 1
         @lf_t = t2
       else
@@ -2290,18 +2312,27 @@ module AnilWeb
     @lf_fc = fc2
     @lf_gc = gc
     @lf_gct = gct
+    @lf_gcm = gcm
     @lf_rz = rz
   rescue StandardError
     @lf.clear
   end
 
-  def self.lf_log(gap, engine, ngc, gc_ms, raises)
+  # GC completas (marcan toda la memoria: las largas); el resto son las rápidas (solo los objetos nuevos)
+  def self.gc_major_count
+    GC.stat(:major_gc_count)
+  rescue StandardError
+    0
+  end
+
+  def self.lf_log(gap, engine, ngc, gc_ms, raises, nmajor = 0)
     items = @lf.map do |k, (n, secs, det)|
       d = det ? ", #{{ imagenes: 'última ', datos: 'último ', setup: 'mapa ' }[k]}#{short(det.to_s, 60)}" : ""
       [secs, format("%s %d (%.0f ms%s)", LF_NAMES[k] || k, n, secs * 1000, d)]
     end
     # En la web Ruby no puede medir cuánto tarda el GC (GC.stat(:time) queda en 0): entonces solo cuántas veces
     gct = gc_ms > 0 ? format("limpieza de memoria de Ruby (GC) %d (%d ms)", ngc, gc_ms) : "limpieza de memoria de Ruby (GC) #{ngc}"
+    gct += " (#{nmajor} completa#{nmajor == 1 ? '' : 's'})" if nmajor > 0
     items << [gc_ms / 1000.0, gct] if ngc > 0
     items << [0, "excepciones #{raises}"] if raises > 0
     items = items.sort_by { |x| -x[0] }.map { |x| x[1] }
@@ -2423,4 +2454,311 @@ module AnilWeb
     end
     log("acompañante: sigue al jugador también cuando un paso entero dura un solo cuadro (turbo)") if ok
   end
+end
+
+# ---------------------------------------------------------------------------------------------
+# 16. LABORATORIO (anil-web-lab): optimizaciones con interruptor
+#     La página agrega al principio de este archivo `AnilWebLab::OPTS` con los interruptores elegidos (panel
+#     «🧪 Laboratorio» o play.html?lab=gc:full,img:0). Sin OPTS (o con el valor «como antes») todo queda igual
+#     que en la versión original. Ninguna cambia la lógica del juego ni las partidas guardadas.
+#     a) gc: RPG::Cache.clear de mkxp-z es `@cache = {}; GC.start`, y Essentials lo llama al cambiar de mapa por
+#        una puerta (Scene_Map#transfer_player) y antes de cada combate (pbSceneStandby). GC.start es una
+#        limpieza de memoria COMPLETA y de una sola vez: con todos los datos del juego en memoria, en el iPhone
+#        es una pausa de 1-2 s. Con gc=inc la misma limpieza completa se reparte en los cuadros siguientes
+#        (GC.start(immediate_mark: false, immediate_sweep: false)); con gc=rapida solo la limpieza rápida de los
+#        objetos nuevos (GC.start(full_mark: false)); con gc=no no se fuerza (Ruby limpia cuando le hace falta). El caché se vacía igual. Solo se cambia el GC.start que se llama DENTRO de
+#        RPG::Cache.clear (si un script del juego redefine clear, se respeta todo lo demás que haga).
+#        Log: «laboratorio gc=…: RPG::Cache.clear N ms …» y, con inc, en cuántos cuadros terminó la limpieza.
+#     b) img: caché de imágenes ya leídas. Bitmap.new("Graphics/…") lee el archivo y decodifica el PNG cada
+#        vez, y en la web es lento (overlay_lv.png de la Mochila, TurboN del cartel del turbo, los Pokémon
+#        salvajes visibles, los tiles y personajes al volver a un mapa después de RPG::Cache.clear). Con el
+#        caché, la segunda vez el Bitmap se crea del mismo tamaño y se le copia en la GPU la imagen ya leída
+#        (blt sin mezcla sobre un Bitmap recién creado = copia exacta, píxel por píxel, también el alfa; el
+#        motor lo deja en el mismo estado que uno leído del archivo). Cada Bitmap.new sigue dando un Bitmap
+#        nuevo e independiente: el juego lo puede dibujar, cambiar o liberar como siempre. Solo archivos de
+#        "Graphics/", sin animación (GIF), ni "mega" (más grandes que la textura máxima), ni alta resolución.
+#        Tope: img megapíxeles en total (se descartan las menos usadas); una sola imagen, hasta 1/4 del tope.
+#        Log cada 10 s (si hubo actividad): aciertos, lecturas, tiempo de cada una y ahorro estimado.
+#     c) pre: precalentar los efectos de dibujo. La primera vez que el motor dibuja un efecto (tono, color, mezcla
+#        suma/resta, transición…) el navegador prepara su programa de la GPU y ese cuadro tarda mucho más (en el banco:
+#        tono +36 ms, tono de viewport +39 ms, transición +120 ms): pasa en el primer combate. Con pre=1, en el primer
+#        cuadro del juego se dibujan una vez esos efectos SIN que se vea nada: sprites con píxeles 100 % transparentes,
+#        un viewport de 1×1 píxel con un tono casi nulo, y una transición de la pantalla a sí misma (2 cuadros).
+#        Log: «laboratorio pre=1: efectos precalentados en N ms».
+# ---------------------------------------------------------------------------------------------
+module AnilWebLab
+  OPTS = {}.freeze unless const_defined?(:OPTS, false)
+
+  def self.opt(key, default)
+    v = OPTS[key.to_s]
+    v.nil? || v.to_s.empty? ? default : v.to_s
+  end
+end
+
+module AnilWeb
+  # --- a) gc ---
+  LAB_GC_MODES = %w[full inc rapida no].freeze
+  @gc_mode = (m = AnilWebLab.opt(:gc, "full"); LAB_GC_MODES.include?(m) ? m : "full")
+  @gc_in_clear = nil # modo mientras corre RPG::Cache.clear (el GC.start de adentro usa este modo)
+  @gc_clears = 0
+  @gc_watch = nil
+  class << self
+    attr_accessor :gc_mode
+    attr_reader :gc_in_clear
+  end
+
+  def self.gc_state
+    GC.latest_gc_info(:state)
+  rescue StandardError
+    nil
+  end
+
+  # GC.start de adentro de RPG::Cache.clear, según el modo
+  def self.gc_start_lab(orig, kw)
+    case @gc_in_clear
+    when "inc" then GC.__send__(orig, full_mark: true, immediate_mark: false, immediate_sweep: false)
+    when "rapida" then GC.__send__(orig, full_mark: false, immediate_mark: true, immediate_sweep: false)
+    when "no" then nil
+    else GC.__send__(orig, **kw)
+    end
+  end
+
+  def self.gc_clear_wrapped(cache, orig, args, blk, mode = nil)
+    mode ||= @gc_mode
+    t = wall
+    c0 = GC.count
+    m0 = gc_major_count
+    prev = @gc_in_clear
+    @gc_in_clear = mode
+    begin
+      cache.__send__(orig, *args, &blk)
+    ensure
+      @gc_in_clear = prev
+      dt = wall - t
+      @gc_clears += 1
+      lf_add(:cache_clear, dt, mode)
+      st = gc_state
+      if mode == "inc" && st && st != :none
+        @gc_watch = { t: t, dt: dt, frames: 0, n: @gc_clears }
+      elsif @gc_clears <= 40
+        log(format("laboratorio gc=%s: RPG::Cache.clear %.0f ms (GC %d, completas %d)%s", mode, dt * 1000,
+                   GC.count - c0, gc_major_count - m0, mode == "no" ? " · sin forzar la limpieza" : ""))
+      end
+    end
+  end
+
+  # Con gc=inc: en qué cuadro terminó la limpieza repartida (se mira en cada Graphics.update, sección 14)
+  def self.gc_watch_tick(t)
+    w = @gc_watch
+    w[:frames] += 1
+    st = gc_state
+    return unless st.nil? || st == :none || w[:frames] >= 600
+    @gc_watch = nil
+    return if w[:n] > 40
+    log(format("laboratorio gc=inc: RPG::Cache.clear %.0f ms · la limpieza completa terminó %d cuadros después (%.0f ms)%s",
+               w[:dt] * 1000, w[:frames], (t - w[:t]) * 1000, st.nil? || st == :none ? "" : " (sigue: #{st})"))
+  rescue StandardError
+    @gc_watch = nil
+  end
+
+  # GC.start con palabras clave (full_mark:…): no sirve AnilWeb.wrap (pasa todo como argumentos sueltos)
+  def self.lab_gc_wrap_start
+    return if @adjusted[:lab_gc_start]
+    @adjusted[:lab_gc_start] = true
+    class << GC
+      alias_method(:anil_web_lab_start, :start) unless method_defined?(:anil_web_lab_start)
+      def start(**kw)
+        return AnilWeb.gc_start_lab(:anil_web_lab_start, kw) if AnilWeb.gc_in_clear
+        anil_web_lab_start(**kw)
+      end
+    end
+  end
+
+  # (en ADJUSTMENTS: los scripts del juego ya cargaron; si uno redefine RPG::Cache.clear después, se vuelve a envolver)
+  def self.lab_gc
+    return unless defined?(RPG::Cache) && RPG::Cache.respond_to?(:clear)
+    sc = RPG::Cache.singleton_class
+    cur = sc.instance_method(:clear)
+    return if @gc_clear_um && cur == @gc_clear_um
+    lab_gc_wrap_start
+    @gc_wraps = (@gc_wraps || 0) + 1
+    tag = @gc_wraps == 1 ? "lab" : "lab#{@gc_wraps}"
+    ok = wrap(sc, :clear, tag) do |orig, args, blk|
+      AnilWeb.gc_clear_wrapped(self, orig, args, blk)
+    end
+    @gc_clear_um = sc.instance_method(:clear)
+    why = { "full" => "limpieza completa de una vez, como antes", "inc" => "limpieza completa repartida en varios cuadros",
+            "rapida" => "solo la limpieza rápida de los objetos nuevos", "no" => "sin forzar la limpieza" }[@gc_mode]
+    log("laboratorio gc=#{@gc_mode}: RPG::Cache.clear medido (#{why})") if ok && @gc_wraps == 1
+  end
+
+  # --- b) img ---
+  IMG_MPX = [AnilWebLab.opt(:img, "0").to_f, 0.0].max
+  IMG_BUDGET = (IMG_MPX * 1_000_000).to_i
+  IMG_MAX_ONE = IMG_BUDGET / 4
+  @img_on = IMG_BUDGET > 0 && defined?(Bitmap) && Bitmap.method_defined?(:blt)
+  @img = {} # clave => [copia, píxeles, ms de la lectura]; orden = menos usada primero
+  @img_px = 0
+  @img_st = Hash.new(0)
+  IMG_BLT = (Bitmap.instance_method(:blt) rescue nil) # (el de mkxp-z, aunque un script lo redefina después)
+  @img_on &&= !IMG_BLT.nil?
+
+  def self.img_key(path)
+    k = path.tr("\\", "/")
+    k =~ /\Agraphics\//i ? k : nil
+  end
+
+  # Imagen que el caché no guarda: animada, "mega" (sin textura) o con versión de alta resolución
+  def self.img_plain?(b)
+    return false if b.respond_to?(:animated?) && b.animated?
+    return false if b.respond_to?(:mega?) && b.mega?
+    return false if b.respond_to?(:hires) && b.hires
+    true
+  rescue StandardError
+    false
+  end
+
+  # Devuelve :hit si inicializó bmp con la copia del caché; :miss si lo leyó del archivo (y lo guardó o no)
+  def self.img_init(bmp, path)
+    key = img_key(path) or return nil
+    if (e = @img.delete(key))
+      src = e[0]
+      if !src.disposed?
+        @img[key] = e
+        bmp.__send__(:anil_web_initialize, src.width, src.height)
+        IMG_BLT.bind_call(bmp, 0, 0, src, src.rect)
+        @img_st[:hit] += 1
+        @img_st[:saved] += e[2]
+        @img_st[:last_hit] = key
+        return :hit
+      end
+      @img_px -= e[1]
+    end
+    t = wall
+    bmp.__send__(:anil_web_initialize, path)
+    dt = wall - t
+    img_store(key, bmp, dt)
+    :miss
+  end
+
+  def self.img_store(key, bmp, dt)
+    px = bmp.width * bmp.height
+    if px > IMG_MAX_ONE || !img_plain?(bmp)
+      @img_st[:skip] += 1
+      return
+    end
+    copy = Bitmap.new(bmp.width, bmp.height)
+    IMG_BLT.bind_call(copy, 0, 0, bmp, bmp.rect)
+    @img[key] = [copy, px, dt]
+    @img_px += px
+    while @img_px > IMG_BUDGET && (old = @img.shift)
+      @img_px -= old[1][1]
+      old[1][0].dispose unless old[1][0].disposed?
+      @img_st[:evict] += 1
+    end
+  rescue StandardError => e
+    @img_st[:err] += 1
+    log_once("img_store:#{e.class}", "laboratorio img: no se pudo guardar en el caché (#{e.class}: #{e.message}); se sigue sin caché para esa imagen")
+  end
+
+  def self.img_done(how, dt, path)
+    if how == :hit
+      @img_st[:t_hit] += dt
+      lf_add(:imagenes_cache, dt, path)
+    else
+      if how == :miss
+        @img_st[:miss] += 1
+        @img_st[:t_miss] += dt
+      end
+      lf_add(:imagenes, dt, path)
+    end
+  end
+
+  def self.img_clear
+    @img.each_value { |e| e[0].dispose unless e[0].disposed? }
+    @img.clear
+    @img_px = 0
+  end
+
+  def self.img_stats
+    @img_st.dup.merge(entries: @img.size, px: @img_px)
+  end
+
+  # Cada 10 s con la línea «FPS» (si hubo actividad)
+  def self.lab_flush
+    st = @img_st
+    n = st[:hit] + st[:miss]
+    return if n.zero?
+    log(format("laboratorio img=%s: %d imágenes del caché (%.1f ms c/u) · %d leídas del archivo (%.1f ms c/u) · " \
+               "ahorro estimado %.0f ms · en caché %d imágenes, %.1f de %.0f Mpx%s%s",
+               AnilWebLab.opt(:img, "0"), st[:hit], st[:hit] > 0 ? st[:t_hit] * 1000 / st[:hit] : 0,
+               st[:miss], st[:miss] > 0 ? st[:t_miss] * 1000 / st[:miss] : 0,
+               [st[:saved] - st[:t_hit], 0].max * 1000, @img.size, @img_px / 1e6, IMG_MPX,
+               st[:evict] > 0 ? " · descartadas #{st[:evict]}" : "", st[:skip] > 0 ? " · sin guardar #{st[:skip]}" : ""))
+    @img_st = Hash.new(0)
+  rescue StandardError
+    @img_st = Hash.new(0)
+  end
+
+  # --- c) pre ---
+  def self.lab_pre
+    return if @adjusted[:lab_pre] || AnilWebLab.opt(:pre, "0") != "1"
+    # Si el juego tiene la pantalla congelada (entre Graphics.freeze y transition) no se dibuja nada y una
+    # transición propia le arruinaría la suya: se deja para la próxima revisión (cuadros 30, 120, 600)
+    fc = (Graphics.frame_count rescue nil)
+    anil_web_frame
+    if fc.nil? || Graphics.frame_count == fc
+      log_once(:lab_pre_wait, "laboratorio pre=1: pantalla congelada; se precalienta más tarde")
+      return
+    end
+    @adjusted[:lab_pre] = true
+    t = wall
+    done = []
+    bmp = Bitmap.new(8, 8) # (recién creado: todos los píxeles transparentes)
+    vp = Viewport.new(0, 0, 640, 480)
+    vp.z = 99_999
+    setups = [
+      ->(sp) { sp.tone = Tone.new(10, -10, 10, 30) }, ->(sp) { sp.color = Color.new(255, 0, 0, 100) },
+      ->(sp) { sp.blend_type = 1 }, ->(sp) { sp.blend_type = 2 }, ->(sp) { sp.opacity = 128 },
+      ->(sp) { sp.bush_depth = 4 }, ->(sp) { sp.zoom_x = 2.0; sp.angle = 15 },
+      ->(sp) { sp.wave_amp = 2 if sp.respond_to?(:wave_amp=) }
+    ]
+    sprites = setups.map do |f|
+      sp = Sprite.new(vp)
+      sp.bitmap = bmp
+      f.call(sp)
+      sp
+    end
+    vt = Viewport.new(0, 0, 1, 1) # (1 píxel, tono casi nulo, un cuadro)
+    vt.z = 99_998
+    vt.tone = Tone.new(-1, 1, 0, 1)
+    st = Sprite.new(vt)
+    st.bitmap = bmp
+    anil_web_frame
+    done << "sprites"
+    vt.tone = Tone.new(0, 0, 0, 0)
+    vt.color = Color.new(0, 0, 0, 1)
+    anil_web_frame
+    done << "viewport"
+    (sprites + [st]).each(&:dispose)
+    vt.dispose
+    vp.dispose
+    bmp.dispose
+    if Graphics.respond_to?(:freeze) && Graphics.respond_to?(:transition)
+      Graphics.freeze
+      Graphics.transition(2)
+      done << "transición"
+    end
+    log(format("laboratorio pre=1: efectos precalentados en %.0f ms (%s)", (wall - t) * 1000, done.join(", ")))
+  rescue StandardError => e
+    log("laboratorio pre=1: no se pudo precalentar (#{e.class}: #{e.message})")
+  end
+
+  # Un cuadro del motor sin pasar por los ganchos de Graphics.update (perfil, tirones, ajustes)
+  def self.anil_web_frame
+    Graphics.anil_web_update
+  end
+
+  log("laboratorio: interruptores " + (AnilWebLab::OPTS.empty? ? "(ninguno: todo como antes)" : AnilWebLab::OPTS.map { |k, v| "#{k}=#{v}" }.join(" · ")) +
+      " · gc=#{@gc_mode} · caché de imágenes #{@img_on ? "#{IMG_MPX} Mpx" : 'no'}")
 end

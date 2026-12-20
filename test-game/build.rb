@@ -83,6 +83,35 @@ end
 write_beep(File.join(stage, "Audio", "SE", "guardar.wav"), 880, 0.15)
 write_beep(File.join(stage, "Audio", "SE", "cargar.wav"), 440, 0.15)
 
+# LABORATORIO: imágenes propias generadas acá (ruido de colores con transparencias) para el banco de medición
+# (0_lab_banco.rb): leer de archivo contra el caché de imágenes, y que la copia del caché sea idéntica.
+def write_png(path, w, h, seed)
+  x = seed
+  rows = (0...h).map do |j|
+    line = +"\0".b
+    (0...w).each do |i|
+      x = (x * 1_103_515_245 + 12_345) & 0x7fffffff
+      if (i / 16 + j / 16).even? # mitad ruido (comprime mal, como una foto) y mitad liso (como un dibujo)
+        a = [0, 255, 128, 255, 64, 255, 200, 255][(x >> 8) & 7]
+        line << [(x >> 3) & 255, (x >> 11) & 255, (x >> 19) & 255, a].pack("C4")
+      else
+        line << [i * 255 / w, j * 255 / h, (i + j) & 255, (i + seed) % 3 == 0 ? 160 : 255].pack("C4")
+      end
+    end
+    line
+  end
+  chunk = ->(type, data) { [data.bytesize].pack("N") + type + data + [Zlib.crc32(type + data)].pack("N") }
+  png = "\x89PNG\r\n\x1a\n".b + chunk.("IHDR", [w, h, 8, 6, 0, 0, 0].pack("NNCCCCC")) +
+        chunk.("IDAT", Zlib::Deflate.deflate(rows.join, 6)) + chunk.("IEND", "")
+  FileUtils.mkdir_p(File.dirname(path))
+  File.binwrite(path, png)
+end
+LAB_PNGS = { "lab_chico" => [64, 64], "lab_mochila" => [512, 384], "lab_alto" => [256, 1024],
+             "lab_turbo1" => [96, 32], "lab_turbo2" => [96, 32], "lab_turbo3" => [96, 32] }.freeze
+LAB_PNGS.each_with_index do |(name, (w, h)), i|
+  write_png(File.join(stage, "Graphics", "Pictures", "#{name}.png"), w, h, 7 + i * 31)
+end
+
 FileUtils.rm_f(out)
 Dir.chdir(stage) { system("zip", "-0", "-r", "-X", out, ".", exception: true) }
 puts "OK: #{out} (#{File.size(out)} bytes, #{scripts.size} script(s))"

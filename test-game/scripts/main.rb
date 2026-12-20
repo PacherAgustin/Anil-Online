@@ -380,6 +380,9 @@ acomp = anil_check {
 $game_temp.followers = $game_player = nil
 anil_log("Acompañante con turbo: #{acomp}")
 
+# LABORATORIO: banco de medición dentro del motor (0_lab_banco.rb), solo con el interruptor banco=1
+LabBanco.run if defined?(LabBanco)
+
 frames = 0
 fps = 0.0
 t0 = anil_now
