@@ -606,11 +606,12 @@ module AnilWeb
   def self.perf_reset(t, fc)
     fr = (Graphics.frame_rate rescue 60).to_f
     @pf = { t0: t, frames: 0, calls: 0, ruby: 0.0, ruby_max: 0.0, eng: 0.0, long: 0, nodraw: 0, double: 0,
-            double_gap: 1.5 / (fr > 0 ? fr : 60), up0: @up_calls, st0: t, sframes: 0, last: nil, fc_last: fc }
+            double_gap: 1.5 / (fr > 0 ? fr : 60), up0: @up_calls, st0: t, sframes: 0, last: nil, fc_last: fc,
+            gc0: GC.count, gcm0: (GC.stat(:major_gc_count) rescue 0) }
   end
 
   # t1/t2: reloj real antes y después del update; fc1/fc2: Graphics.frame_count antes y después
-  def self.perf_frame(t1, t2, fc1, fc2)
+  def self.perf_frame(t1, t2, fc1, fc2, tr = 0.0)
     @gu += 1
     pf = @pf
     return perf_reset(t2, fc2) unless pf
@@ -623,10 +624,10 @@ module AnilWeb
     pf[:frames] += drawn
     pf[:sframes] += drawn
     if (last = pf[:last])
-      ruby = t1 - last
+      ruby = t1 - last - tr
       pf[:ruby] += ruby
       pf[:ruby_max] = ruby if ruby > pf[:ruby_max]
-      gap = t2 - last
+      gap = t2 - last - tr
       pf[:long] += 1 if gap > LONG_FRAME
       pf[:double] += 1 if gap > pf[:double_gap] # (tardó 2 refrescos de pantalla o más)
     end
@@ -645,10 +646,11 @@ module AnilWeb
     return if dt < PERF_LOG_EVERY
     n = [pf[:calls], 1].max
     log(format("FPS %.1f (objetivo %d) · Ruby %.1f ms por cuadro (máx %.0f) · motor %.1f ms · cuadros dobles %d%% · " \
-               "tirones (>%d ms) %d · System.uptime %d por cuadro%s",
+               "tirones (>%d ms) %d · System.uptime %d por cuadro · GC %d (completas %d)%s",
                pf[:frames] / dt, (Graphics.frame_rate rescue 0), pf[:ruby] * 1000 / n, pf[:ruby_max] * 1000,
                pf[:eng] * 1000 / n, (100.0 * pf[:double] / n).round, (LONG_FRAME * 1000).round, pf[:long],
-               (@up_calls - pf[:up0]) / n, pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
+               (@up_calls - pf[:up0]) / n, GC.count - pf[:gc0], (GC.stat(:major_gc_count) rescue 0) - pf[:gcm0],
+               pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
     map_profile_flush if respond_to?(:map_profile_flush)
     lab_flush if respond_to?(:lab_flush)
     last = pf[:last]
@@ -656,6 +658,38 @@ module AnilWeb
     @pf[:last] = last
   rescue StandardError
     nil
+  end
+end
+
+# Graphics.transition del motor web dibuja sus cuadros (un fundido de 24 cuadros = 0,4 s) sin sumar a
+# Graphics.frame_count: sin descontarla, cada puerta se anotaba como un "tirón" de 0,4-0,8 s sin causa.
+module AnilWeb
+  @trans_t = 0.0
+  def self.trans_add(dt)
+    @trans_t += dt
+  end
+
+  def self.trans_take
+    t = @trans_t
+    @trans_t = 0.0
+    t
+  end
+end
+
+module Graphics
+  class << self
+    if method_defined?(:transition) && !method_defined?(:anil_web_transition)
+      alias_method(:anil_web_transition, :transition)
+
+      def transition(*args)
+        t = AnilWeb.wall
+        begin
+          anil_web_transition(*args)
+        ensure
+          AnilWeb.trans_add(AnilWeb.wall - t)
+        end
+      end
+    end
   end
 end
 
@@ -673,8 +707,9 @@ module Graphics
       r = anil_web_update(*args)
       t2 = AnilWeb.wall
       fc2 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 1
-      AnilWeb.perf_frame(t1, t2, fc1, fc2)
-      AnilWeb.lf_end(t1, t2, fc1, fc2)
+      tr = AnilWeb.trans_take
+      AnilWeb.perf_frame(t1, t2, fc1, fc2, tr)
+      AnilWeb.lf_end(t1, t2, fc1, fc2, tr)
       AnilWeb.adjust_game_tick
       r
     end
@@ -1514,7 +1549,7 @@ module AnilWeb
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
-                   long_frames follower_steps lab_gc lab_pre].freeze
+                   long_frames follower_steps lab_gc lab_pre lab_tiles].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -2290,7 +2325,7 @@ module AnilWeb
   end
 
   # Después de cada Graphics.update: si el cuadro fue largo, anota lo que pasó; empieza el próximo
-  def self.lf_end(t1, t2, fc1, fc2)
+  def self.lf_end(t1, t2, fc1, fc2, tr = 0.0)
     last = @lf_last
     between = @lf_fc ? fc1 - @lf_fc : 0
     gc = GC.count
@@ -2298,7 +2333,7 @@ module AnilWeb
     gcm = gc_major_count
     rz = @pr ? @pr[:raises] : 0
     gc_watch_tick(t2) if @gc_watch
-    if last && (gap = t2 - last) > LONG_FRAME && gap - (between.clamp(0, 600) / lf_rate) > LONG_FRAME
+    if last && (gap = t2 - last - tr) > LONG_FRAME && gap - (between.clamp(0, 600) / lf_rate) > LONG_FRAME
       if @lf_n < LF_MAX && t2 - @lf_t >= 1.0
         lf_log(gap, t2 - t1, gc - (@lf_gc || gc), gct - (@lf_gct || gct), rz - @lf_rz, gcm - (@lf_gcm || gcm))
         @lf_n += 1
@@ -2686,6 +2721,7 @@ module AnilWeb
 
   # Cada 10 s con la línea «FPS» (si hubo actividad)
   def self.lab_flush
+    tiles_flush if TILES_KEEP > 0
     st = @img_st
     n = st[:hit] + st[:miss]
     return if n.zero?
@@ -2698,6 +2734,126 @@ module AnilWeb
     @img_st = Hash.new(0)
   rescue StandardError
     @img_st = Hash.new(0)
+  end
+
+  # --- d) tiles ---
+  TILES_KEEP = [[AnilWebLab.opt(:tiles, "0").to_i, 0].max, 4].min
+  TILES_KEEP_AUTO = TILES_KEEP * 16 # autotiles (chicos): los de los últimos mapas
+  # :t (tilesets) / :a (autotiles) => { archivo => [bitmap listo, wraps, duración de cuadro] }; el más viejo primero
+  @tiles_park = { t: {}, a: {} }
+  @tiles_st = Hash.new(0)
+
+  # Al cambiar de mapa primero se saca lo del mapa que se deja y después se pide lo del nuevo: por eso se guarda
+  # uno más (el que se acaba de sacar) y recién cuando hay que leer uno del archivo se deja la lista en TILES_KEEP.
+  # Así tiles=1 sirve para ir y volver (casa ↔ pueblo): además del tileset en uso queda uno guardado.
+  def self.tiles_keep(kind)
+    kind == :t ? TILES_KEEP : TILES_KEEP_AUTO
+  end
+
+  def self.tiles_trim(kind, keep)
+    h = @tiles_park[kind]
+    while h.size > keep && (o = h.shift)
+      o[1][0].dispose unless o[1][0].disposed?
+    end
+  end
+
+  def self.tiles_park(kind, file, bmp, wraps, dur)
+    h = @tiles_park[kind]
+    old = h.delete(file)
+    old[0].dispose if old && !old[0].equal?(bmp) && !old[0].disposed?
+    h[file] = [bmp, wraps, dur]
+    tiles_trim(kind, tiles_keep(kind) + (kind == :t ? 1 : 16))
+  end
+
+  def self.tiles_unpark(kind, file)
+    e = @tiles_park[kind].delete(file)
+    return nil unless e
+    return e unless e[0].disposed? || (kind == :a && e[2].nil?)
+    e[0].dispose unless e[0].disposed?
+    nil
+  end
+
+  def self.tiles_note(kind, how, dt, file)
+    @tiles_st[:"#{kind}_#{how}"] += 1
+    @tiles_st[:"#{kind}_t_#{how}"] += dt
+    return unless kind == :t && @tiles_st[:logs] < 40
+    @tiles_st[:logs] += 1
+    log(format("laboratorio tiles=%d: tileset «%s» %s en %.0f ms (guardados %d)", TILES_KEEP, short(file.to_s, 40),
+               how == :hit ? "reutilizado" : "leído del archivo", dt * 1000, @tiles_park[:t].size))
+  end
+
+  def self.tiles_flush
+    st = @tiles_st
+    return if (st[:a_hit] + st[:a_miss]).zero?
+    log(format("laboratorio tiles=%d: autotiles reutilizados %d (%.1f ms c/u) · armados de nuevo %d (%.1f ms c/u) · guardados %d",
+               TILES_KEEP, st[:a_hit], st[:a_hit] > 0 ? st[:a_t_hit] * 1000 / st[:a_hit] : 0,
+               st[:a_miss], st[:a_miss] > 0 ? st[:a_t_miss] * 1000 / st[:a_miss] : 0, @tiles_park[:a].size))
+    %i[a_hit a_miss a_t_hit a_t_miss].each { |k| st.delete(k) }
+  end
+
+  # TilemapRenderer::TilesetBitmaps y AutotileBitmaps (los tilesets reacomodados y los autotiles expandidos del
+  # mapa): al sacar uno que nadie más usa, en vez de liberarlo se guarda; si el mapa siguiente lo pide, se usa ese
+  # mismo Bitmap (ya leído y armado, lo mismo que saldría de nuevo del archivo) y el resto del estado se arma igual
+  # que en el original (mismo orden de asignaciones). El contenido de esos Bitmaps no se modifica después de armarlos.
+  def self.lab_tiles
+    return if TILES_KEEP <= 0 || @adjusted[:lab_tiles]
+    return unless defined?(TilemapRenderer::TilesetBitmaps) && defined?(TilemapRenderer::AutotileBitmaps)
+    tk = TilemapRenderer::TilesetBitmaps
+    ak = TilemapRenderer::AutotileBitmaps
+    return unless tk.method_defined?(:add) && tk.method_defined?(:remove) && ak.method_defined?(:add)
+    @adjusted[:lab_tiles] = true
+    wrap(tk, :remove, "lab") do |orig, args, blk|
+      f = args[0]
+      kind = if instance_of?(TilemapRenderer::TilesetBitmaps) then :t
+             elsif instance_of?(TilemapRenderer::AutotileBitmaps) then :a
+             end
+      bm = kind && f && @bitmaps.is_a?(Hash) ? @bitmaps[f] : nil
+      if bm && @load_counts.is_a?(Hash) && @load_counts[f] == 1 && !bm.disposed?
+        dur = kind == :a ? @frame_durations[f] : nil
+        @bitmaps.delete(f)
+        w = @bitmap_wraps.delete(f)
+        @load_counts.delete(f)
+        AnilWeb.tiles_park(kind, f, bm, w, dur)
+        next nil
+      end
+      __send__(orig, *args, &blk)
+    end
+    wrap(tk, :add, "lab") do |orig, args, blk|
+      f = args[0]
+      t = AnilWeb.wall
+      mine = instance_of?(TilemapRenderer::TilesetBitmaps) && f.is_a?(String) && !f.empty? && !@bitmaps[f]
+      if mine && (e = AnilWeb.tiles_unpark(:t, f))
+        self[f] = e[0]
+        @bitmap_wraps[f] = e[1]
+        @load_counts[f] = 1
+        AnilWeb.tiles_note(:t, :hit, AnilWeb.wall - t, f)
+        next nil
+      end
+      AnilWeb.tiles_trim(:t, TILES_KEEP) if mine
+      r = __send__(orig, *args, &blk)
+      AnilWeb.tiles_note(:t, :miss, AnilWeb.wall - t, f) if mine
+      r
+    end
+    # Otra etiqueta: AutotileBitmaps hereda de TilesetBitmaps el alias anil_web_lab_add y wrap lo saltearía
+    wrap(ak, :add, "labauto") do |orig, args, blk|
+      f = args[0]
+      t = AnilWeb.wall
+      mine = instance_of?(TilemapRenderer::AutotileBitmaps) && f.is_a?(String) && !f.empty? && !@bitmaps[f]
+      if mine && (e = AnilWeb.tiles_unpark(:a, f))
+        @bitmap_wraps[f] = false
+        @frame_durations[f] = e[2]
+        self[f] = e[0]
+        @bitmap_wraps[f] = e[1]
+        @load_counts[f] = 1
+        AnilWeb.tiles_note(:a, :hit, AnilWeb.wall - t, f)
+        next nil
+      end
+      AnilWeb.tiles_trim(:a, TILES_KEEP_AUTO) if mine
+      r = __send__(orig, *args, &blk)
+      AnilWeb.tiles_note(:a, :miss, AnilWeb.wall - t, f) if mine
+      r
+    end
+    log("laboratorio tiles=#{TILES_KEEP}: además del mapa actual se guardan #{TILES_KEEP} tileset(s) y sus autotiles de mapas anteriores")
   end
 
   # --- c) pre ---

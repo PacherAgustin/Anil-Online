@@ -445,6 +445,10 @@ for (const [bname, btype, query, upload] of CASES) {
     const tiles = (a.logs.match(/Tiles rápidos: [^\n]*/) || ["Tiles rápidos: sin línea"])[0];
     const tilesOk = upload ? /Tiles rápidos: OK/.test(tiles) && /tiles: dibujo rápido activado/.test(a.logs) : /sin TilemapRenderer/.test(tiles);
     checks.push(`${tilesOk ? "✅" : "❌"} tiles rápidos (${tiles.slice(15, 230)})`);
+    // Laboratorio (interruptor tiles): tileset y autotiles guardados entre mapas, con el TilemapRenderer oficial
+    const park = (a.logs.match(/Tiles guardados: [^\n]*/) || ["Tiles guardados: sin línea"])[0];
+    const parkOk = upload ? /Tiles guardados: (OK|sin probar \(tiles=0\))/.test(park) : /Tiles guardados: sin TilemapRenderer/.test(park);
+    checks.push(`${parkOk ? "✅" : "❌"} tiles guardados entre mapas (${park.slice(17, 200)})`);
     // Tirones (sección 14): el juego de prueba provoca uno con un load_data adentro y tiene que quedar anotado
     checks.push(`${/Tirones anotados: OK/.test(a.logs) && /tirón de \d+ ms en [^\n]*load_data 1 \(\d+ ms, último Data\/PluginScripts\.rxdata\)/.test(a.logs) ? "✅" : "❌"} tirones anotados (${(a.logs.match(/tirón de \d+ ms en [^\n]*PluginScripts[^\n]*/) || a.logs.match(/Tirones anotados: [^\n]*/) || ["?"])[0].slice(0, 200)})`);
     // Acompañante con turbo (sección 15): un paso que empieza y termina en un solo cuadro igual da la orden de seguir

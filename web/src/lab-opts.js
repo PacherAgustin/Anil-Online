@@ -36,6 +36,12 @@ export const LAB_SWITCHES = [
     values: { 0: "no (como antes)", 1: "sí" },
   },
   {
+    id: "tiles",
+    name: "Guardar el tileset y los autotiles del mapa anterior (puertas y vuelta de los combates)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "1 mapa anterior", 2: "2 mapas anteriores" },
+  },
+  {
     id: "nucleo",
     name: "Motor (se aplica al recargar la página)",
     def: "normal",

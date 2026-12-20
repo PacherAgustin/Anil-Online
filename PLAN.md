@@ -10,12 +10,16 @@
 > descartado) en [OPTIMIZACIONES.md](OPTIMIZACIONES.md). Experimentos en ramas `claude/**`; a `main` solo pasa lo
 > que midió mejor y no rompió la prueba automática. Tag `lab-base` = preparación sin optimizaciones.
 >
-> **Estado del laboratorio (20-dic-2026): ronda de optimizaciones terminada** (condiciones de fin cumplidas). En
-> `main`: caché de imágenes (`img=4`), limpieza rápida en RPG::Cache.clear (`gc=rapida`), precalentar efectos
-> (`pre=1`) y, opcional y apagado, el motor «rápido» (`nucleo=rapido`). Interruptores en el panel «🧪 Laboratorio» de
-> play.html o con `?lab=…`; «como antes» = `?lab=gc:full,img:0,pre:0`. Banco dentro del motor: `?game=prueba&lab=banco:1`.
-> Falta del lado del usuario: **activar GitHub Actions y Pages** en el repositorio (no corren todavía), crear el tag
-> `lab-base` (el proxy de la sesión no deja subir tags) y comparar en el iPhone. Detalle en OPTIMIZACIONES.md.
+> **Estado del laboratorio (20-dic-2026): rondas 1 y 2 terminadas** (condiciones de fin cumplidas). En `main`:
+> caché de imágenes (`img=4`), limpieza rápida en RPG::Cache.clear (`gc=rapida`), precalentar efectos (`pre=1`),
+> **guardar el tileset y los autotiles del mapa anterior (`tiles=1`, ronda 2, medido con Añil real: volver a un
+> mapa por una puerta 554 → ≤169 ms)** y, opcional y apagado, el motor «rápido» (`nucleo=rapido`). El log descuenta
+> los fundidos (`Graphics.transition`) de los tirones y anota las limpiezas de memoria en la línea de FPS
+> («GC N (completas M)»). Interruptores en el panel «🧪 Laboratorio» de play.html o con `?lab=…`; «como antes» =
+> `?lab=gc:full,img:0,pre:0,tiles:0`. Banco dentro del motor: `?game=prueba&lab=banco:1`. Actions y Pages ya
+> corren (el usuario los activó). Falta del lado del usuario: crear el tag `lab-base` (el proxy de la sesión no
+> deja subir tags) y comparar en el iPhone. Detalle en OPTIMIZACIONES.md. Los archivos de Añil que pasó el usuario
+> se usaron solo dentro de la sesión (nunca en el repositorio ni en la página) y se borraron al terminar.
 >
 > **Al empezar cada sesión: leer este archivo completo primero.**
 > Estado actual: **Etapa 5 (retoques finales) cerrada el 20-dic-2026** (el usuario: «se ve bien»; «se ve bien la

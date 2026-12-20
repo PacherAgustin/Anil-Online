@@ -342,6 +342,7 @@ prueba_teclas = {}
 if save[:boots] == 1
   Graphics.update
   anil_log("Tiles rápidos: #{PruebaTiles.run}")
+  anil_log("Tiles guardados: #{PruebaTiles.parking_check}")
 end
 
 # Tirones (sección 14 de la precarga): un cuadro de 0,2 s con un load_data adentro tiene que quedar anotado

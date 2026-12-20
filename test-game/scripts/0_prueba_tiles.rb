@@ -218,6 +218,55 @@ module PruebaTiles
     Process.clock_gettime(Process::CLOCK_REALTIME)
   end
 
+  # Estado completo de un TilesetBitmaps/AutotileBitmaps (los Bitmaps por identidad)
+  def self.snap(o)
+    o.instance_variables.sort.map do |v|
+      x = o.instance_variable_get(v)
+      x = x.transform_values { |y| y.is_a?(Bitmap) ? [:bitmap, y.object_id, y.disposed?] : y } if x.is_a?(Hash)
+      [v, x]
+    end
+  end
+
+  # Tilesets y autotiles guardados entre mapas (laboratorio, interruptor tiles, sección 16 d de la precarga):
+  # al sacar y volver a pedir el mismo, el estado tiene que quedar exactamente como estaba (mismo Bitmap).
+  def self.parking_check
+    return "sin TilemapRenderer de Essentials (se prueba en el CI con el archivo oficial)" unless defined?(::TilemapRenderer)
+    keep = defined?(::AnilWeb::TILES_KEEP) ? ::AnilWeb::TILES_KEEP : 0
+    return "sin probar (tiles=0)" if keep <= 0
+    tk = TilemapRenderer::TilesetBitmaps
+    ak = TilemapRenderer::AutotileBitmaps
+    unless tk.method_defined?(:anil_web_lab_remove) && tk.method_defined?(:anil_web_lab_add) && ak.method_defined?(:anil_web_labauto_add)
+      return "FALLA: la precarga no envolvió TilesetBitmaps/AutotileBitmaps"
+    end
+    install_world_helpers
+    t = tk.new
+    t.add("PruebaGuardarA")
+    a0 = snap(t)
+    t.remove("PruebaGuardarA")
+    return "FALLA: el tileset sigue cargado después de sacarlo" if t["PruebaGuardarA"]
+    t.add("PruebaGuardarA")
+    return "FALLA: el tileset reutilizado no quedó igual: #{snap(t).inspect} · antes #{a0.inspect}" unless snap(t) == a0
+    t.add("PruebaGuardarA")
+    t.remove("PruebaGuardarA")
+    return "FALLA: con dos usos se guardó antes de tiempo" unless snap(t) == a0
+    u = ak.new
+    u.add("PruebaGuardarWater")
+    b0 = snap(u)
+    u.remove("PruebaGuardarWater")
+    return "FALLA: el autotile sigue cargado después de sacarlo" if u["PruebaGuardarWater"]
+    u.add("PruebaGuardarWater")
+    return "FALLA: el autotile reutilizado no quedó igual: #{snap(u).inspect} · antes #{b0.inspect}" unless snap(u) == b0
+    t.remove("PruebaGuardarA")
+    u.remove("PruebaGuardarWater")
+    park = ::AnilWeb.instance_variable_get(:@tiles_park)
+    n = park[:t].size + park[:a].size
+    ::AnilWeb.tiles_trim(:t, 0)
+    ::AnilWeb.tiles_trim(:a, 0)
+    "OK (tiles=#{keep}: tileset y autotile reutilizados con el mismo estado; #{n} guardados al final)"
+  rescue StandardError => e
+    "FALLA: #{e.class}: #{e.message} (#{(e.backtrace || [])[0, 3].join(' < ')})"
+  end
+
   def self.run
     return "sin TilemapRenderer de Essentials (se prueba en el CI con el archivo oficial)" unless defined?(::TilemapRenderer)
     return "FALLA: la precarga no activó el dibujo rápido" unless TilemapRenderer.method_defined?(:anil_web_stock_update)

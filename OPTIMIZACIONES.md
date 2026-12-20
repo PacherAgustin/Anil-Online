@@ -43,7 +43,8 @@ experimento: hipótesis, cambio, medición antes/después (dentro del motor), y 
   rama principal), la primera compilación completa (más de 1 hora) se hace en `main` con la preparación.
 - **GitHub Pages**: el repositorio del laboratorio tenía Pages sin activar (`has_pages: false`); el usuario tiene
   que activarlo una vez: Settings → Pages → Source: «GitHub Actions». Hasta entonces el paso «Publicar» falla
-  (la compilación y la prueba automática igual corren).
+  (la compilación y la prueba automática igual corren). **Actualización**: el usuario activó Actions y Pages; la
+  ejecución de `main` (`0b8d28a`) compiló, pasó la prueba automática y publicó la página.
 
 ### Problemas encontrados en la preparación
 - **GitHub Actions no corre en este repositorio** (después del push a `main` no apareció ninguna ejecución; el
@@ -71,13 +72,15 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 
 | Interruptor | Valores | Qué hace | Línea del log |
 |---|---|---|---|
-| `gc` | `full` (como antes) · `inc` · `no` | GC.start de adentro de RPG::Cache.clear: completo de una vez, repartido en cuadros, o sin forzarlo | `laboratorio gc=…: RPG::Cache.clear N ms …` |
+| `gc` | `full` (como antes) · `inc` · `rapida` · `no` | GC.start de adentro de RPG::Cache.clear: completo de una vez, repartido en cuadros, solo el rápido, o sin forzarlo | `laboratorio gc=…: RPG::Cache.clear N ms …` |
 | `img` | `0` (como antes) · `2` · `4` · `8` Mpx | caché de imágenes leídas de `Graphics/` (copia exacta en la GPU) | `laboratorio img=…: N imágenes del caché …` (cada 10 s) |
 | `pre` | `0` (como antes) · `1` | precalentar efectos de dibujo en el primer cuadro, sin que se vea | `laboratorio pre=1: efectos precalentados en N ms` |
+| `tiles` | `0` (como antes) · `1` · `2` | guardar el tileset y los autotiles ya armados de 1 o 2 mapas anteriores (puertas, vuelta de los combates) | `laboratorio tiles=…: tileset «X» reutilizado / leído del archivo en N ms` y `autotiles reutilizados N …` |
 | `nucleo` | `normal` (como antes) · `rapido` | motor con hilos con Ruby sin controles de límites de memoria (al recargar) | `Laboratorio: motor threaded-rapido` |
 | `banco` | `0` · `1` | banco de medición del juego de prueba (no hace nada en Añil) | `[lab] banco …` |
 
-Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · banco=0**. «Como antes» (= original): `?lab=gc:full,img:0,pre:0`.
+Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · nucleo=normal · banco=0**. «Como antes» (= original):
+`?lab=gc:full,img:0,pre:0,tiles:0`.
 
 ## Experimentos
 
@@ -186,6 +189,118 @@ automática). En el iPhone todo es varias veces más lento (un GC completo de A�
 | 6. ~190 ms en combate | precalentar efectos (E3) | 1er cuadro con efecto 30-61 → 15-18 ms (viewport 61 → 34) | `pre=1` (por defecto) |
 | 7. Compilación del motor | sin controles de límites (E4); SIMD (E5) descartado | Ruby −23/−32 %, motor 42,3 → 35,7 MB | `nucleo=rapido` (apagado) |
 
+## Ronda 2 · Añil real (en la máquina de la sesión)
+
+El usuario pasó los archivos de Añil (sin música ni sonidos). **Quedaron solo en una carpeta temporal de la sesión**:
+nunca en el repositorio ni en la página, y se borran al terminar. Faltan los `Graphics/Pokemon/Front` y `Back` (muy
+pesados): se reemplazaron por la tira de Bulbasaur que pasó el usuario (la misma para las 1534 especies), y las
+animaciones de combate. Se arma el `.zip` como lo sube el usuario, se instala en el OPFS de un perfil de Chromium
+y se carga una partida guardada.
+
+**Cómo se mide**: Chromium sin pantalla con dibujo por software (SwiftShader): el motor tarda 25-30 ms por cuadro
+(~30 FPS), mucho más que en el iPhone, pero **los tiempos de Ruby y de leer archivos sí son representativos**.
+Recorrido fijo: cargar la partida → bajar la escalera → salir de la casa → entrar y salir 3 veces (**8 puertas**),
+2 corridas por configuración. Se cuentan los tirones del log (solo anota los de más de 100 ms).
+
+### Hallazgos en los scripts de Añil (Essentials v21.1 + ~52 plugins)
+- Necesita la carpeta `Ruby Library 3.3.0` (`class Set` hace `require "set"`); sin ella no arranca.
+- **Turbo** (`[Turbo]`, Graphics.update): mientras se ve el cartel (150 cuadros cada vez que se toca el turbo) hace
+  `Bitmap.new("Graphics/Pictures/TurboN")` **en cada cuadro**, sin liberar el anterior. Lo cubre `img`.
+- **Mochila** («Bag with interactuable party»): `overlay_lv` sale por `pbDrawImagePositions` → `AnimatedBitmap` →
+  `RPG::Cache.load_bitmap`. Lo cubre `img`.
+- Añil no redefine `RPG::Cache.clear` (se usa el de mkxp-z) ni `Bitmap#initialize`/`GC.start`: sin conflictos.
+- **Tilesets enormes**: 256 × 14 000-23 370 px. En **cada puerta** `Scene_Map#transfer_player` hace
+  `disposeSpritesets` → `RPG::Cache.clear` → `createSpritesets`: el tileset se vuelve a leer del archivo y a
+  reacomodar (`TilesetWrapper.wrapTileset`), 130-290 ms, aunque sea el mismo del mapa anterior. Lo mismo antes y
+  después de **cada combate** (`pbSceneStandby`). Los autotiles se vuelven a expandir (`AutotileExpander`), 36-45 ms.
+- `Graphics.transition` (el fundido de las puertas) dura `duración × frame_rate / 20` cuadros, y el core no cuenta
+  esos cuadros en `Graphics.frame_count`: **el log anotaba cada fundido como un tirón** (~800 ms «sin nada medido»).
+
+### E9 · Log: los fundidos ya no cuentan como tirones (medición)
+- **Cambio**: la precarga mide el tiempo de `Graphics.transition` y lo descuenta del cuadro en el que pasa (FPS, Ruby
+  por cuadro y tirones). Solo mide: no cambia el fundido ni nada del juego.
+- **Resultado**: conservado. Ahora «tirón» es una pausa de verdad, y cada puerta muestra qué la hizo lenta.
+
+### E10 · Guardar el tileset y los autotiles de los mapas anteriores (`tiles`) — punto 4
+- **Hipótesis**: al cruzar una puerta y volver, o al volver de un combate, se vuelve a pedir el mismo tileset que se
+  acaba de liberar. Guardarlo ya armado ahorra leerlo y reacomodarlo (130-290 ms) y expandir los autotiles.
+- **Cambio** (sección 16 d de la precarga): `TilemapRenderer::TilesetBitmaps#remove`, cuando nadie más usa el tileset,
+  lo guarda en vez de liberarlo; `#add` y `AutotileBitmaps#add`, si lo tienen guardado, usan ese mismo Bitmap y
+  arman el resto del estado igual que el original (mismo orden de asignaciones). Los Bitmaps guardados no se
+  modifican después de armarlos; si alguien los liberó, se leen de nuevo del archivo. `tiles=N`: además del mapa
+  actual se guardan los de N mapas anteriores (el resto se libera como siempre).
+- **Dos errores encontrados midiendo** (y corregidos): 1) la primera versión liberaba el tileset viejo al guardar el
+  que se iba, así que con `tiles=1` nunca se reutilizaba nada (al cambiar de mapa primero se saca el viejo y después
+  se pide el nuevo): ahora se guarda uno más hasta que haga falta leer uno del archivo. 2) Los autotiles se guardaban
+  pero no se reutilizaban (`AutotileBitmaps` hereda el alias de `TilesetBitmaps` y el gancho no se instalaba).
+- **Medición** (Añil real, Chromium; «volver a un mapa» = las 6 puertas de ida y vuelta de cada corrida, 12 en total;
+  las de menos de 100 ms no se anotan y se cuentan como 100):
+
+  | Configuración | Tirón medio por puerta | Entrar a la casa / salir al pueblo | `Spriteset_Map.new` |
+  |---|---|---|---|
+  | Como antes (`gc=full,img=0,pre=0,tiles=0`, 3 corridas) | **554 ms** | 462 / 646 ms | 292 ms |
+  | Ronda 1 por defecto (`gc=rapida,img=4,pre=1,tiles=0`, 4 corridas) | **431 ms** | 297 / 564 ms | 235 ms |
+  | + `tiles=1` (solo el tileset) | 176 ms | ≤100-114 / 198-297 ms | 86 ms |
+  | **+ `tiles=1` (tileset y autotiles)** | **≤169 ms (−61 % / −69 %)** | ≤100-135 / 104-281 ms | **15-18 ms** al volver |
+  | + `tiles=2` (solo el tileset) | 183 ms | — | 114 ms |
+
+  Tileset reutilizado: 0-1 ms (contra 130-290 ms leído del archivo); autotiles: 0,0-0,1 ms (contra 36-45 ms). La
+  **primera visita** a un mapa no cambia (580-750 ms: hay que leer los archivos una vez). Lo que queda en una puerta
+  al pueblo: `RPG::Cache.clear` 5-130 ms (a veces Ruby decide hacer una limpieza completa), leer el mapa y
+  `Game_Map#setup` ~30 ms, 50 `Game_Event.new` ~12 ms, 50 `Sprite_Character.new` ~12 ms.
+- **Memoria**: un tileset reacomodado ocupa hasta ~25 MB de la GPU (768 × 8192); `tiles=1` deja uno más que antes
+  (y sus autotiles, chicos) mientras se juega en otro mapa o en un combate.
+- **Resultado**: **conservado, por defecto `tiles=1`** (`2` no mejoró en ida y vuelta y ocupa más memoria).
+
+### E11 · Caché de imágenes más grande (`img=8`) con Añil real
+- **Medición** (con `tiles=2`, ida y vuelta): `img=4` 178 ms por puerta · `img=8` 210 ms. En Añil el caché se llena
+  con ~58 imágenes (3,2 de 4 Mpx); los tilesets no entran en ningún caso (3,6-6 Mpx cada uno).
+- **Resultado**: **descartado** (queda `img=4`).
+
+### E12 · Cartel del turbo con el plugin real (`img=0` contra `img=4`) — punto 5
+- **Medición** (tocar el turbo 6 veces, 2 corridas cada uno; ms de Ruby por cuadro en las ventanas de 10 s con el
+  cartel): `img=0` 6,8 / 8,8 / 8,9 y 5,9 / 8,1 / 8,8 ms · `img=4` 4,3 / 4,6 / 4,0 y 4,6 / 4,6 / 4,3 ms
+  (**≈ −50 %**). Cada TurboN: 5-8 ms leído del archivo, 0,2-0,3 ms del caché.
+- **Resultado**: confirma E1 con el juego real (`img=4`, ya por defecto).
+
+### E13 · Motor «rápido» (`nucleo=rapido`) con Añil real — punto 7
+- **Medición** (con `tiles=1`, 2 corridas): puertas de ida y vuelta ≤150 ms (motor normal ≤169 ms, dentro del
+  ruido). Partes de Ruby al salir al pueblo, rápido / normal: `Game_Map#setup` 28-38 / 25-38 ms, 50 `Game_Event.new`
+  16-18 / 12-20 ms, 50 `Sprite_Character.new` 10-19 / 10-22 ms. Turbo: Ruby por cuadro 3,9-4,3 / 4,0-4,6 ms.
+- **Resultado**: **sin mejora clara con Añil real** (la del bucle de Ruby de la ronda 1, −23/−32 %, no se nota en el
+  juego: el tiempo se va en otras cosas). Sigue como interruptor **apagado**; ya no se recomienda llevarlo al
+  original salvo que en el iPhone mida mejor.
+
+### E14 · `gc=no` contra `gc=rapida` con Añil real (y conteo de limpiezas en el log)
+- **Cambio de medición**: la línea de FPS del log (cada 10 s) ahora anota las limpiezas de memoria de Ruby de esa
+  ventana: «GC N (completas M)». Solo mide.
+- **Medición** (`tiles=1`): con `gc=no` las puertas tardan menos (≤133 contra ≤169 ms por puerta, −21 %), porque
+  ya no se limpia nada en `RPG::Cache.clear`. Pero en la misma corrida hubo **3 limpiezas completas fuera de las
+  puertas** (en ventanas de 10 s sin tirones: pasaron en cuadros comunes, mientras se camina), contra **0** con
+  `gc=rapida`, donde las 2 completas que Ruby necesitó pasaron **dentro** de `RPG::Cache.clear` (83 y 89 ms, con la
+  pantalla en negro de la puerta). En la computadora una completa de Añil tarda 80-130 ms; en el iPhone son las
+  pausas de 1-2 s del punto 1, así que conviene que caigan en la puerta y no mientras se camina.
+- **Resultado**: **`gc=no` descartado**; se confirma `gc=rapida` (la decisión de la ronda 1).
+
+### No se pudo medir con Añil real acá
+- **Combates** y **mochila con equipo**: la partida es nueva (todavía sin Pokémon) y los Pokémon de combate son de
+  relleno. **Pokémon salvajes visibles**: no hay hierba cerca del comienzo. Quedan las mediciones de la ronda 1 y el
+  log del iPhone (la vuelta de cada combate ahora usa `tiles`: «tileset … reutilizado»).
+
+### Condiciones de fin (ronda 2)
+- a) Los 7 puntos siguen resueltos o descartados con evidencia; con Añil real se agregó `tiles` (punto 4) y se
+  confirmaron `img` (puntos 3 y 5) y `gc=rapida` (punto 1).
+- b) Los últimos 3 experimentos (E11 `img=8`, E13 motor rápido, E14 `gc=no`) no dejaron ninguna mejora conservada.
+  → **Se terminó la ronda 2.**
+
+| Con Añil real (Chromium en la máquina de la sesión) | Como antes | Ronda 1 (por defecto) | **Ahora (por defecto)** |
+|---|---|---|---|
+| Volver a un mapa por una puerta (tirón medio) | 554 ms | 431 ms | **≤169 ms** |
+| `Spriteset_Map.new` al volver a un mapa | 292 ms | 235 ms | **15-18 ms** |
+| `RPG::Cache.clear` (promedio por puerta) | 112 ms | 31 ms | 21-28 ms |
+| Primera visita a un mapa (hay que leer los archivos) | 720-800 ms | 570-650 ms | 580-750 ms (sin cambio) |
+| Ruby por cuadro con el cartel del turbo | 5,9-8,9 ms | 4,0-4,6 ms | 4,0-4,6 ms |
+
 ## Decisiones tomadas solo (modo autónomo)
 
 - Prefijo «lab» con carpeta `lab/` en OPFS (y no `lab-…` en la raíz): así el laboratorio ocupa una sola entrada en
@@ -202,13 +317,28 @@ automática). En el iPhone todo es varias veces más lento (un GC completo de A�
 - `gc=rapida` y no `no` (medían parecido): la opción más segura para la memoria del iPhone.
 - `nucleo=rapido` apagado por defecto aunque midió mejor: pierde la protección ante errores internos de Ruby; lo tiene
   que probar el usuario en el iPhone antes de pasarlo a valor por defecto.
+- Ronda 2: los archivos de Añil se usaron solo en la carpeta temporal de la sesión (nunca en el repositorio, la
+  página ni los commits) y se borraron al terminar. Los Pokémon de combate (`Front`/`Back`) se reemplazaron por una
+  sola tira de relleno: no se midieron combates con Añil real.
+- `tiles=1` por defecto y no `2`: en ida y vuelta da lo mismo, y cada tileset guardado ocupa hasta ~25 MB de la GPU
+  del iPhone.
+- La medición de los fundidos (E9) y el conteo de limpiezas en la línea de FPS (E14) quedan siempre activos, sin
+  interruptor: solo miden (no cambian nada del juego) y hacen falta para comparar en el iPhone.
+- La prueba automática ahora también revisa `tiles` con el TilemapRenderer oficial de Essentials (línea «Tiles
+  guardados: OK …»): un tileset y un autotile reutilizados dejan exactamente el mismo estado que antes de sacarlos.
 
 ## Recomendaciones (no aplicadas)
 
-- **Llevar al original** (en este orden): 1) caché de imágenes (sección 16 b de la precarga, `img`), 2) GC rápido en
-  RPG::Cache.clear (16 a, `gc=rapida`), 3) precalentar efectos (16 c, `pre`); los tres son solo de la precarga (no
-  hace falta recompilar). 4) El motor «rápido» solo si en el iPhone anduvo bien varias sesiones (es otra variante
-  del core: una entrada más en la matriz del CI). Conviene llevarlos con su interruptor, para poder apagarlos.
+- **Llevar al original** (en este orden, después de compararlos en el iPhone): 1) guardar el tileset y los autotiles
+  del mapa anterior (sección 16 d de la precarga, `tiles=1`: la mejora más grande con Añil real), 2) caché de
+  imágenes (16 b, `img=4`), 3) GC rápido en RPG::Cache.clear (16 a, `gc=rapida`), 4) precalentar efectos (16 c,
+  `pre=1`), 5) el log que descuenta los fundidos y cuenta las limpiezas (secciones 3 y 14). Todo es de la precarga
+  (no hace falta recompilar). Conviene llevarlos con su interruptor, para poder apagarlos. El motor «rápido» ya no
+  (con Añil real no mejoró).
+- **Idea no probada**: si en el iPhone la línea de FPS muestra «completas» en ventanas sin puertas (pausas mientras
+  se camina), en `RPG::Cache.clear` se podría hacer la limpieza completa solo cuando Ruby está cerca de necesitarla
+  (`GC.stat`: objetos viejos contra su límite), para que caiga en la pantalla negra de la puerta. Acá no se pudo
+  medir: en las corridas con `gc=rapida` no hubo ninguna completa fuera de las puertas.
 - **Ajustes del GC de Ruby** (`RUBY_GC_HEAP_INIT_SLOTS`, `RUBY_GC_HEAP_OLDOBJECT_LIMIT_FACTOR`…): mkxp-z solo le pasa
   `HOME` al Ruby del sandbox; habría que agregar variables con un parche del core. Podría espaciar las limpiezas
   completas naturales a cambio de más memoria; no se probó (riesgo de memoria en el iPhone y una compilación más).
