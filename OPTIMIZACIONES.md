@@ -282,6 +282,9 @@ Recorrido fijo: cargar la partida → bajar la escalera → salir de la casa →
   pausas de 1-2 s del punto 1, así que conviene que caigan en la puerta y no mientras se camina.
 - **Resultado**: **`gc=no` descartado**; se confirma `gc=rapida` (la decisión de la ronda 1).
 
+### Log: en qué mapa se está (para buscar las zonas con caídas de FPS)
+- La línea de FPS (cada 10 s) y cada «tirón» anotan el mapa donde está el jugador: «mapa 2 «Nombre»». Solo mide.
+
 ### No se pudo medir con Añil real acá
 - **Combates** y **mochila con equipo**: la partida es nueva (todavía sin Pokémon) y los Pokémon de combate son de
   relleno. **Pokémon salvajes visibles**: no hay hierba cerca del comienzo. Quedan las mediciones de la ronda 1 y el

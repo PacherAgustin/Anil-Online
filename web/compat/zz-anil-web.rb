@@ -610,6 +610,16 @@ module AnilWeb
             gc0: GC.count, gcm0: (GC.stat(:major_gc_count) rescue 0) }
   end
 
+  # Dónde está el jugador (para el log de FPS y de tirones): « · mapa 2 «Pueblo»» (vacío fuera del mapa)
+  def self.map_tag(sep = " ·")
+    return "" unless $game_map && $game_map.respond_to?(:map_id) && $game_map.map_id.to_i > 0
+    id = $game_map.map_id
+    nm = ($game_map.respond_to?(:name) ? $game_map.name.to_s : "") rescue ""
+    nm.empty? ? "#{sep} mapa #{id}" : "#{sep} mapa #{id} «#{short(nm, 30)}»"
+  rescue StandardError
+    ""
+  end
+
   # t1/t2: reloj real antes y después del update; fc1/fc2: Graphics.frame_count antes y después
   def self.perf_frame(t1, t2, fc1, fc2, tr = 0.0)
     @gu += 1
@@ -650,7 +660,7 @@ module AnilWeb
                pf[:frames] / dt, (Graphics.frame_rate rescue 0), pf[:ruby] * 1000 / n, pf[:ruby_max] * 1000,
                pf[:eng] * 1000 / n, (100.0 * pf[:double] / n).round, (LONG_FRAME * 1000).round, pf[:long],
                (@up_calls - pf[:up0]) / n, GC.count - pf[:gc0], (GC.stat(:major_gc_count) rescue 0) - pf[:gcm0],
-               pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : ""))
+               pf[:nodraw] > 0 ? " · updates sin cuadro #{pf[:nodraw]}" : "") + map_tag)
     map_profile_flush if respond_to?(:map_profile_flush)
     lab_flush if respond_to?(:lab_flush)
     last = pf[:last]
@@ -2375,7 +2385,7 @@ module AnilWeb
     what = items.empty? ? "nada de lo que se mide (Ruby del juego)" : items.first(9).join(" · ")
     more = @lf_skip > 0 ? " · (+#{@lf_skip} tirones sin anotar)" : ""
     @lf_skip = 0
-    log(format("tirón de %.0f ms en %s (motor %.0f ms): %s%s", gap * 1000, scene, engine * 1000, what, more))
+    log(format("tirón de %.0f ms en %s%s (motor %.0f ms): %s%s", gap * 1000, scene, map_tag(","), engine * 1000, what, more))
   end
 
   def self.lf_timed(klass, meth, key, detail = nil)
