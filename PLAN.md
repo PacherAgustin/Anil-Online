@@ -33,6 +33,19 @@
 > deja subir tags) y comparar en el iPhone. Detalle en OPTIMIZACIONES.md. Los archivos de Añil que pasó el usuario
 > se usaron solo dentro de la sesión (nunca en el repositorio ni en la página) y se borraron al terminar.
 >
+> **Partidas guardadas: exportar / importar un .zip** (pedido del usuario, 21-dic-2026; solo en el laboratorio):
+> antes de jugar, debajo de «▶ Jugar», el botón **«💾 Partidas guardadas: exportar / importar (.zip)»** abre
+> «📤 Exportar mis partidas (.zip)» (arma el .zip con la carpeta `saves/` al abrir el botón y abre la hoja de
+> compartir de iOS → «Guardar en Archivos»; si el navegador no comparte, se descarga), «📥 Importar partidas desde un
+> .zip» (pide confirmación, guarda antes las partidas de ahora en `respaldo-previo.zip` y escribe las del .zip) y
+> «↩ Volver a las partidas de antes de importar». Usa `web/src/backup.js` (el mismo formato que «Guardar mis partidas
+> en Archivos» del Inicio y que la página original: `saves/…` + `anil-respaldo.json`). **No está en la barra de
+> arriba** (el usuario pidió sacar de ahí «Respaldar» e «Importar» en la Etapa 4). Los archivos se copian tal cual: no
+> cambia el formato de las partidas. Si el motor ya estaba andando (pantalla de error), la importación se aplica al
+> recargar. La pantalla de antes de jugar ahora se desplaza si no entra (teléfono horizontal con los paneles abiertos).
+> Prueba automática (app limpia con el .zip subido): exportar trae la partida; importar el .zip de antes →
+> «Arranques: 2» (sin importar sería 3); importar otra vez y «↩» → «Arranques: 3».
+>
 > **Al empezar cada sesión: leer este archivo completo primero.**
 > Estado actual: **Etapa 5 (retoques finales) cerrada el 20-dic-2026** (el usuario: «se ve bien»; «se ve bien la
 > pantalla de carga»). **Las 5 etapas del plan están terminadas.** Barra de arriba solo con la ✕ y los FPS; el log

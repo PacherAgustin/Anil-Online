@@ -147,6 +147,16 @@ export async function applyBackup({ entries }, write) {
   return entries.length;
 }
 
+// Copia de las partidas de antes de la última importación (respaldo-previo.zip), o null si no hay.
+export async function previousBackup() {
+  try {
+    const file = await (await (await opfsRoot()).getFileHandle(PREVIOUS)).getFile();
+    return new File([await file.arrayBuffer()], PREVIOUS, { type: "application/zip" });
+  } catch {
+    return null;
+  }
+}
+
 // --- Importación pendiente (cuando el motor ya estaba corriendo) ---
 export async function savePendingImport(file, write) {
   await write(PENDING, file);

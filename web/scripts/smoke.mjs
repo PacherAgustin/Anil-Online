@@ -356,6 +356,49 @@ async function appSession(context, query, t0, upload, backupPath) {
     const b1 = await waitBoots(from);
     const mode = logs.some((l) => l.includes("Modo: app de la pantalla de inicio"));
     checks.push(`${bring0 && !bring1 && mode && n1.startsWith("✅") && b1 === "2" ? "✅" : "❌"} app: «Traer mis partidas de Safari» (botón ${bring0 ? "sí" : "no"} → ${bring1 ? "sigue" : "se va"} · Arranques: ${b1})`);
+    // Botón «💾 Partidas guardadas» (pedido del usuario), antes de jugar. La partida guarda los arranques en cada
+    // arranque: ahora tiene 2. 1) Exportar → .zip con la partida. 2) Importar el .zip de antes (1 arranque) →
+    // al jugar tiene que decir "Arranques: 2" (sin importar diría 3). 3) Importarlo otra vez y «↩ Volver a las
+    // partidas de antes» → vuelve la de 2 arranques → "Arranques: 3" (sin volver diría 2).
+    try {
+      page.on("dialog", (d) => d.accept()); // «¿Poner las partidas…?» → Aceptar
+      const openPanel = async () => {
+        await page.reload();
+        await waitStart();
+        await page.click("#savespanel summary");
+        await page.waitForFunction(() => /archivo\(s\) de partidas|No se pudieron/.test(document.getElementById("savesinfo").textContent), null, { timeout: 30000 });
+      };
+      const imported = async (sel, how) => {
+        await page.evaluate(() => (document.getElementById("savesmsg").textContent = ""));
+        await how(sel);
+        await page.waitForFunction(() => /✅|❌|recargar/.test(document.getElementById("savesmsg").textContent), null, { timeout: 30000 });
+        return (await page.textContent("#savesmsg")).trim();
+      };
+      await openPanel();
+      const panel = !(await page.isHidden("#savespanel"));
+      const dl = page.waitForEvent("download", { timeout: 30000 });
+      await page.click("#saveexport");
+      const d = await dl;
+      const path = join(tmpdir(), "panel-" + d.suggestedFilename());
+      await d.saveAs(path);
+      const list = execFileSync("unzip", ["-l", path]).toString();
+      const exported = /anil-respaldo\.json/.test(list) && /PruebaAnil\.rxdata/.test(list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(d.suggestedFilename());
+      const m1 = await imported("#saveimportfile", (sel) => page.setInputFiles(sel, backupPath));
+      const undo1 = await page.waitForSelector("#saveundo:not([hidden])", { timeout: 15000 }).then(() => true, () => false);
+      let from2 = logs.length;
+      await page.click("#start");
+      const b2 = await waitBoots(from2);
+      checks.push(`${panel && exported && m1.startsWith("✅") && undo1 && b2 === "2" ? "✅" : "❌"} partidas: exportar e importar un .zip antes de jugar (botón ${panel ? "sí" : "no"} · exportado ${exported ? d.suggestedFilename() : "MAL"} · importado «${m1}» · ↩ ${undo1 ? "sí" : "no"} · Arranques: ${b2})`);
+      await openPanel();
+      const m2 = await imported("#saveimportfile", (sel) => page.setInputFiles(sel, backupPath));
+      const m3 = await imported("#saveundo", (sel) => page.click(sel));
+      from2 = logs.length;
+      await page.click("#start");
+      const b3 = await waitBoots(from2);
+      checks.push(`${m2.startsWith("✅") && m3.startsWith("✅") && b3 === "3" ? "✅" : "❌"} partidas: «↩ Volver a las partidas de antes de importar» (${m3} · Arranques: ${b3})`);
+    } catch (e) {
+      checks.push("❌ partidas: exportar / importar: " + String(e.message || e).split("\n")[0]);
+    }
   } catch (e) {
     checks.push("❌ app: " + String(e.message || e).split("\n")[0]);
   } finally {

@@ -2,6 +2,11 @@ html, body.play { height: 100%; overflow: hidden; background: #000; touch-action
 canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: #000; }
 #overlay { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px; background: rgba(5, 8, 22, 0.94); text-align: center; }
 #overlay .btn { max-width: 340px; }
+/* Si no entra (teléfono horizontal con los paneles abiertos) se desplaza en vez de cortarse; si entra, queda centrado
+   igual que antes (los pseudo-elementos con margen automático reparten el espacio libre arriba y abajo) */
+#overlay { justify-content: flex-start; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#overlay::before, #overlay::after { content: ""; margin: auto; }
+#overlay > * { flex-shrink: 0; }
 #status { white-space: pre-line; max-width: 600px; }
 #progress { width: 100%; max-width: 340px; height: 8px; border-radius: 4px; background: #1d2448; overflow: hidden; }
 #bar { width: 0; height: 100%; background: var(--acc); transition: width .15s; }
@@ -63,3 +68,12 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #labpanel .labrow { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; }
 #labpanel select { font-size: 14px; padding: 4px; border-radius: 6px; }
 #labpanel .btn { margin-top: 4px; font-size: 13px; padding: 6px 10px; }
+/* Partidas guardadas: exportar / importar (.zip), antes de jugar (pedido del usuario) */
+#savespanel { width: 100%; max-width: 420px; text-align: left; font-size: 13px; background: #ffffff0d; border: 1px solid #ffffff33; border-radius: 10px; padding: 6px 10px; overflow-y: auto; max-height: 45vh; }
+#savespanel summary { cursor: pointer; font-weight: 600; }
+#savespanel .btn { margin: 6px 0; font-size: 14px; padding: 9px 10px; max-width: none; }
+#savespanel label.btn { cursor: pointer; }
+#savespanel .btn:disabled { opacity: .45; }
+#savesinfo { margin-top: 6px; white-space: pre-line; }
+#savesmsg { white-space: pre-line; font-size: 13px; }
+#savesmsg:empty { display: none; }

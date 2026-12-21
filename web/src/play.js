@@ -5,7 +5,7 @@ import { getBuildInfo, short } from "./build-info.js";
 import { installLog, openLog } from "./log.js";
 import { restoreSaves, startSaveSync } from "./save-sync.js";
 import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
-import { listSaveFiles, readBackup, applyBackup, takePendingImport } from "./backup.js";
+import { listSaveFiles, readBackup, applyBackup, takePendingImport, buildBackup, shareOrDownload, rememberBackup, lastBackup, previousBackup, savePendingImport } from "./backup.js";
 import { isStandalone } from "./app-mode.js";
 import { LAB_DIR, labKey, labRoot } from "./lab.js";
 import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
@@ -658,6 +658,139 @@ async function applyPendingImport() {
   }
 }
 
+// ---------- 8b. Partidas guardadas: exportar / importar un .zip (pedido del usuario) ----------
+// Un botón antes de jugar, «💾 Partidas guardadas» (no en la barra de arriba: el usuario pidió sacar de ahí
+// «Respaldar» e «Importar»). Exportar arma un .zip con la carpeta de partidas (OPFS `saves/`) y abre la hoja de
+// compartir de iOS («Guardar en Archivos»); si el navegador no comparte archivos, se descarga. Importar elige un
+// .zip, pide confirmación y escribe esos archivos en `saves/`; antes guarda las partidas de ahora en
+// `respaldo-previo.zip`, que «↩ Volver a las partidas de antes de importar» vuelve a poner. Los archivos se copian
+// tal cual: no cambia el formato de las partidas. Sirve el .zip de «Guardar mis partidas en Archivos» del Inicio
+// y el de la página original (mismas rutas `saves/…`).
+let exportReady = null; // .zip armado al abrir el panel: Safari exige compartir enseguida después del toque
+let exportBuilding = null;
+let engineStarted = false; // después de «▶ Jugar» los archivos que abrió el motor quedan bloqueados para escribir
+
+const fmtSize = (b) => (b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1).replace(".", ",")} MB`);
+const fmtWhen = (iso) => new Date(iso).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
+
+function savesMsg(text) {
+  $("savesmsg").textContent = text;
+}
+
+function prepareExport() {
+  exportReady = null;
+  const p = (exportBuilding = buildBackup(currentTitle).then(
+    (b) => {
+      if (exportBuilding === p) exportReady = b;
+      return b;
+    },
+    (e) => {
+      console.warn("No se pudieron leer las partidas:", e?.message || e);
+      return null;
+    },
+  ));
+  return p;
+}
+
+async function refreshSavesPanel() {
+  const built = await prepareExport();
+  const last = lastBackup();
+  const lines = [];
+  if (!built) lines.push("No se pudieron leer las partidas.");
+  else if (!built.count) lines.push("Todavía no hay partidas guardadas (guardá desde el menú del juego).");
+  else lines.push(`${built.count} archivo(s) de partidas · ${fmtSize(built.bytes)}`);
+  if (last?.at) lines.push(`Último .zip exportado: ${fmtWhen(last.at)}`);
+  $("savesinfo").textContent = lines.join("\n");
+  $("saveexport").disabled = !built?.count;
+  $("saveundo").hidden = !(await previousBackup());
+}
+
+async function exportSaves() {
+  let built = exportReady;
+  if (!built) {
+    savesMsg("Armando el .zip…");
+    built = await (exportBuilding || prepareExport());
+  }
+  if (!built?.count) return savesMsg("No hay partidas para exportar.");
+  try {
+    const how = await shareOrDownload(built.file);
+    if (how === "cancel") return savesMsg("Cancelado.");
+    rememberBackup({ name: built.file.name, files: built.count });
+    console.log(`Partidas exportadas: ${built.file.name} · ${built.count} archivo(s) · ${fmtSize(built.bytes)} (${how === "share" ? "compartido" : "descargado"})`);
+    savesMsg(how === "share" ? `✅ Listo: ${built.file.name}` : `✅ Descargado: ${built.file.name}`);
+    refreshSavesPanel();
+  } catch (e) {
+    if (e?.name === "NotAllowedError") return savesMsg("El .zip ya está listo: tocá «📤 Exportar» otra vez.");
+    console.error("No se pudo exportar:", e);
+    savesMsg("❌ No se pudo compartir: " + (e?.message || e));
+  }
+}
+
+// Escribe el respaldo en saves/. Si el motor ya arrancó (pantalla de error: sus archivos quedan bloqueados para
+// escribir), no escribe nada ahora: lo deja pendiente y recarga la página, y se aplica al abrir, antes del motor.
+async function importSaves(file, { undo = false } = {}) {
+  requestPersist("importar partidas");
+  savesMsg("Leyendo el .zip…");
+  let backup;
+  try {
+    backup = await readBackup(file);
+  } catch (e) {
+    console.error(e);
+    return savesMsg("❌ " + (e?.message || e));
+  }
+  const when = backup.manifest?.created ? fmtWhen(backup.manifest.created) : "";
+  const what = undo ? "las partidas de antes de la última importación" : `las partidas de «${file.name}»`;
+  const ok = confirm(
+    `¿Poner ${what}${when ? ` (del ${when})` : ""}?\n` +
+      `${backup.entries.length} archivo(s): reemplazan a los que tengan el mismo nombre.\n` +
+      "Las partidas de ahora quedan en una copia: «↩ Volver a las partidas de antes de importar» las vuelve a poner.",
+  );
+  if (!ok) return savesMsg("Cancelado: no se cambió nada.");
+  console.log(`${undo ? "Volver a las partidas de antes" : "Importar partidas"}: ${file.name} · ${backup.entries.length} archivo(s)${when ? " · creado " + when : ""}`);
+  if (engineStarted) {
+    try {
+      await savePendingImport(file, opfsWrite);
+      console.log("El motor ya arrancó: las partidas se ponen al recargar la página");
+      savesMsg("Se aplica al recargar la página…");
+      setTimeout(() => location.reload(), 600);
+    } catch (e) {
+      console.error("No se pudo importar:", e);
+      savesMsg("❌ No se pudieron importar las partidas: " + (e?.message || e));
+    }
+    return;
+  }
+  try {
+    const n = await applyBackup(backup, opfsWrite);
+    console.log(`Partidas importadas: ${n} archivo(s)`);
+    $("bring").hidden = true;
+    savesMsg(undo ? `✅ Volvieron las partidas de antes (${n} archivo(s)).` : `✅ Partidas importadas (${n} archivo(s)). Ya podés jugar.`);
+  } catch (e) {
+    console.error("No se pudo importar:", e);
+    savesMsg("❌ No se pudieron importar las partidas: " + (e?.message || e));
+  }
+  refreshSavesPanel();
+}
+
+function setupSavesPanel() {
+  if (!USE_OPFS) return; // las partidas del motor sin hilos están en IndexedDB
+  const panel = $("savespanel");
+  panel.hidden = false;
+  panel.addEventListener("toggle", () => {
+    if (panel.open) refreshSavesPanel();
+  });
+  $("saveexport").onclick = exportSaves;
+  $("saveimportfile").onchange = () => {
+    const f = $("saveimportfile").files?.[0];
+    $("saveimportfile").value = "";
+    if (f) importSaves(f);
+  };
+  $("saveundo").onclick = async () => {
+    const prev = await previousBackup();
+    if (!prev) return savesMsg("No hay una copia de antes de importar.");
+    importSaves(prev, { undo: true });
+  };
+}
+
 // ---------- Principal ----------
 async function main() {
   if (!ensureIsolation()) return;
@@ -669,6 +802,7 @@ async function main() {
   console.log(`Sitio ${short(info.site_commit)} · mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
   await applyPendingImport();
   await setupSavesUi();
+  setupSavesPanel();
 
   let game = null;
   if (USER_GAME) {
@@ -872,6 +1006,7 @@ async function main() {
       console.warn("Laboratorio: no se pudo reescribir el script de compatibilidad:", e);
     }
     console.log("Laboratorio: " + describeLabOptions(LAB));
+    engineStarted = true;
     $("overlay").hidden = true;
     $("notice").hidden = true;
     startLoading();

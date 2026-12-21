@@ -33,6 +33,15 @@
       <label class="btn secondary" id="bring" hidden>📥 Traer mis partidas de Safari<input type="file" id="bringfile" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
       <a class="btn secondary" id="back" href="./">Volver</a>
       <div id="saveinfo" class="muted"></div>
+      <!-- Partidas guardadas: exportar e importar un .zip (pedido del usuario). Solo antes de jugar, no en la barra -->
+      <details id="savespanel" hidden>
+        <summary>💾 Partidas guardadas: exportar / importar (.zip)</summary>
+        <div id="savesinfo" class="muted"></div>
+        <button class="btn" id="saveexport" type="button">📤 Exportar mis partidas (.zip)</button>
+        <label class="btn secondary" id="saveimport">📥 Importar partidas desde un .zip<input type="file" id="saveimportfile" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
+        <button class="btn secondary" id="saveundo" type="button" hidden>↩ Volver a las partidas de antes de importar</button>
+        <div id="savesmsg"></div>
+      </details>
     </div>
 
     <div id="topbar">
