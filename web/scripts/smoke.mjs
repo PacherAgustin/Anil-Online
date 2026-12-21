@@ -103,13 +103,16 @@ async function session(context, query, t0, label, upload) {
     const status = await page.textContent("#status");
     if (status.startsWith("❌")) throw new Error(status);
     // Etapa 5: el indicador de carga solo muestra «Cargando.» → «Cargando..» → «Cargando...»; se anota todo lo que
-    // muestra (el observador se instala antes del toque: en el CI la carga del juego de prueba dura ~3 s).
-    await page.evaluate(() => {
-      const el = document.getElementById("loading");
-      const seen = (window.__loadingSeen = []);
-      const note = () => !el.hidden && seen[seen.length - 1] !== el.innerText.trim() && seen.push(el.innerText.trim());
-      new MutationObserver(note).observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
-    });
+    // muestra (el observador se instala antes del toque: en el CI la carga del juego de prueba dura ~3 s). Se vuelve
+    // a instalar si la página se recarga por la traba de OPFS (si no, quedaba en «0 cambios»).
+    const watchLoading = () =>
+      page.evaluate(() => {
+        const el = document.getElementById("loading");
+        const seen = (window.__loadingSeen = []);
+        const note = () => !el.hidden && seen[seen.length - 1] !== el.innerText.trim() && seen.push(el.innerText.trim());
+        new MutationObserver(note).observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
+      });
+    await watchLoading();
     await page.click("#start");
     const stop = (l) => l.includes("[juego] FPS") || /Failed to initialize webgl|El motor no pudo|❌|se trabó al montar/.test(l);
     for (let i = 0; i < 240 && !logs.some(stop); i++) await page.waitForTimeout(500);
@@ -122,6 +125,7 @@ async function session(context, query, t0, label, upload) {
       const after = () => logs.slice(from);
       await page.reload();
       await page.waitForFunction(() => !document.getElementById("start").hidden, null, { timeout: 240000, polling: 500 });
+      await watchLoading();
       await page.click("#start");
       for (let i = 0; i < 240 && !after().some(stop); i++) await page.waitForTimeout(500);
       if (!after().some((l) => l.includes("[juego] FPS"))) mountStall = null;

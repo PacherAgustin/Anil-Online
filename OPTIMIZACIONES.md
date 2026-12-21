@@ -606,8 +606,10 @@ Celeste con un equipo de 6 (uno envenenado y otro con 3 PS), 38 especies captura
   correr con las mismas rutas y el mismo log que el «después».
 
 - La prueba automática «pantalla de carga» falla a veces (0 cambios vistos) **también con todo apagado**
-  (`SMOKE_LAB=gc:full,img:0,pre:0`: 0, 10 y 8 cambios en 3 corridas): es de la prueba en una máquina cargada, no
-  de las optimizaciones. Se deja como está.
+  (`SMOKE_LAB=gc:full,img:0,pre:0`: 0, 10 y 8 cambios en 3 corridas): es de la prueba, no de las optimizaciones.
+  **Causa encontrada (versión 1.0)**: pasaba cuando el montaje de OPFS se trababa y la prueba recargaba la página
+  (⚠️ «el vigía avisó y al recargar arrancó»): el observador de la pantalla de carga quedaba en la página de antes.
+  Arreglado en `smoke.mjs` (se vuelve a instalar después de recargar).
 - Localmente no se puede correr WebKit (el navegador de Playwright no está instalado y no se puede bajar) ni el motor
   sin hilos (no se compiló, para ahorrar tiempo): esos casos los corre el CI cuando Actions esté activo.
 

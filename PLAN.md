@@ -66,8 +66,9 @@
 >
 > **Al empezar cada sesión: leer este archivo completo primero.**
 > Estado actual: **Etapa 5 (retoques finales) cerrada el 20-dic-2026** (el usuario: «se ve bien»; «se ve bien la
-> pantalla de carga»). **Las 5 etapas del plan están terminadas.** Barra de arriba solo con la ✕ y los FPS; el log
-> se abre manteniendo apretados los FPS 2 s; carga con «Cargando.» «Cargando..» «Cargando...». Ver «Etapa 5 —
+> pantalla de carga»). **Las 5 etapas del plan están terminadas.** (En el laboratorio, desde la versión 1.0: barra
+> de arriba solo con «Emulador» y los FPS, y el log en el menú «Emulador»; ver arriba.) Carga con «Cargando.»
+> «Cargando..» «Cargando...». Ver «Etapa 5 —
 > hecho» (sección 5) y la sección 6 (qué queda, solo si el usuario lo pide).
 > URL: **https://pacheragustin.github.io/Anil-web/** → «🎮 Mi juego».
 
