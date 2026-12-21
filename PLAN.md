@@ -4,11 +4,29 @@
 > rendimiento. URL: **https://pacheragustin.github.io/anil-web-lab/** (el original, que no se toca:
 > https://pacheragustin.github.io/Anil-web/). Todo lo que guarda lleva el prefijo «lab» (carpeta `lab/` de OPFS,
 > `lab-…` en IndexedDB/localStorage, service worker `lab-coi-serviceworker.min.js`): no toca el juego ni las
-> partidas del original, que está en el mismo dominio. Cartel «LAB» visible y botón «Log» visible arriba.
+> partidas del original, que está en el mismo dominio. Cartel «LAB» en el Inicio (en el juego ya no: ver abajo,
+> versión 1.0).
 > **Modo autónomo** (solo en este repositorio, reemplaza la regla 1 «una etapa por vez»): se trabaja de corrido
 > y se anota cada decisión y cada experimento (hipótesis, cambio, medición antes/después, conservado o
 > descartado) en [OPTIMIZACIONES.md](OPTIMIZACIONES.md). Experimentos en ramas `claude/**`; a `main` solo pasa lo
-> que midió mejor y no rompió la prueba automática. Tag `lab-base` = preparación sin optimizaciones.
+> que midió mejor y no rompió la prueba automática. Tag `lab-base` = preparación sin optimizaciones (commit
+> `2d01de8`; el tag no se pudo crear desde la sesión, es opcional).
+>
+> **VERSIÓN 1.0 (ESTABLE) — 21-dic-2026** (pedido del usuario: «Convierte esta versión del emulador en la versión
+> final estable»). `web/src/version.js` (`Añil Web LAB 1.0 (estable)`, también `package.json` 1.0.0); se ve en el
+> menú «Emulador», en el Inicio («Versión») y en el log (`Versión: …`). Es la versión de referencia: de acá en
+> adelante, cambios solo si el usuario los pide. Con esta versión, también pedido por el usuario:
+> - **Mientras se juega, arriba solo el botón «Emulador» y los FPS**: sin el cartel «LAB», sin el botón «Log» y
+>   **sin la ✕** (el botón «Emulador» está donde estaba la ✕, arriba a la izquierda, con los FPS al lado).
+> - **Menú «Emulador»** (`#emumenu`, `web/play.html` / `web/src/play.js` / `web/src/play.css`): «📋 Log» (el panel de
+>   siempre, con «Actualizar», «Copiar log» y «Cerrar»), la versión (página, commit del sitio y fecha, mkxp-z,
+>   RetroArch y motor), «🏠 Ir al menú principal» (al Inicio; con el juego andando pregunta antes, porque lo que no
+>   se guardó en el juego se pierde) y «Cerrar» (o tocar afuera del cuadro). El juego no se pausa con el menú
+>   abierto (como el panel del log). **Mantener apretados los FPS ya no abre nada.** Con un error de carga el log
+>   sigue abriéndose con «📋 Ver el log» y desde los avisos.
+> - Prueba automática: barra solo con «Emulador» (arriba a la izquierda) y FPS; el menú abre y cierra («Cerrar» y
+>   tocar afuera); «📋 Log» abre el log y «Copiar log» copia; la versión dice «1.0 (estable)», el sitio y RetroArch;
+>   mantener los FPS 2,5 s no abre nada; «🏠 Ir al menú principal» pregunta (Cancelar se queda) y va al Inicio.
 >
 > **Estado del laboratorio (21-dic-2026): rondas 1 a 5** (la 3, con logs del iPhone: arreglo de `tiles` para los
 > tiles de eventos, oscuridad del Túnel Roca ~2 veces más rápida con `oscuro=1`, y más detalle en los tirones; la 4,

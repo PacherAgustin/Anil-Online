@@ -45,11 +45,20 @@
     </div>
 
     <div id="topbar">
-      <!-- FPS al lado de la ✕ (pedido del usuario), en verde suave -->
-      <span class="tleft"><a href="./">✕</a><span id="fps"></span></span>
-      <!-- LABORATORIO: cartel «LAB» y botón «Log» visible para copiar y pegar el log, como antes de la Etapa 5
-           (pedido del usuario). Mantener apretado el contador de FPS ~2 s también abre el log. -->
-      <span class="tbtns"><span id="labtag">LAB</span><button id="logbtn">Log</button></span>
+      <!-- Arriba a la izquierda, donde estaba la ✕: el botón «Emulador» y al lado los FPS (pedido del usuario). Nada
+           más mientras se juega: sin el cartel «LAB» ni el botón «Log» (están adentro del menú). -->
+      <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span></span>
+    </div>
+
+    <!-- Menú «Emulador»: el log (con «Copiar log»), la versión, ir al menú principal y cerrar -->
+    <div id="emumenu" hidden>
+      <div class="emubox" role="dialog" aria-label="Emulador">
+        <div class="emutitle">Emulador</div>
+        <button id="emulog" type="button">📋 Log</button>
+        <pre id="emuversion">Versión: cargando…</pre>
+        <button id="emuhome" type="button">🏠 Ir al menú principal</button>
+        <button id="emuclose" type="button">Cerrar</button>
+      </div>
     </div>
 
     <div id="pad" hidden>

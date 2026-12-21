@@ -645,6 +645,9 @@ Celeste con un equipo de 6 (uno envenenado y otro con 3 PS), 38 especies captura
 - Ronda 5: `rutas` solo recuerda nombres relativos bajo `Graphics/` y `Audio/` y se olvida ante cualquier escritura
   (diferencia aceptada: si un plugin pidiera una imagen mientras la está escribiendo, entre abrir el archivo y
   escribir el primer byte, se recordaría «no existe» hasta la próxima escritura; no pasa en Añil).
+- Versión 1.0 (estable, pedido del usuario): el cartel «LAB» y el botón «Log» de la barra de arriba (que pedía la
+  preparación del laboratorio) pasan a estar adentro del menú «Emulador» (el log) o solo en el Inicio (el cartel):
+  el usuario quiere la pantalla limpia mientras juega. Los interruptores siguen igual, con sus valores por defecto.
 - Ronda 5: el arreglo del sonido no lleva interruptor (es un arreglo, no cambia el sonido) y anota en el log cada
   vez que el navegador suspende el sonido y cada vez que se reanuda.
 

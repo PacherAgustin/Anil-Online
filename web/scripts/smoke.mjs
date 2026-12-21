@@ -160,10 +160,11 @@ async function session(context, query, t0, label, upload) {
       const size = (sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().width || 0);
       return {
         extra: ["#actions .run", "#backup", "#importbtn"].filter((sel) => document.querySelector(sel)),
-        // LABORATORIO: la barra de arriba tiene la ✕, los FPS, el cartel «LAB» y el botón «Log» visible (sin variante ni memoria)
-        topbar: ["#variant", "#mem"].filter((sel) => document.querySelector(sel)),
-        labtag: document.getElementById("labtag")?.textContent.trim() || "",
-        logbtn: Math.round(document.getElementById("logbtn")?.getBoundingClientRect().width || 0),
+        // La barra de arriba tiene solo el botón «Emulador» (arriba a la izquierda, donde estaba la ✕) y los FPS:
+        // sin la ✕, el cartel «LAB», el botón «Log», la variante ni la memoria (pedido del usuario)
+        topbar: ["#variant", "#mem", "#labtag", "#logbtn", '#topbar a[href="./"]'].filter((sel) => document.querySelector(sel)),
+        emubtn: Math.round(document.getElementById("emubtn")?.getBoundingClientRect().width || 0),
+        emuLeft: Math.round(document.getElementById("emubtn")?.getBoundingClientRect().left ?? 999),
         topText: document.getElementById("topbar").innerText.replace(/\s+/g, " ").trim(),
         a: size("#actions .a"),
         b: size("#actions .b"),
@@ -228,39 +229,71 @@ async function session(context, query, t0, label, upload) {
     } catch (e) {
       audio = { n: -1, error: e.message.split("\n")[0] };
     }
-    // Panel de Log: "Copiar log" tiene que confirmar la copia (el usuario manda el log desde el iPhone).
-    // LABORATORIO: se abre con el botón «Log» visible (como antes de la Etapa 5) y también manteniendo apretado el
-    // contador de FPS ~2 s (un toque corto no).
+    // Menú «Emulador» (pedido del usuario): el botón de arriba a la izquierda lo abre; «Cerrar» o tocar afuera lo
+    // cierran; adentro, «📋 Log» abre el panel del log ("Copiar log" tiene que confirmar la copia: el usuario manda
+    // el log desde el iPhone) y se ve la versión. Mantener apretados los FPS ya no abre nada.
     let copy = "?";
     let hidden = "?";
     let button = "?";
+    let menu = "?";
+    let version = "";
     try {
-      await page.click("#logbtn");
+      await page.click("#emubtn");
       await page.waitForTimeout(300);
-      button = (await page.isVisible("#log")) ? "OK" : "el botón «Log» no abrió el panel";
+      const open1 = await page.isVisible("#emumenu");
+      version = ((await page.textContent("#emuversion")) || "").replace(/\s+/g, " ").trim();
+      await page.click("#emuclose");
+      await page.waitForTimeout(300);
+      const closed1 = await page.isHidden("#emumenu");
+      await page.click("#emubtn");
+      await page.waitForTimeout(300);
+      await page.click("#emumenu", { position: { x: 4, y: 4 } }); // afuera del cuadro
+      await page.waitForTimeout(300);
+      const closed2 = await page.isHidden("#emumenu");
+      menu = open1 && closed1 && closed2 ? "OK" : `abre ${open1 ? "sí" : "NO"} · «Cerrar» ${closed1 ? "cierra" : "NO cierra"} · tocar afuera ${closed2 ? "cierra" : "NO cierra"}`;
+      await page.click("#emubtn");
+      await page.waitForTimeout(300);
+      await page.click("#emulog");
+      await page.waitForTimeout(300);
+      button = (await page.isVisible("#log")) && (await page.isHidden("#emumenu")) ? "OK" : "«📋 Log» no abrió el panel";
       await page.click("#logclose");
       await page.waitForTimeout(300);
       await page.dispatchEvent("#fps", "pointerdown");
+      await page.waitForTimeout(2500);
+      await page.dispatchEvent("#fps", "pointerup");
       await page.waitForTimeout(300);
-      await page.dispatchEvent("#fps", "pointerup");
-      await page.waitForTimeout(2200);
-      const afterTap = await page.isHidden("#log");
-      await page.dispatchEvent("#fps", "pointerdown");
-      await page.waitForTimeout(1200);
-      const at1s = await page.isHidden("#log");
-      await page.waitForTimeout(1300);
-      const at2s = await page.isVisible("#log");
-      await page.dispatchEvent("#fps", "pointerup");
-      hidden = afterTap && at1s && at2s ? "OK" : `toque corto ${afterTap ? "no abre" : "ABRE"} · 1,2 s ${at1s ? "cerrado" : "ABIERTO"} · 2,5 s ${at2s ? "abierto" : "CERRADO"}`;
+      hidden = (await page.isHidden("#log")) && (await page.isHidden("#emumenu")) ? "OK" : "ABRIÓ algo";
+      await page.click("#emubtn");
+      await page.waitForTimeout(300);
+      await page.click("#emulog");
+      await page.waitForTimeout(300);
       await page.click("#logcopy");
       await page.waitForTimeout(500);
       copy = (await page.textContent("#logcopy")).trim();
+      await page.click("#logclose");
     } catch (e) {
       copy = "error: " + e.message.split("\n")[0];
     }
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
     const loadingSeen = await page.evaluate(() => window.__loadingSeen || []);
-    return { st, copy, hidden, button, loadingSeen, backup, mountStall, fps, ui, audio, logs: logs.join("\n") };
+    // «🏠 Ir al menú principal» (lo último: se va de la página): con el juego andando pregunta; «Cancelar» se queda
+    // y «Aceptar» va al Inicio.
+    let home = "?";
+    try {
+      await page.click("#emubtn");
+      await page.waitForTimeout(300);
+      page.once("dialog", (d) => d.dismiss());
+      await page.click("#emuhome");
+      await page.waitForTimeout(800);
+      const stayed = page.url().includes("play.html");
+      page.once("dialog", (d) => d.accept());
+      await Promise.all([page.waitForURL((u) => !u.pathname.endsWith("play.html"), { timeout: 15000 }), page.click("#emuhome")]);
+      const url = new URL(page.url());
+      home = stayed && /\/(index\.html)?$/.test(url.pathname) ? "OK" : `${stayed ? "preguntó" : "se fue sin preguntar"} · fue a ${url.pathname}`;
+    } catch (e) {
+      home = "error: " + e.message.split("\n")[0];
+    }
+    return { st, copy, hidden, button, menu, version, home, loadingSeen, backup, mountStall, fps, ui, audio, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -494,8 +527,11 @@ for (const [bname, btype, query, upload] of CASES) {
     const loadBad = a.loadingSeen.filter((t) => !/^Cargando\.{1,3}$/.test(t));
     const loadOrder = a.loadingSeen.every((t, i) => !i || t.length === (a.loadingSeen[i - 1].length === 11 ? 9 : a.loadingSeen[i - 1].length + 1));
     checks.push(`${a.loadingSeen.length && !loadBad.length && loadOrder ? "✅" : "❌"} pantalla de carga: solo «Cargando.» «Cargando..» «Cargando...» en orden (${a.loadingSeen.length} cambios${loadBad.length ? " · otros textos: " + loadBad.slice(0, 3).join(" | ") : ""}${loadOrder ? "" : " · fuera de orden"})`);
-    checks.push(`${a.button === "OK" ? "✅" : "❌"} botón «Log» visible: abre el panel del log (${a.button})`);
-    checks.push(`${a.hidden === "OK" ? "✅" : "❌"} log también manteniendo apretados los FPS 2 s (${a.hidden})`);
+    checks.push(`${a.menu === "OK" ? "✅" : "❌"} menú «Emulador»: se abre con el botón y se cierra con «Cerrar» o tocando afuera (${a.menu})`);
+    checks.push(`${a.button === "OK" ? "✅" : "❌"} menú «Emulador» → «📋 Log» abre el panel del log (${a.button})`);
+    checks.push(`${/Versión: .*1\.0 \(estable\)/.test(a.version) && /Sitio \S+/.test(a.version) && /RetroArch \S+/.test(a.version) ? "✅" : "❌"} menú «Emulador»: versión («${a.version}»)`);
+    checks.push(`${a.home === "OK" ? "✅" : "❌"} menú «Emulador» → «🏠 Ir al menú principal»: con el juego andando pregunta y va al Inicio (${a.home})`);
+    checks.push(`${a.hidden === "OK" ? "✅" : "❌"} mantener apretados los FPS 2,5 s no abre nada (${a.hidden})`);
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
     const au = a.audio || { n: 0 };
     checks.push(
@@ -508,7 +544,7 @@ for (const [bname, btype, query, upload] of CASES) {
         `${au.frozen === au.n && au.unfrozen === 0 && /^(running,?)+$/.test(au.after2 || "") ? "✅" : "❌"} sonido «running» con el reloj parado: se detecta al volver y un toque lo reinicia (parados ${au.frozen} → ${au.unfrozen}; ${au.after2})`,
       );
     }
-    checks.push(`${!a.ui.topbar.length && a.ui.labtag === "LAB" && a.ui.logbtn > 0 ? "✅" : "❌"} barra de arriba: ✕, FPS, cartel «LAB» y botón «Log» («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
+    checks.push(`${!a.ui.topbar.length && a.ui.emubtn > 0 && a.ui.emuLeft < 40 && /^Emulador( \d+ FPS)?/.test(a.ui.topText) ? "✅" : "❌"} barra de arriba: solo «Emulador» arriba a la izquierda (donde estaba la ✕) y los FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR AnilWeb::NoNetworkError/.test(a.logs) && /HTTPLite con rescue MKXPError: OK atrapado/.test(a.logs) ? "✅" : "❌"} HTTPLite falso (también lo atrapa \`rescue MKXPError\`)`);

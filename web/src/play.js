@@ -10,6 +10,7 @@ import { isStandalone } from "./app-mode.js";
 import { LAB_DIR, labKey, labRoot } from "./lab.js";
 import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
 import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./audio-resume.js";
+import { APP_LABEL } from "./version.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
 
@@ -80,21 +81,38 @@ function fail(msg, err) {
   throw new Error(msg);
 }
 
-// LABORATORIO: botón «Log» visible arriba a la derecha para copiar y pegar el log, como antes de la Etapa 5 (pedido
-// del usuario). También se abre manteniendo apretado el contador de FPS ~2 s (un toque corto no hace nada) y, con
-// un error, desde «📋 Ver el log» o el botón del aviso.
+// Menú «Emulador» (pedido del usuario): arriba a la izquierda, donde estaba la ✕, con los FPS al lado. Adentro:
+// «📋 Log» (el panel de siempre, con «Copiar log»), la versión, «🏠 Ir al menú principal» y «Cerrar» (o tocar afuera
+// del cuadro). Mientras se juega no se ve nada más: sin el cartel «LAB» ni el botón «Log». Los FPS ya no abren
+// nada al mantenerlos apretados. Con un error de carga el log también se abre desde «📋 Ver el log» o el aviso.
 $("logopen").onclick = openLog;
-$("logbtn").onclick = openLog;
-{
-  let timer = 0;
-  const cancel = () => clearTimeout(timer);
-  $("fps").addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    cancel();
-    timer = setTimeout(openLog, 2000);
-  });
-  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) $("fps").addEventListener(ev, cancel);
+const closeEmuMenu = () => ($("emumenu").hidden = true);
+$("emubtn").onclick = () => ($("emumenu").hidden = false);
+$("emuclose").onclick = closeEmuMenu;
+$("emumenu").addEventListener("click", (e) => e.target === $("emumenu") && closeEmuMenu());
+$("emulog").onclick = () => {
+  closeEmuMenu();
+  openLog();
+};
+$("emuhome").onclick = () => {
+  // Con el juego andando se pregunta: lo que no se guardó en el juego se pierde al salir
+  if (engineStarted && !confirm("¿Ir al menú principal?\nLo que no guardaste en el juego se pierde.")) return;
+  console.log("Menú del emulador: ir al menú principal");
+  location.href = "./";
+};
+
+// Versión en el menú «Emulador»: la de la página y la del motor (commits de build-info.json)
+function showVersion(info) {
+  const when = (iso) => new Date(iso).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
+  const lines = [`Versión: ${APP_LABEL}`];
+  if (info) {
+    lines.push(`Sitio ${short(info.site_commit)}${info.built_at ? " · " + when(info.built_at) : ""}`);
+    lines.push(`mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
+  }
+  lines.push(`Motor: ${THREADED ? "con hilos" : "sin hilos"}${USE_OPFS ? " + OPFS" : ""}${THREADED && LAB.nucleo === "rapido" ? " (rápido)" : ""}`);
+  $("emuversion").textContent = lines.join("\n");
 }
+showVersion(null); // hasta leer build-info.json
 
 // Evitar que el "back-forward cache" de Safari restaure una página a medio cargar
 addEventListener("pageshow", (ev) => ev.persisted && location.reload());
@@ -106,7 +124,7 @@ document.addEventListener("dblclick", (e) => outsideLog(e) && e.preventDefault()
 // eso viene de los eventos táctiles "nativos" (no alcanza con cancelar los de puntero). Sobre los
 // controles y la imagen del juego se cancelan touchstart/touchmove/touchend; los eventos de puntero
 // (que usa la cruceta y los botones) siguen llegando igual.
-const onGame = (e) => e.target?.closest?.("#pad, canvas.game, #fps");
+const onGame = (e) => e.target?.closest?.("#pad, canvas.game");
 for (const ev of ["touchstart", "touchmove", "touchend"]) {
   document.addEventListener(ev, (e) => onGame(e) && e.cancelable && e.preventDefault(), { passive: false });
 }
@@ -800,6 +818,8 @@ async function main() {
   const info = await getBuildInfo();
   if (!info) fail("No se encontró build-info.json (¿el sitio terminó de publicarse?).");
   console.log(`Sitio ${short(info.site_commit)} · mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
+  console.log(`Versión: ${APP_LABEL}`);
+  showVersion(info);
   await applyPendingImport();
   await setupSavesUi();
   setupSavesPanel();
