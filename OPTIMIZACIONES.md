@@ -79,11 +79,17 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 | `oscuro` | `0` (como antes) · `1` | círculos de luz de la oscuridad de los mapas oscuros (Túnel Roca) con las mismas llamadas a `fill_rect` pero sin rehacer las cuentas | `laboratorio oscuro=1: círculos de luz rápidos N (x ms c/u) …` |
 | `eventos` | `0` (como antes) · `1` | mapas con muchos eventos (Ciudad Celeste, Túnel Roca): sombras ocultas, huellas, escaleras laterales y personajes ocultos sin trabajo que no se ve (mismo resultado) | `laboratorio eventos=1: atajos con el mismo resultado …` al empezar; el tiempo en `mapa (ms de Ruby por cuadro)` |
 | `aleatorio` | `0` (como antes) · `1` | randomizer: el sorteo de movimientos de cada especie nueva con la lista ya armada (mismo sorteo, mismo movimiento) | `laboratorio aleatorio=…: movimientos al azar N (x ms c/u) …` (cada 10 s) |
+| `pokedex` | `0` (como antes) · `1` | página de datos de la Pokédex: las listas de cada especie sin recorrer la Pokédex miles de veces (mismas listas) | `laboratorio pokedex=1: listas de la página de datos N (x ms c/u)` |
+| `rutas` | `0` (como antes) · `1` | recordar qué imágenes y sonidos de `Graphics/` y `Audio/` existen (se olvida ante cualquier escritura) | `laboratorio rutas=1: imágenes y sonidos ya buscados N (sin ir al disco) …` |
+| `mochila` | `0` (como antes) · `1` | mochila: no volver a dibujar los paneles del equipo ni la lista de objetos que no cambiaron (mismo dibujo) | `laboratorio mochila=1: paneles del equipo sin volver a dibujar N …` |
+| `especies` | `0` (como el juego) · `1` | **cambio del juego pedido por el usuario**: randomizer con todas las especies de las generaciones elegidas desde el principio (legendarios y pseudolegendarios incluidos; mismos niveles) | `laboratorio especies=1: …` |
 | `nucleo` | `normal` (como antes) · `rapido` | motor con hilos con Ruby sin controles de límites de memoria (al recargar) | `Laboratorio: motor threaded-rapido` |
 | `banco` | `0` · `1` | banco de medición del juego de prueba (no hace nada en Añil) | `[lab] banco …` |
 
-Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · oscuro=1 · eventos=1 · aleatorio=1 · nucleo=normal ·
-banco=0**. «Como antes» (= original): `?lab=gc:full,img:0,pre:0,tiles:0,oscuro:0,eventos:0,aleatorio:0`.
+Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · oscuro=1 · eventos=1 · aleatorio=1 · pokedex=1 ·
+rutas=1 · mochila=1 · especies=1 · nucleo=normal · banco=0**. «Como antes» (= original):
+`?lab=gc:full,img:0,pre:0,tiles:0,oscuro:0,eventos:0,aleatorio:0,pokedex:0,rutas:0,mochila:0,especies:0`.
+El arreglo del sonido al volver de otra app (ronda 5) no tiene interruptor: es un arreglo.
 
 ## Experimentos
 
@@ -466,6 +472,126 @@ eso es comportamiento del juego y no se toca.
 - `Game_Event#update` (~40 µs por evento y por cuadro) es lógica del juego: movimiento, disparadores, procesos en
   paralelo. Saltear eventos lejanos cambiaría el comportamiento. No se toca.
 
+## Ronda 5 · Menús (Pokédex, mochila, equipo, resumen), randomizer completo y sonido al volver
+
+El usuario pasó un log de su partida del laboratorio en Ciudad Celeste (sitio `7b480bf`, valores por defecto) y pidió
+**no llevar nada al original todavía** («quiero dejar todo pulido primero»). Lo más lento del log, en el iPhone:
+
+| Dónde | iPhone (log del usuario) |
+|---|---|
+| Página de datos de la Pokédex: cambiar de especie | **2,4-3,6 s** (motor hasta 1 s) |
+| Mochila: cada movimiento del cursor | 150-316 ms (motor 50-145 ms, 14-21 imágenes nuevas) |
+| Abrir el equipo | ~600 ms (`PokemonPartyPanel.new` ×6 = 458-475 ms) |
+| Resumen: cambiar de página | 150-309 ms (~197 imágenes nuevas por página) |
+| Puertas repetidas de Monte Moon (11↔13) | 130-160 ms (`Game_Map#setup` 32-40, `load_data` 15-19, `Game_Event.new` ×61 22-30) |
+| Ciudad Celeste | Ruby 17,6 + motor 15,9 ms por cuadro (30-39 FPS) |
+
+Mediciones con Añil real en copias privadas dentro de la sesión (nunca en el repositorio ni en la página), Chromium
+de escritorio (2-3 veces más rápido que el iPhone), dentro del motor: un script privado abre cada menú en Ciudad
+Celeste con un equipo de 6 (uno envenenado y otro con 3 PS), 38 especies capturadas y 25 objetos, y mide cada paso
+(llamadas a `draw_text`, `blt`, `Bitmap.new`, búsquedas de archivos…). Cada atajo se verificó contra el original.
+
+### E22 · Página de datos de la Pokédex (`pokedex`)
+- **Hallazgo**: `pbGenerateDataLists` ([MUI] Pokedex Data Page) recorre las 1519 especies (con formas) y para cada una
+  llama hasta 3 veces a `display_species?`, cuya primera línea busca la especie recorriendo la Pokédex entera (1027
+  entradas): 4549 llamadas y **~880 ms por especie** en el escritorio (más `pbSortDataList`, que vuelve a recorrer la
+  Pokédex por cada especie de cada lista). Lo mismo en los filtros del submenú (`pbFilterDataList`).
+- **Cambio** (sección 16 h): mientras se arman las listas, las especies de la Pokédex se juntan una vez en una tabla
+  (solo si todas las entradas son tablas comunes con un símbolo en `:species`; si no, el original) y
+  `display_species?` mira la tabla en lugar de recorrer la lista; el resto del método es el original. `pbSortDataList`
+  usa la posición de la primera entrada de cada especie (el mismo resultado que el recorrido). Solo con la huella de
+  los 4 métodos de Añil.
+- **Medición**: armar las listas de una especie **867-916 → 117-155 ms**; la página de datos entera 919-1129 →
+  199-285 ms. Las 6 listas de 6 especies dieron **la misma huella** que el original (CATERPIE=425e7d3f,
+  METAPOD=b8ea4bc3, WEEDLE=1ddd985c, CHARMELEON=27132fb3, PIDGEY=183c5c3d, EEVEE=2de4477d).
+- **Resultado**: **conservado, por defecto `pokedex=1`**. Log: «laboratorio pokedex=1: listas de la página de datos N
+  (x ms c/u)».
+
+### E23 · Recordar qué imágenes y sonidos existen (`rutas`)
+- **Hallazgo**: `pbResolveBitmap` pregunta al disco por cada imagen (abre el archivo y lee un byte; con `.png` y
+  `.gif`) y `RTP.exists?`/`RTP.getPath` buscan cada sonido con 3 a 6 extensiones: **~5 ms por imagen** en el
+  escritorio. La mochila lo hacía 15 veces por movimiento del cursor (íconos de los 6 Pokémon, «Nv.», el objeto):
+  ~70 de los ~150 ms. Abrir el equipo, ~280 búsquedas (las Poké Balls de cada panel). Cada sonido (el del cursor
+  incluido) comprueba 4-6 archivos.
+- **Cambio** (sección 16 j): la respuesta para cada nombre relativo bajo `Graphics/` o `Audio/` se recuerda (la
+  misma que dio el disco; se devuelve una copia del texto, como el original). Se olvida todo si el juego abre un
+  archivo para escribir, borra, renombra, crea o borra una carpeta, guarda una imagen (`to_file`, `save_to_png`),
+  baja un archivo o monta otra carpeta. Solo con la huella de `pbResolveBitmap`, `pbTryString`, `pbGetFileChar`,
+  `canonicalize` y los 4 métodos de `RTP`.
+- **Medición**: movimiento del cursor de la mochila 136-160 → 76-85 ms; abrir el equipo 1261 → 570-585 ms;
+  cerrarlo 798 → 463-488 ms; cambiar de página del resumen 139-256 → 46-129 ms.
+- **Resultado**: **conservado, por defecto `rutas=1`**. Log: «laboratorio rutas=1: imágenes y sonidos ya buscados N
+  (sin ir al disco) · buscados en el disco M (x ms c/u) · ahorro estimado Y ms».
+
+### E24 · Mochila: no volver a dibujar lo que no cambió (`mochila`)
+- **Hallazgo**: en cada movimiento del cursor, la mochila vuelve a asignar los 6 Pokémon a sus paneles: cada panel
+  recarga el ícono (una imagen que se crea y se tira) y vuelve a escribir PS, nivel y género con contorno (~160
+  `draw_text`), aunque nada cambió. La lista de objetos se dibuja **dos veces** por movimiento (una al moverse el
+  cursor y otra en `pbRefresh`), igual las dos.
+- **Cambio** (sección 16 k): cada vez que un panel escribe su texto se anota lo que dibujó (PS, PS máximos, estado,
+  Pokérus, nivel, género, variocolor, huevo, anotación y su color, fuentes) y el ícono que cargó (archivo, tono del
+  súper variocolor, debilitado permanente). Si al reasignarlo es el mismo Pokémon y todo es igual, se hace lo mismo
+  menos recargar el ícono y reescribir el texto (el objeto equipado, la posición y la animación siguen como en el
+  original). Con Pokémon oscuro, ícono GIF animado o algo distinto, el original. La lista de objetos: si las filas
+  visibles (objeto, cantidad, registrado, favorito, nombre), el cursor, los colores, la fuente y el tamaño son los
+  de la última vez, no se vuelve a dibujar. Solo con la huella de 12 métodos de Añil.
+- **Medición**: movimiento del cursor (Ruby, con `rutas=1`) 76-85 → 52-71 ms (paneles) → **37-46 ms** (lista).
+  Comprobación píxel a píxel dentro del motor: después de 6 movimientos, de cambiar los PS del primero, de
+  devolverlos, de cambiar la cantidad de un objeto visible y de devolverla, cada panel (texto, ícono, origen, tono,
+  posición) y la lista quedaron **iguales a como los dibuja el original desde cero** (la huella de la lista cambió
+  con la cantidad y volvió al devolverla: la comparación sí detecta cambios).
+- **Resultado**: **conservado, por defecto `mochila=1`**. Log: «laboratorio mochila=1: paneles del equipo sin volver
+  a dibujar N · dibujados M · lista de objetos sin volver a dibujar K · dibujada L».
+
+### Resumen de la ronda 5 (escritorio, dentro del motor)
+
+| Paso | Antes | Después |
+|---|---|---|
+| Pokédex: listas de una especie | 867-916 ms | **117-155 ms** |
+| Pokédex: página de datos | 919-1129 ms | **199-285 ms** |
+| Mochila: mover el cursor (Ruby) | 141-155 ms | **37-46 ms** |
+| Mochila: abrir | 592 ms | 539 ms |
+| Equipo: abrir · cerrar | 1261-1542 · 736-798 ms | **570-585 · 463-488 ms** |
+| Resumen: cambiar de página | 139-256 ms | **46-129 ms** |
+
+### Medido y sin cambio
+- **Equipo al cerrarse**: el plugin de Repartir Experiencia vuelve a pegar su ícono en cada actualización del panel
+  (en cada cuadro del fundido) aunque no se haya borrado nada. Saltearlo podría cambiar el dibujo (pegar una imagen
+  con bordes semitransparentes sobre sí misma la oscurece): no se toca (~30 ms en todo el cierre).
+- **Ciudad Celeste**: `Scene_Map#update` 14,5 ms por cuadro en el escritorio = 112 personajes (~38 µs) + 112 eventos
+  (~36 µs) + ~1 ms; las barras de entrenadores, 0,3 ms. Lo recortable ya se hizo en la ronda 4 (`eventos`).
+- **Puertas repetidas** (`Game_Map#setup`, `Game_Event.new`): lógica del juego; no hay un atajo con el mismo
+  resultado que valga la pena.
+
+### Cambio del juego pedido por el usuario: randomizer con todas las especies (`especies`) — no es una optimización
+- **Pedido**: «estoy en randomizer de la gen 1 y 2, pero no aparecen legendarios ni pseudos, quiero que sea
+  literalmente randomizado … desde el primero hasta el último … pero que tengan el nivel bien hecho».
+- **Causa**: la regla «Randomizar progresivo» (encendida por defecto en el Modo Random de Añil) solo deja salir
+  especies con estadísticas base totales dentro de un rango según las medallas (0-1 medalla: hasta 400; 2: 440;
+  3: 480; 4: 520; 5: 560; 6: 600; 7+: 800, con mínimos desde 3 medallas). Medido: 2000 especies al azar con gen 1-2 y
+  0 medallas → 121 distintas, totales 200-400, **0 legendarios y 0 pseudolegendarios**.
+- **Cambio** (sección 16 i): con `especies=1`, al elegir la especie no se mira ese rango (`valid_bst?` da siempre sí,
+  y los encuentros fijos por ruta eligen entre todas en lugar de entre las de estadísticas parecidas). Se respetan las
+  generaciones elegidas (gen 1 y 2, o todas) y la lista negra del juego. **El nivel no cambia**: es el de cada ruta,
+  entrenador o regalo. Los movimientos siguen la regla del juego. Los iniciales no cambian. No cambia el formato de
+  la partida. Las rutas ya visitadas con encuentros fijos guardan la tabla que ya tenían (está en la partida y no
+  se toca); las nuevas salen de todas las especies.
+- **Medición**: 2000 especies con gen 1-2 y 0 medallas → **339 distintas, totales 200-734, 91 legendarios y 21
+  pseudolegendarios**.
+- **Resultado**: por defecto `especies=1` (pedido). `especies=0` = como el juego. También se puede apagar la regla
+  del juego al empezar una partida nueva («Configurar mis reglas» → «Randomizar progresivo»).
+
+### Arreglo: el sonido se cortaba al volver de otra app (pedido del usuario)
+- **Síntoma** (iPhone): al salir a otra app y volver, el juego seguía sin sonido ni música.
+- **Causa**: al salir, Safari suspende el `AudioContext` de la página; al volver, el motor (driver de audio de
+  RetroArch con AudioWorklet) pide `resume()` fuera de un toque, y Safari puede rechazarlo: queda mudo.
+- **Cambio** (`web/src/audio-resume.js`, sin interruptor: es un arreglo): la página anota los `AudioContext` que crea
+  el motor y, mientras está a la vista, reanuda los que no estén sonando al volver a la página y en el próximo toque
+  o tecla (que cuenta como gesto del usuario). Log: «Sonido: el navegador lo dejó en «suspended»…» y «Sonido:
+  reanudado (al tocar; …)».
+- **Prueba automática**: suspende el sonido como Safari y simula un toque: «✅ sonido al volver de otra app: un toque
+  lo reanuda (1 AudioContext: running → suspended → running)». Falta confirmarlo en el iPhone.
+
 ## Decisiones tomadas solo (modo autónomo)
 
 - Prefijo «lab» con carpeta `lab/` en OPFS (y no `lab-…` en la raíz): así el laboratorio ocupa una sola entrada en
@@ -505,9 +631,22 @@ eso es comportamiento del juego y no se toca.
   el original. Diferencia aceptada: si un evento oculto tuviera un tile fuera de rango, el original daría error al
   calcular la z de la sombra oculta y el atajo no (no pasa en los mapas de Añil).
 - Ronda 4: con `aleatorio=0` igual se mide `random_move` (una capa que solo toma el tiempo), para poder comparar.
+- Ronda 5: `especies` es un cambio del juego pedido por el usuario y no una optimización: queda en su propio
+  interruptor (por defecto encendido, como pidió) y se documenta aparte. No cambia el formato de la partida.
+- Ronda 5: `pokedex`, `rutas` y `mochila` solo se activan con la huella exacta del código de Añil; se verificaron con
+  Añil real en la sesión (listas con la misma huella, paneles y lista de la mochila iguales píxel a píxel). En el
+  juego de prueba no se instalan.
+- Ronda 5: `rutas` solo recuerda nombres relativos bajo `Graphics/` y `Audio/` y se olvida ante cualquier escritura
+  (diferencia aceptada: si un plugin pidiera una imagen mientras la está escribiendo, entre abrir el archivo y
+  escribir el primer byte, se recordaría «no existe» hasta la próxima escritura; no pasa en Añil).
+- Ronda 5: el arreglo del sonido no lleva interruptor (es un arreglo, no cambia el sonido) y anota en el log cada
+  vez que el navegador suspende el sonido y cada vez que se reanuda.
 
 ## Recomendaciones (no aplicadas)
 
+- **Ronda 5**: el usuario prefiere no llevar nada al original todavía. Cuando quiera: el arreglo del **sonido al
+  volver de otra app** (`web/src/audio-resume.js`), **`pokedex=1`**, **`rutas=1`** y **`mochila=1`** (secciones 16 h,
+  j y k); `especies` solo si lo quiere también en el original (cambia el juego).
 - **Llevar al original** (en este orden, después de compararlos en el iPhone): 0) **`aleatorio=1`** (sección 16 g:
   los tirones de 1-2 s al aparecer salvajes y al entrar a combates con el randomizer) y **`eventos=1`** (16 f:
   Celeste y el Túnel Roca, −14/16 % de Ruby en el mapa), 1) guardar el tileset y los autotiles

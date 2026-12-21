@@ -191,6 +191,25 @@ async function session(context, query, t0, label, upload) {
         await home.close();
       }
     }
+    // Sonido al volver de otra app (iPhone): Safari deja el AudioContext suspendido; un toque lo tiene que reanudar
+    let audio = { n: 0 };
+    try {
+      audio = await page.evaluate(async () => {
+        const cs = window.__labAudio?.contexts?.() || [];
+        const before = cs.map((c) => c.state).join(",");
+        if (!cs.length) return { n: 0 };
+        await Promise.all(cs.map((c) => c.suspend()));
+        const paused = cs.map((c) => c.state).join(",");
+        return { n: cs.length, before, paused };
+      });
+      if (audio.n) {
+        await page.dispatchEvent("body", "pointerup");
+        await page.waitForTimeout(800);
+        audio.after = await page.evaluate(() => window.__labAudio.contexts().map((c) => c.state).join(","));
+      }
+    } catch (e) {
+      audio = { n: -1, error: e.message.split("\n")[0] };
+    }
     // Panel de Log: "Copiar log" tiene que confirmar la copia (el usuario manda el log desde el iPhone).
     // LABORATORIO: se abre con el botón «Log» visible (como antes de la Etapa 5) y también manteniendo apretado el
     // contador de FPS ~2 s (un toque corto no).
@@ -223,7 +242,7 @@ async function session(context, query, t0, label, upload) {
     }
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
     const loadingSeen = await page.evaluate(() => window.__loadingSeen || []);
-    return { st, copy, hidden, button, loadingSeen, backup, mountStall, fps, ui, logs: logs.join("\n") };
+    return { st, copy, hidden, button, loadingSeen, backup, mountStall, fps, ui, audio, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -417,6 +436,12 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${a.button === "OK" ? "✅" : "❌"} botón «Log» visible: abre el panel del log (${a.button})`);
     checks.push(`${a.hidden === "OK" ? "✅" : "❌"} log también manteniendo apretados los FPS 2 s (${a.hidden})`);
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);
+    const au = a.audio || { n: 0 };
+    checks.push(
+      au.n > 0
+        ? `${/^(running,?)+$/.test(au.after || "") && /suspended/.test(au.paused || "") ? "✅" : "❌"} sonido al volver de otra app: un toque lo reanuda (${au.n} AudioContext: ${au.before} → ${au.paused} → ${au.after})`
+        : `⚠️ sonido al volver de otra app: ${au.n < 0 ? "error " + au.error : "el motor no creó AudioContext"} (no se pudo probar)`,
+    );
     checks.push(`${!a.ui.topbar.length && a.ui.labtag === "LAB" && a.ui.logbtn > 0 ? "✅" : "❌"} barra de arriba: ✕, FPS, cartel «LAB» y botón «Log» («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);

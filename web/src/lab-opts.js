@@ -60,6 +60,30 @@ export const LAB_SWITCHES = [
     values: { 0: "no (como antes)", 1: "sí" },
   },
   {
+    id: "pokedex",
+    name: "Pokédex: página de datos sin esperar segundos al cambiar de especie (mismas listas)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "sí" },
+  },
+  {
+    id: "rutas",
+    name: "Recordar qué imágenes y sonidos existen (mochila, equipo, menús y sonidos sin buscarlos en el disco cada vez)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "sí" },
+  },
+  {
+    id: "mochila",
+    name: "Mochila: no volver a dibujar los paneles del equipo que no cambiaron al mover el cursor (mismo dibujo)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "sí" },
+  },
+  {
+    id: "especies",
+    name: "Randomizer: todas las especies desde el principio, legendarios y pseudolegendarios incluidos (mismas generaciones y niveles; CAMBIA EL JUEGO, pedido)",
+    def: "1",
+    values: { 0: "no (como el juego: especies según medallas)", 1: "sí" },
+  },
+  {
     id: "nucleo",
     name: "Motor (se aplica al recargar la página)",
     def: "normal",

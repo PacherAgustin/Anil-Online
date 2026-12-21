@@ -1586,7 +1586,8 @@ module AnilWeb
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
-                   long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_rand].freeze
+                   long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_rand lab_dex
+                   lab_species lab_paths lab_bag].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -2663,6 +2664,20 @@ end
 #        miles de textos) en cada sorteo (ver la sección g más abajo). Log cada 10 s (si hubo): «laboratorio
 #        aleatorio=1: movimientos al azar N (x ms c/u) · listas armadas M · originales K (y ms c/u)»; con
 #        aleatorio=0 la misma línea solo con los originales.
+#     h) pokedex: la página de datos de la Pokédex ([MUI] Pokedex Data Page) arma sus listas recorriendo las 1519
+#        especies y, por cada una, la Pokédex entera (1027) hasta 3 veces: 2,4-3,6 s por especie en el iPhone.
+#        Con pokedex=1 se sabe de una vez qué especies están en la Pokédex y se ordena por posición (mismas
+#        listas, comprobado con su huella). Log: «laboratorio pokedex=1: listas de la página de datos N (x ms c/u)».
+#     i) especies: NO es una optimización, es un cambio del juego pedido por el usuario: con el randomizer, todas
+#        las especies desde el principio (sin el rango de estadísticas por medallas de «Randomizar progresivo»),
+#        mismas generaciones, mismos niveles. especies=0 = como el juego. Log: «laboratorio especies=1: …».
+#     j) rutas: se recuerda qué imágenes y sonidos del juego existen (pbResolveBitmap, RTP.exists?, RTP.getPath:
+#        abren el archivo o lo buscan con varias extensiones, ~5 ms en la compu); se olvida todo si el juego
+#        escribe o borra un archivo. Log: «laboratorio rutas=1: … ya buscados N · buscados en el disco M (x ms c/u)
+#        · ahorro estimado Y ms».
+#     k) mochila: los 6 paneles del equipo y la lista de objetos de la mochila solo se vuelven a dibujar si algo
+#        de lo que muestran cambió (mismo dibujo, comprobado píxel a píxel). Log: «laboratorio mochila=1: paneles
+#        … sin volver a dibujar N · dibujados M · lista … sin volver a dibujar K · dibujada L».
 # ---------------------------------------------------------------------------------------------
 module AnilWebLab
   OPTS = {}.freeze unless const_defined?(:OPTS, false)
@@ -2867,6 +2882,10 @@ module AnilWeb
     tiles_flush if TILES_KEEP > 0
     dark_flush if DARK_ON
     rand_flush
+    dex_flush if DEX_ON
+    species_flush if SPECIES_ON
+    paths_flush if PATHS_ON
+    bag_flush if BAG_ON
     st = @img_st
     n = st[:hit] + st[:miss]
     return if n.zero?
@@ -3617,6 +3636,584 @@ module AnilWeb
     ::Object.send(:private, :random_move, :anil_web_lab_random_move, :anil_web_fast_random_move,
                   :anil_web_timed_random_move)
     log(msg)
+  end
+
+  # --- h) pokedex: página de datos de la Pokédex ([MUI] Pokedex Data Page) ---
+  # Al pasar de especie en la página de datos, pbGenerateDataLists recorre todas las especies del juego (con sus
+  # formas) y para cada una pregunta display_species? hasta tres veces; la primera pregunta de display_species?
+  # es `dexlist.any? { |dex| dex[:species] == @species }`, que recorre la lista de la Pokédex (~1000) desde el
+  # principio en cada pregunta: millones de vueltas (en el iPhone, 2-3,6 s por especie). Después pbSortDataList
+  # busca cada especie de cada lista otra vez desde el principio de la Pokédex. Acá, solo mientras corre
+  # pbGenerateDataLists o pbFilterDataList (que no cambian la lista), las especies de la lista se anotan una
+  # vez: si la especie no está, display_species? da false como el original; si está, se llama al original con
+  # una lista cuyo any? da true (lo que daría el original), y sigue igual con el resto de las preguntas.
+  # pbSortDataList hace lo mismo con la posición de cada especie (la primera, como el original). Solo si las
+  # entradas son las de siempre (Hash con :species de tipo Symbol y sin valores calculados) y con la huella de
+  # Añil de los tres métodos; si no, queda el original.
+  DEX_ON = AnilWebLab.opt(:pokedex, "0") != "0"
+  DEX_PRINTS = {
+    "GameData::Species#display_species?" => %w[e703f616],
+    "PokemonPokedexInfo_Scene#pbGenerateDataLists" => %w[667aec31],
+    "PokemonPokedexInfo_Scene#pbFilterDataList" => %w[dc502754],
+    "PokemonPokedexInfo_Scene#pbSortDataList" => %w[2c44c5d2]
+  }.freeze
+  @dex_scope = nil   # [lista, especies (Hash) o false] mientras corre pbGenerateDataLists / pbFilterDataList
+  @dex_st = Hash.new(0)
+
+  # Lista cuyo any? da true sin recorrer nada (la especie ya se sabe que está)
+  DEX_FOUND = Object.new
+  def DEX_FOUND.any?(*)
+    true
+  end
+  DEX_FOUND.freeze
+
+  # Las especies de la lista (Hash especie => true), o nil si no se puede asegurar el mismo resultado
+  def self.dex_species_of(list)
+    h = {}
+    list.each do |dex|
+      return nil unless dex.instance_of?(::Hash) && dex.default_proc.nil? && dex.default.nil?
+      s = dex[:species]
+      return nil unless s.is_a?(::Symbol)
+      h[s] = true
+    end
+    h
+  end
+
+  def self.dex_members(list)
+    sc = @dex_scope
+    return nil unless sc && sc[0].equal?(list)
+    sc[1] = (dex_species_of(list) || false) if sc[1].nil?
+    sc[1] || nil
+  end
+
+  def self.dex_scoped(list)
+    prev = @dex_scope
+    @dex_scope = list.is_a?(::Array) ? [list, nil] : nil
+    t = wall
+    yield
+  ensure
+    @dex_scope = prev
+    @dex_st[:n] += 1
+    @dex_st[:t] += wall - t if t
+  end
+
+
+  def self.dex_flush
+    return if @dex_st[:n].zero?
+    log(format("laboratorio pokedex=1: listas de la página de datos %d (%.0f ms c/u)", @dex_st[:n],
+               @dex_st[:t] * 1000 / @dex_st[:n]))
+    @dex_st = Hash.new(0)
+  end
+
+  module DexFast
+    module Species
+      def anil_web_fast_display_species?(dexlist, species, special = false, skip_owned_check = false)
+        set = AnilWeb.dex_members(dexlist)
+        return anil_web_lab_display_species?(dexlist, species, special, skip_owned_check) if set.nil?
+        return false unless set.include?(@species)
+        anil_web_lab_display_species?(AnilWeb::DEX_FOUND, species, special, skip_owned_check)
+      end
+    end
+
+    module Scene
+      def anil_web_fast_pbGenerateDataLists(*args)
+        AnilWeb.dex_scoped(@dexlist) { anil_web_lab_pbGenerateDataLists(*args) }
+      end
+
+      def anil_web_fast_pbFilterDataList(*args)
+        AnilWeb.dex_scoped(@dexlist) { anil_web_lab_pbFilterDataList(*args) }
+      end
+
+      # Misma lista que el original: cada id va a la posición de la primera entrada de su especie
+      def anil_web_fast_pbSortDataList(list, sortlist = nil)
+        sortlist = @dexlist if sortlist.nil?
+        return anil_web_lab_pbSortDataList(list, sortlist) unless list.is_a?(::Array) && sortlist.is_a?(::Array)
+        pos = {}
+        sortlist.each_with_index do |dex, i|
+          s = dex.is_a?(::Hash) ? dex[:species] : dex
+          return anil_web_lab_pbSortDataList(list, sortlist) unless s.is_a?(::Symbol) &&
+                                                                   (!dex.is_a?(::Hash) || (dex.default_proc.nil? && dex.default.nil?))
+          pos[s] = i unless pos.key?(s)
+        end
+        newSort = []
+        list.each do |id|
+          sp = ::GameData::Species.get(id).species
+          i = pos[sp]
+          next if i.nil?
+          newSort[i] = [] if !newSort[i]
+          newSort[i].push(id)
+        end
+        newSort.compact!
+        newSort.flatten!
+        newSort.uniq!
+        newSort
+      end
+    end
+  end
+
+  def self.lab_dex
+    return if !DEX_ON || @adjusted[:lab_dex]
+    return unless defined?(::PokemonPokedexInfo_Scene) && ::PokemonPokedexInfo_Scene.method_defined?(:pbGenerateDataLists) &&
+                  ::GameData::Species.method_defined?(:display_species?)
+    @adjusted[:lab_dex] = true
+    bad = DEX_PRINTS.filter_map do |d, ok|
+      c, m = d.split("#")
+      k = (Object.const_get(c) rescue nil)
+      next "#{d} no está" unless k.is_a?(Module) && (k.method_defined?(m) || k.private_method_defined?(m))
+      pr = code_print(k, m.to_sym)
+      ok.include?(pr) ? nil : "#{d} distinto: #{pr}"
+    end
+    unless bad.empty?
+      log("laboratorio pokedex=1: queda el original (#{bad.join(', ')})")
+      return
+    end
+    ::GameData::Species.send(:include, DexFast::Species)
+    ::PokemonPokedexInfo_Scene.send(:include, DexFast::Scene)
+    [[::GameData::Species, :display_species?], [::PokemonPokedexInfo_Scene, :pbGenerateDataLists],
+     [::PokemonPokedexInfo_Scene, :pbFilterDataList], [::PokemonPokedexInfo_Scene, :pbSortDataList]].each do |k, m|
+      k.send(:alias_method, :"anil_web_lab_#{m}", m)
+      k.send(:alias_method, m, :"anil_web_fast_#{m}")
+    end
+    log("laboratorio pokedex=1: página de datos de la Pokédex sin recorrer la Pokédex entera por cada especie (mismas listas)")
+  end
+
+  # --- i) especies: randomizer con todas las especies desde el principio (CAMBIA EL JUEGO: pedido del usuario) ---
+  # No es una optimización. Con la regla «Randomizar progresivo» encendida (la de por defecto del Modo Random),
+  # el randomizer solo deja salir especies con estadísticas base totales dentro de un rango según las medallas
+  # (0-1 medalla: hasta 400; 2: 440; 3: 480 y desde 350; … 6: 600; 7 o más: 800): así no salen legendarios ni
+  # pseudolegendarios hasta el final. Con especies=1, para elegir la especie no se mira ese rango (como con la
+  # regla apagada), pero los movimientos siguen la regla como siempre, y respeta las generaciones elegidas (gen
+  # 1 y 2, o todas) y la lista negra del juego. El nivel no cambia: es el de cada ruta, entrenador o regalo.
+  # Con encuentros fijos por ruta, la especie de cada lugar se elige entre todas (no entre las de estadísticas
+  # parecidas). No cambia el formato de la partida.
+  SPECIES_ON = AnilWebLab.opt(:especies, "0") != "0"
+  @species_n = 0
+
+  module SpeciesAll
+    def anil_web_all_valid_bst?(*_args)
+      AnilWeb.species_note
+      true
+    end
+
+    def anil_web_all_find_similar_bst_species(*_args)
+      AnilWeb.species_note
+      valid_random_species
+    end
+  end
+
+  def self.species_note
+    @species_n += 1
+  end
+
+  def self.species_flush
+    return if @species_n.zero?
+    log("laboratorio especies=1: especies al azar revisadas sin el rango de estadísticas por medallas #{@species_n}")
+    @species_n = 0
+  end
+
+  def self.lab_species
+    return if !SPECIES_ON || @adjusted[:lab_species]
+    return unless defined?(::RandomizedChallenge) && Object.private_method_defined?(:valid_bst?)
+    @adjusted[:lab_species] = true
+    ::Object.send(:include, SpeciesAll)
+    ::Object.send(:alias_method, :anil_web_lab_valid_bst?, :valid_bst?)
+    ::Object.send(:alias_method, :valid_bst?, :anil_web_all_valid_bst?)
+    ::Object.send(:private, :valid_bst?, :anil_web_lab_valid_bst?, :anil_web_all_valid_bst?,
+                  :anil_web_all_find_similar_bst_species)
+    enc = defined?(::PokemonEncounters) && ::PokemonEncounters.private_method_defined?(:find_similar_bst_species)
+    if enc
+      ::PokemonEncounters.send(:alias_method, :anil_web_lab_find_similar_bst_species, :find_similar_bst_species)
+      ::PokemonEncounters.send(:alias_method, :find_similar_bst_species, :anil_web_all_find_similar_bst_species)
+      ::PokemonEncounters.send(:private, :find_similar_bst_species)
+    end
+    log("laboratorio especies=1: randomizer con todas las especies desde el principio (legendarios y " \
+        "pseudolegendarios incluidos; mismas generaciones, mismos niveles; cambia el juego)")
+  end
+
+  # --- j) rutas: recordar qué imágenes y sonidos del juego existen ---
+  # pbResolveBitmap, RTP.exists? y RTP.getPath le preguntan al disco por cada imagen o sonido (abren el archivo y
+  # leen un byte, o lo buscan con 2 a 6 extensiones): unos 5 ms por imagen en la compu y más en el iPhone. La
+  # mochila lo hace 15 veces por cada movimiento del cursor (íconos, «Nv.», objeto), el equipo unas 200 al
+  # abrirse (las Poké Balls de cada panel) y cada sonido 4 a 6 veces. Los archivos del juego no cambian mientras
+  # se juega: con rutas=1 la respuesta para cada nombre relativo bajo Graphics/ o Audio/ se recuerda (es la que
+  # dio el disco la primera vez). Si el juego escribe, borra o renombra cualquier archivo, crea o borra una
+  # carpeta, guarda una imagen o monta otra carpeta, se olvida todo y se vuelve a preguntar al disco.
+  PATHS_ON = AnilWebLab.opt(:rutas, "0") != "0"
+  PATHS_PRINTS = {
+    "Object#pbResolveBitmap" => %w[86b26470],
+    "Object#pbTryString" => %w[5d2e9765],
+    "Object#pbGetFileChar" => %w[2df34984],
+    "Object#canonicalize" => %w[2a9a87d3],
+    "RTP.exists?" => %w[b2ee6bde],
+    "RTP.getPath" => %w[dd4c9d13],
+    "RTP.eachPathFor" => %w[9dff5e34],
+    "RTP.eachPath" => %w[79993601]
+  }.freeze
+  PATHS_KEY = %r{\A(?:\./)?(?:Graphics|Audio)/}i
+  PATHS_WRITE = File::WRONLY | File::RDWR | File::CREAT | File::TRUNC | File::APPEND
+  @paths_bmp = {}   # nombre => ruta (congelada) o nil
+  @paths_ex = {}    # nombre + extensiones => true / false
+  @paths_get = {}   # nombre + extensiones => ruta (congelada) o :self (el mismo nombre que se pasó)
+  @paths_st = Hash.new(0)
+
+  class << self
+    attr_reader :paths_bmp, :paths_ex, :paths_get
+  end
+
+  def self.paths_forget
+    return if @paths_bmp.empty? && @paths_ex.empty? && @paths_get.empty?
+    @paths_bmp.clear
+    @paths_ex.clear
+    @paths_get.clear
+    @paths_st[:forgot] += 1
+  end
+
+  def self.paths_hit
+    @paths_st[:hit] += 1
+  end
+
+  def self.paths_miss(dt)
+    @paths_st[:miss] += 1
+    @paths_st[:t] += dt
+  end
+
+  # Clave para RTP.exists? / RTP.getPath, o nil si no se recuerda (nombres raros, absolutos o fuera del juego)
+  def self.paths_key(filename, extensions)
+    return nil unless filename.instance_of?(::String) && PATHS_KEY.match?(filename) &&
+                      extensions.instance_of?(::Array) && extensions.all? { |e| e.instance_of?(::String) }
+    extensions.empty? ? filename : ([filename] + extensions).join("\0")
+  rescue StandardError
+    nil
+  end
+
+  # ¿File.new / File.open solo para leer? (cualquier otra cosa hace olvidar lo recordado)
+  def self.paths_read_only?(args, kw)
+    m = args[1].is_a?(::Hash) ? nil : args[1]
+    m = kw[:mode] if m.nil?
+    fl = kw[:flags]
+    return false if fl && !(fl.is_a?(::Integer) && (fl & PATHS_WRITE).zero?)
+    case m
+    when nil then true
+    when ::String then !m.split(":", 2)[0].to_s.match?(/[wa+]/)
+    when ::Integer then (m & PATHS_WRITE).zero?
+    else false
+    end
+  rescue StandardError
+    false
+  end
+
+  def self.paths_flush
+    n = @paths_st[:hit] + @paths_st[:miss]
+    return if n.zero?
+    c = @paths_st[:miss].zero? ? 0 : @paths_st[:t] * 1000 / @paths_st[:miss]
+    log(format("laboratorio rutas=1: imágenes y sonidos ya buscados %d (sin ir al disco) · buscados en el disco " \
+               "%d (%.1f ms c/u) · ahorro estimado %.0f ms%s", @paths_st[:hit], @paths_st[:miss], c,
+               @paths_st[:hit] * c, @paths_st[:forgot].zero? ? "" : " · olvidados #{@paths_st[:forgot]} vez/veces " \
+               "(el juego escribió un archivo)"))
+    @paths_st = Hash.new(0)
+  end
+
+  module PathsFast
+    module Kern
+      private
+
+      def anil_web_fast_pbResolveBitmap(x)
+        return anil_web_lab_pbResolveBitmap(x) unless x.instance_of?(::String) && AnilWeb::PATHS_KEY.match?(x)
+        c = AnilWeb.paths_bmp
+        if c.key?(x)
+          AnilWeb.paths_hit
+          v = c[x]
+          return v && v.dup
+        end
+        t = AnilWeb.wall
+        r = anil_web_lab_pbResolveBitmap(x)
+        AnilWeb.paths_miss(AnilWeb.wall - t)
+        c[x] = r.dup.freeze if r.nil? || r.instance_of?(::String)
+        r
+      end
+    end
+
+    module Rtp
+      def anil_web_fast_exists?(filename, extensions = [])
+        k = AnilWeb.paths_key(filename, extensions)
+        return anil_web_lab_exists?(filename, extensions) if k.nil?
+        c = AnilWeb.paths_ex
+        if c.key?(k)
+          AnilWeb.paths_hit
+          return c[k]
+        end
+        t = AnilWeb.wall
+        r = anil_web_lab_exists?(filename, extensions)
+        AnilWeb.paths_miss(AnilWeb.wall - t)
+        c[k] = r if r == true || r == false
+        r
+      end
+
+      def anil_web_fast_getPath(filename, extensions = [])
+        k = AnilWeb.paths_key(filename, extensions)
+        return anil_web_lab_getPath(filename, extensions) if k.nil?
+        c = AnilWeb.paths_get
+        if c.key?(k)
+          AnilWeb.paths_hit
+          v = c[k]
+          return v.equal?(:self) ? filename : v.dup
+        end
+        t = AnilWeb.wall
+        r = anil_web_lab_getPath(filename, extensions)
+        AnilWeb.paths_miss(AnilWeb.wall - t)
+        if r.equal?(filename)
+          c[k] = :self
+        elsif r.instance_of?(::String)
+          c[k] = r.dup.freeze
+        end
+        r
+      end
+    end
+
+    # File.new, File.open y Kernel#open pasan por File#initialize
+    module FileOpen
+      def initialize(*args, **kw, &blk)
+        AnilWeb.paths_forget unless AnilWeb.paths_read_only?(args, kw)
+        super
+      end
+    end
+  end
+
+  # Antes de cualquier cosa que pueda crear, borrar o cambiar archivos o carpetas: olvidar lo recordado
+  def self.paths_forget_before(target, meths)
+    mod = Module.new
+    meths.each do |m|
+      next unless target.method_defined?(m) || target.private_method_defined?(m)
+      priv = target.private_method_defined?(m)
+      mod.send(:define_method, m) do |*a, &b|
+        AnilWeb.paths_forget
+        super(*a, &b)
+      end
+      mod.send(:ruby2_keywords, m)
+      mod.send(:private, m) if priv
+    end
+    target.prepend(mod) unless mod.instance_methods(false).empty? && mod.private_instance_methods(false).empty?
+  end
+
+  def self.lab_paths
+    return if !PATHS_ON || @adjusted[:lab_paths]
+    return unless defined?(::RTP) && ::Object.private_method_defined?(:pbResolveBitmap)
+    @adjusted[:lab_paths] = true
+    bad = PATHS_PRINTS.filter_map do |d, ok|
+      if d.include?("#")
+        c, m = d.split("#")
+        k = (Object.const_get(c) rescue nil)
+      else
+        c, m = d.split(".")
+        k = (Object.const_get(c).singleton_class rescue nil)
+      end
+      next "#{d} no está" unless k.is_a?(Module) && (k.method_defined?(m) || k.private_method_defined?(m))
+      pr = code_print(k, m.to_sym)
+      ok.include?(pr) ? nil : "#{d} distinto: #{pr}"
+    end
+    unless bad.empty?
+      log("laboratorio rutas=1: queda el original (#{bad.join(', ')})")
+      return
+    end
+    # Primero lo que hace olvidar (para no recordar nunca algo que el juego cambió)
+    ::File.prepend(PathsFast::FileOpen)
+    paths_forget_before(::File.singleton_class, %i[delete unlink rename symlink link truncate mkfifo])
+    paths_forget_before(::IO.singleton_class, %i[write binwrite sysopen copy_stream])
+    paths_forget_before(::Dir.singleton_class, %i[mkdir rmdir unlink delete])
+    paths_forget_before(::Bitmap, %i[to_file save_png save_to_png]) if defined?(::Bitmap)
+    paths_forget_before(::System.singleton_class, %i[mount unmount reload_cache]) if defined?(::System)
+    paths_forget_before(::Object, %i[pbDownloadToFile])
+    ::Object.send(:include, PathsFast::Kern)
+    ::Object.send(:alias_method, :anil_web_lab_pbResolveBitmap, :pbResolveBitmap)
+    ::Object.send(:alias_method, :pbResolveBitmap, :anil_web_fast_pbResolveBitmap)
+    ::Object.send(:private, :pbResolveBitmap, :anil_web_lab_pbResolveBitmap)
+    sc = ::RTP.singleton_class
+    sc.send(:include, PathsFast::Rtp)
+    %i[exists? getPath].each do |m|
+      sc.send(:alias_method, :"anil_web_lab_#{m}", m)
+      sc.send(:alias_method, m, :"anil_web_fast_#{m}")
+    end
+    log("laboratorio rutas=1: se recuerda qué imágenes y sonidos del juego existen (mismas respuestas; se olvida " \
+        "si el juego escribe o borra un archivo)")
+  end
+
+  # --- k) mochila: paneles del equipo en la mochila ---
+  # En la mochila, cada movimiento del cursor vuelve a asignar los 6 Pokémon a sus paneles (pbRefreshParty): cada
+  # panel recarga el ícono (una imagen nueva que se crea y se tira) y vuelve a escribir PS, nivel y género con
+  # contorno (unas 160 escrituras de texto en total) aunque nada haya cambiado. Con mochila=1, si el panel ya
+  # tiene ese mismo Pokémon y todo lo que se dibuja es igual que la última vez (PS, estado, nivel, género,
+  # variocolor, Pokérus, anotación, ícono, fuente), se hace lo mismo menos recargar el ícono y redibujar el texto:
+  # el resultado en pantalla es el mismo. Si algo cambió (o es un Pokémon oscuro o un ícono animado), el original.
+  BAG_ON = AnilWebLab.opt(:mochila, "0") != "0"
+  BAG_PRINTS = {
+    "PokemonBagPartyPanel#pokemon=" => %w[59b01e41],
+    "PokemonBagPartyPanel#refresh" => %w[1f1cd3bd],
+    "PokemonIconSprite#pokemon=" => %w[f082b0c9],
+    "PokemonIconSprite#update" => %w[74bf21d],
+    "HeldItemIconSprite#pokemon=" => %w[766dbf62],
+    "Sprite#set_plugin_icon_pattern" => %w[f707da1f],
+    "Sprite#set_shadow_icon_pattern" => %w[3f38fec4],
+    "Window_PokemonBag#refresh" => %w[5b30a8af],
+    "Window_PokemonBag#drawItem" => %w[fdd670f3],
+    "Window_PokemonBag#drawCursor" => %w[c8c82d6b],
+    "Window_PokemonBag#itemCount" => %w[86d5fbe7],
+    "Window_PokemonBag#itemRect" => %w[18e21d75]
+  }.freeze
+  @bag_st = Hash.new(0)
+
+  # Lo que dibuja la lista de objetos (Window_PokemonBag#refresh): filas visibles, cursor, colores y tamaño
+  def self.bag_list_sig(win, bag, pocket, filterlist, sorting, p1, p2, selarrow, adapter)
+    c = win.contents
+    return nil unless c && !c.disposed?
+    n = win.itemCount
+    top = win.top_item
+    rows = []
+    thispocket = bag.pockets[pocket]
+    n.times do |i|
+      next if i < top - 1 || i > top + win.page_item_max
+      if i == n - 1
+        rows << [:close, i]
+        next
+      end
+      entry = filterlist ? thispocket[filterlist[pocket][i]] : thispocket[i]
+      it = entry[0]
+      d = ::GameData::Item.get(it)
+      rows << [i, it, entry[1], bag.registered?(it), bag.favourite?(it), pbCanRegisterItem?(it),
+               d.is_machine? ? [adapter.getDisplayNameMachineNumber(it), adapter.getDisplayNameMachineName(it)] :
+                               adapter.getDisplayName(it)]
+    end
+    r = win.itemRect(win.index)
+    bc = win.baseColor
+    sc = win.shadowColor
+    f = c.font
+    [c.object_id, c.width, c.height, win.width - win.borderX, win.height - win.borderY, win.index, n, top,
+     win.page_item_max, [r.x, r.y, r.width, r.height], pocket, sorting, p1, p2, !selarrow.nil?,
+     bc && [bc.red, bc.green, bc.blue, bc.alpha], sc && [sc.red, sc.green, sc.blue, sc.alpha],
+     f && [f.name, f.size, f.bold, f.italic], rows]
+  rescue StandardError
+    nil
+  end
+
+  def self.bag_overlay_sig(pk, text, text_color)
+    [pk.egg?, text&.dup, text_color, pk.hp, pk.totalhp, pk.fainted?, pk.status, pk.pokerusStage, pk.male?,
+     pk.female?, pk.shiny?, pk.level, (MessageConfig.pbGetSystemFontName rescue nil),
+     (MessageConfig.pbGetSmallFontName rescue nil)]
+  rescue StandardError
+    nil
+  end
+
+  def self.bag_icon_sig(pk)
+    shadow = pk.respond_to?(:shadowPokemon?) && pk.shadowPokemon?
+    return nil if shadow
+    hue = pk.respond_to?(:super_shiny?) && pk.super_shiny? ? pk.super_shiny_hue : 0
+    [::GameData::Species.icon_filename_from_pokemon(pk), hue, pk.perma_faint]
+  rescue StandardError
+    nil
+  end
+
+  # ¿El ícono es una imagen quieta (no un GIF animado) y sin el dibujo de Pokémon oscuro?
+  def self.bag_icon_still?(icon, value)
+    return false unless icon && !icon.disposed? && icon.pokemon.equal?(value)
+    return false if icon.respond_to?(:pattern) && !icon.pattern.nil?
+    ab = icon.instance_variable_get(:@animBitmap)
+    return false unless ab.is_a?(::AnimatedBitmap) && !ab.disposed?
+    inner = ab.instance_variable_get(:@bitmap)
+    return false unless inner.is_a?(::GifBitmap)
+    bm = inner.bitmap
+    !(bm.respond_to?(:animated?) && bm.animated?)
+  rescue StandardError
+    false
+  end
+
+  def self.bag_note(skip)
+    @bag_st[skip ? :skip : :full] += 1
+  end
+
+  def self.bag_flush
+    return if (@bag_st[:skip] + @bag_st[:full] + @bag_st[:lskip] + @bag_st[:lfull]).zero?
+    log("laboratorio mochila=1: paneles del equipo sin volver a dibujar #{@bag_st[:skip]} · dibujados " \
+        "#{@bag_st[:full]} · lista de objetos sin volver a dibujar #{@bag_st[:lskip]} · dibujada #{@bag_st[:lfull]}")
+    @bag_st = Hash.new(0)
+  end
+
+  def self.bag_list_note(skip)
+    @bag_st[skip ? :lskip : :lfull] += 1
+  end
+
+  module BagListFast
+    def anil_web_fast_refresh
+      @item_max = itemCount
+      self.update_cursor_rect
+      sig = AnilWeb.bag_list_sig(self, @bag, @pocket, @filterlist, @sorting, @party1sel, @party2sel, @selarrow,
+                                 @adapter)
+      if sig && sig == @anil_web_list_sig
+        AnilWeb.bag_list_note(true)
+        return
+      end
+      AnilWeb.bag_list_note(false)
+      @anil_web_list_sig = nil
+      r = anil_web_lab_refresh
+      @anil_web_list_sig = AnilWeb.bag_list_sig(self, @bag, @pocket, @filterlist, @sorting, @party1sel, @party2sel,
+                                                @selarrow, @adapter)
+      r
+    end
+  end
+
+  module BagFast
+    def anil_web_fast_pokemon=(value)
+      if value.equal?(@pokemon) && !@refreshBitmap && @anil_web_icon_sig && @anil_web_overlay_sig &&
+         AnilWeb.bag_icon_still?(@pkmnsprite, value) && AnilWeb.bag_icon_sig(value) == @anil_web_icon_sig &&
+         AnilWeb.bag_overlay_sig(value, @text, @text_color) == @anil_web_overlay_sig
+        AnilWeb.bag_note(true)
+        @helditemsprite.pokemon = value if @helditemsprite && !@helditemsprite.disposed?
+        @pkmnsprite.update
+        refresh
+        return
+      end
+      AnilWeb.bag_note(false)
+      @anil_web_icon_sig = nil
+      send(:anil_web_lab_pokemon=, value)
+      @anil_web_icon_sig = AnilWeb.bag_icon_sig(value)
+    end
+
+    # Anota qué quedó dibujado cada vez que el panel vuelve a escribir su texto (por cualquier camino)
+    def anil_web_fast_refresh
+      was = @refreshBitmap
+      @anil_web_overlay_sig = nil if was
+      r = anil_web_lab_refresh
+      if was && !@refreshBitmap && @pokemon
+        @anil_web_overlay_sig = AnilWeb.bag_overlay_sig(@pokemon, @text, @text_color)
+      end
+      r
+    end
+  end
+
+  def self.lab_bag
+    return if !BAG_ON || @adjusted[:lab_bag]
+    return unless defined?(::PokemonBagPartyPanel) && defined?(::PokemonIconSprite) && defined?(::GifBitmap) &&
+                  defined?(::Window_PokemonBag)
+    @adjusted[:lab_bag] = true
+    bad = BAG_PRINTS.filter_map do |d, ok|
+      c, m = d.split("#")
+      k = (Object.const_get(c) rescue nil)
+      next "#{d} no está" unless k.is_a?(Module) && (k.method_defined?(m) || k.private_method_defined?(m))
+      pr = code_print(k, m.to_sym)
+      ok.include?(pr) ? nil : "#{d} distinto: #{pr}"
+    end
+    unless bad.empty?
+      log("laboratorio mochila=1: queda el original (#{bad.join(', ')})")
+      return
+    end
+    ::PokemonBagPartyPanel.send(:include, BagFast)
+    %i[pokemon= refresh].each do |m|
+      ::PokemonBagPartyPanel.send(:alias_method, :"anil_web_lab_#{m}", m)
+      ::PokemonBagPartyPanel.send(:alias_method, m, :"anil_web_fast_#{m}")
+    end
+    ::Window_PokemonBag.send(:include, BagListFast)
+    ::Window_PokemonBag.send(:alias_method, :anil_web_lab_refresh, :refresh)
+    ::Window_PokemonBag.send(:alias_method, :refresh, :anil_web_fast_refresh)
+    log("laboratorio mochila=1: los paneles del equipo y la lista de objetos de la mochila solo se vuelven a " \
+        "dibujar si algo cambió (mismo dibujo)")
   end
 
   # --- c) pre ---
