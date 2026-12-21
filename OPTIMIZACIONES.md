@@ -587,10 +587,16 @@ Celeste con un equipo de 6 (uno envenenado y otro con 3 PS), 38 especies captura
   RetroArch con AudioWorklet) pide `resume()` fuera de un toque, y Safari puede rechazarlo: queda mudo.
 - **Cambio** (`web/src/audio-resume.js`, sin interruptor: es un arreglo): la página anota los `AudioContext` que crea
   el motor y, mientras está a la vista, reanuda los que no estén sonando al volver a la página y en el próximo toque
-  o tecla (que cuenta como gesto del usuario). Log: «Sonido: el navegador lo dejó en «suspended»…» y «Sonido:
-  reanudado (al tocar; …)».
+  o tecla (que cuenta como gesto del usuario). También cubre otra falla conocida de Safari al volver: el sonido dice
+  «running» pero su reloj no avanza; al volver a la página se mira si el reloj avanza y, si no, en el próximo toque
+  se lo pausa y se lo reanuda. El driver de audio del motor solo suspende el sonido al cerrarse y, si no tiene
+  muestras, el AudioWorklet da silencio: reanudarlo de más no cambia lo que suena. Log: «Sonido: el navegador lo dejó
+  en «suspended»…», «Sonido: reanudado (al tocar; …)», «Sonido: dice «running» pero no avanza…» y «Sonido: reiniciado
+  (al tocar; …)».
 - **Prueba automática**: suspende el sonido como Safari y simula un toque: «✅ sonido al volver de otra app: un toque
-  lo reanuda (1 AudioContext: running → suspended → running)». Falta confirmarlo en el iPhone.
+  lo reanuda (1 AudioContext: running → suspended → running)»; congela el reloj, simula volver a la página y un toque:
+  «✅ sonido «running» con el reloj parado: se detecta al volver y un toque lo reinicia (parados 1 → 0; running)».
+  Falta confirmarlo en el iPhone.
 
 ## Decisiones tomadas solo (modo autónomo)
 

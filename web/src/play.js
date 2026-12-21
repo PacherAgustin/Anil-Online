@@ -9,14 +9,14 @@ import { listSaveFiles, readBackup, applyBackup, takePendingImport } from "./bac
 import { isStandalone } from "./app-mode.js";
 import { LAB_DIR, labKey, labRoot } from "./lab.js";
 import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
-import { installAudioResume, audioContexts, resumeAudio } from "./audio-resume.js";
+import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./audio-resume.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
 
 installLog();
 // Antes de cargar el motor: así se anotan los AudioContext que crea (sonido al volver de otra app)
 installAudioResume();
-window.__labAudio = { contexts: audioContexts, resume: resumeAudio }; // para la prueba automática
+window.__labAudio = { contexts: audioContexts, resume: resumeAudio, frozen: frozenAudio }; // para la prueba automática
 
 const params = new URLSearchParams(location.search);
 const VARIANT = params.get("v") === "unthreaded" ? "unthreaded" : "threaded";

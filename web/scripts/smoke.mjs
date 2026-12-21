@@ -206,6 +206,24 @@ async function session(context, query, t0, label, upload) {
         await page.dispatchEvent("body", "pointerup");
         await page.waitForTimeout(800);
         audio.after = await page.evaluate(() => window.__labAudio.contexts().map((c) => c.state).join(","));
+        // Otra falla de Safari: dice «running» pero el reloj no avanza. Se congela el reloj (solo en la prueba), se
+        // simula volver a la página y un toque lo tiene que reiniciar.
+        audio.frozen = await page.evaluate(async () => {
+          const cs = window.__labAudio.contexts();
+          for (const c of cs) {
+            const t = c.currentTime;
+            Object.defineProperty(c, "currentTime", { get: () => t, configurable: true });
+          }
+          document.dispatchEvent(new Event("visibilitychange"));
+          await new Promise((r) => setTimeout(r, 1200));
+          const seen = window.__labAudio.frozen();
+          for (const c of cs) delete c.currentTime;
+          return seen;
+        });
+        await page.dispatchEvent("body", "pointerup");
+        await page.waitForTimeout(800);
+        audio.unfrozen = await page.evaluate(() => window.__labAudio.frozen());
+        audio.after2 = await page.evaluate(() => window.__labAudio.contexts().map((c) => c.state).join(","));
       }
     } catch (e) {
       audio = { n: -1, error: e.message.split("\n")[0] };
@@ -442,6 +460,11 @@ for (const [bname, btype, query, upload] of CASES) {
         ? `${/^(running,?)+$/.test(au.after || "") && /suspended/.test(au.paused || "") ? "✅" : "❌"} sonido al volver de otra app: un toque lo reanuda (${au.n} AudioContext: ${au.before} → ${au.paused} → ${au.after})`
         : `⚠️ sonido al volver de otra app: ${au.n < 0 ? "error " + au.error : "el motor no creó AudioContext"} (no se pudo probar)`,
     );
+    if (au.n > 0) {
+      checks.push(
+        `${au.frozen === au.n && au.unfrozen === 0 && /^(running,?)+$/.test(au.after2 || "") ? "✅" : "❌"} sonido «running» con el reloj parado: se detecta al volver y un toque lo reinicia (parados ${au.frozen} → ${au.unfrozen}; ${au.after2})`,
+      );
+    }
     checks.push(`${!a.ui.topbar.length && a.ui.labtag === "LAB" && a.ui.logbtn > 0 ? "✅" : "❌"} barra de arriba: ✕, FPS, cartel «LAB» y botón «Log» («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
