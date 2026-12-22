@@ -98,9 +98,17 @@ function fromFriend(line) {
   const f = line.split("\t");
   if (f[0] === "H") friend = hello(friend, f);
   if (f[0] === "M") friend = { ...friend, map: (f[1] || "").slice(0, 40) };
+  if (f[0] === "D" && f[1] === "ask") called();
   if (f[0] !== "P") render();
   // Con el juego en pausa o cargando no se acumulan posiciones viejas: el que vuelve recibe las nuevas
   if (mailbox && (f[0] !== "P" || mailbox.pending.length < 200)) mailbox.send("R\t" + line);
+}
+
+// El amigo espera para un combate doble (lo repite cada 1,5 s mientras espera): se avisa aunque el juego esté en un menú
+let calling = 0;
+function called() {
+  clearTimeout(calling);
+  calling = setTimeout(() => ((calling = 0), render()), 3500);
 }
 
 // Con versiones distintas se ven, pero no pueden intercambiar ni pelear juntos: hay que decir qué hacer
@@ -124,7 +132,7 @@ function render() {
   $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms` : ""}${mailbox ? "" : "\nFalta empezar el juego acá."}${badges}${mismatch()}` : message || "";
   const chip = $("roomchip");
   chip.hidden = !role;
-  chip.textContent = connected ? `👥 ${ping ?? "…"} ms` : "👥 …";
+  chip.textContent = !connected ? "👥 …" : calling ? `⚔️ ¡${friend.name || "Tu amigo"} te espera!` : `👥 ${ping ?? "…"} ms`;
   chip.classList.toggle("ok", !!connected);
 }
 
