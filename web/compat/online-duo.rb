@@ -846,14 +846,22 @@ module AnilOnline
 
       def pbSwitchInBetween(i, lax = false, cancel = false)
         @duo_step += 1
+        choose = -> { duo_able(i, duo_quiet { super(i, lax, cancel) }) }
         unless duo_mine?(i)
           r = (duo_take(%i[swap], i) || [])[4]
           return r if r.is_a?(Integer) && (r < 0 ? cancel : pbCanSwitchIn?(i, r))
-          return duo_quiet { super }
+          return choose.()
         end
-        r = duo_quiet { super }
+        r = choose.()
         duo_send(:swap, i, r)
         r
+      end
+
+      # La IA a veces contesta uno que no puede salir (de otro entrenador, o debilitado): entonces sale el primero que pueda
+      def duo_able(i, r)
+        return r if pbOwnedByPlayer?(i) || (r && r >= 0 && pbCanSwitchIn?(i, r))
+        eachInTeamFromBattlerIndex(i) { |_, j| return j if pbCanSwitchIn?(i, j) }
+        r || -1
       end
 
       def pbReviveInParty(i, cancel = false)
