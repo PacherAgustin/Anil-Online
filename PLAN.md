@@ -49,6 +49,12 @@
 >   Log de su teléfono (22-dic, en la página del LABORATORIO, no en esta): Chrome 159, app instalada, motor con hilos +
 >   OPFS, mismo .zip que el usuario (26 535 archivos, 704 MB), 541 MB de memoria, primer cuadro a los 14,9 s, 48–58 FPS
 >   en Ciudad Verde, sin errores. Almacenamiento persistente concedido.
+>   **Teclado de la compu** (pedido del usuario, 22-dic: el amigo puede jugar en la PC; siempre los dos en la página):
+>   las teclas de Añil en PC, que son las que trae mkxp-z para RGSS1: C/Enter/Espacio = USE, X/Esc/0 del numérico =
+>   BACK (en el mapa abre el menú), Z/Shift izq. = ACTION (mantenida corre), Q o Alt = turbo, A S D W = las de Añil.
+>   Lo hace `web/src/keyboard.js`: toma las teclas físicas y aprieta los botones de la página; al motor no le llega
+>   ninguna directa. En «Emulador», «⌨️ Jugar con teclado» esconde los botones de la pantalla (se recuerda). F8
+>   (captura de pantalla en PC) no hace nada en la web. Probado en Chromium sin el motor; falta en el juego.
 >
 > Revisado en los archivos del juego que pasó el usuario (solo en la sesión, nunca en el repositorio):
 > - El .zip dice versión **4.1.1** (`Settings::GAME_VERSION`); en este plan figuraba como 4.14. 450 secciones, 52 plugins.

@@ -16,6 +16,7 @@ import compatRb from "../compat/zz-anil-web.rb?raw";
 // AÑIL ONLINE: jugar de a dos (el script va pegado al final del de compatibilidad)
 import onlineRb from "../compat/online.rb?raw";
 import { setupOnline, onlineLine } from "./online-ui.js";
+import { setupKeyboard } from "./keyboard.js";
 
 installLog();
 // Antes de cargar el motor: así se anotan los AudioContext que crea (sonido al volver de otra app)
@@ -93,6 +94,22 @@ const closeEmuMenu = () => ($("emumenu").hidden = true);
 $("emubtn").onclick = () => ($("emumenu").hidden = false);
 $("emuclose").onclick = closeEmuMenu;
 $("emumenu").addEventListener("click", (e) => e.target === $("emumenu") && closeEmuMenu());
+// «Jugar con teclado»: esconde los botones de la pantalla (queda elegido para la próxima vez). El teclado anda
+// siempre, esté elegido o no.
+const KEYBOARD_KEY = onlineKey("teclado");
+function setKeyboardMode(on) {
+  document.body.classList.toggle("with-keyboard", on);
+  $("emukeys").textContent = on ? "📱 Mostrar los botones" : "⌨️ Jugar con teclado";
+  $("emukeys").setAttribute("aria-pressed", String(on));
+  $("emukeyhelp").hidden = !on;
+}
+setKeyboardMode(localStorage.getItem(KEYBOARD_KEY) === "1");
+$("emukeys").onclick = () => {
+  const on = !document.body.classList.contains("with-keyboard");
+  localStorage.setItem(KEYBOARD_KEY, on ? "1" : "0");
+  setKeyboardMode(on);
+  closeEmuMenu();
+};
 $("emulog").onclick = () => {
   closeEmuMenu();
   openLog();
@@ -966,8 +983,8 @@ async function main() {
         libretro_log_level: 1,
         frontend_log_level: 1,
         fps_show: false, // (no se ve en la web y cuesta un poco por cuadro: los FPS los muestra la barra de arriba)
-        // Teclas iguales a las que el motor ya entiende del teclado (A→Input::X, S→Input::Y, Shift→Input::A…),
-        // así lo que el juego lea del teclado coincide con el botón.
+        // Teclas internas: son las que manda la página al apretar cada botón. El teclado físico no llega acá: lo
+        // reparte keyboard.js, con las teclas de Añil en PC.
         input_player1_a: "z", // Input::C = USE en Essentials (aceptar) → botón "A"
         input_player1_b: "x", // Input::B = BACK (cancelar) → botones "B" y "Menú"
         input_player1_x: "shift", // Input::A = ACTION (en Essentials, mantenido = correr; en la página corre B mantenido)
@@ -1046,6 +1063,12 @@ async function main() {
     phase("Nostalgist.start");
     try {
       const before = engineLines;
+      // (antes de iniciar: así ve las teclas físicas antes que el motor)
+      setupKeyboard({
+        press: (b) => nostalgist.pressDown(b),
+        release: (b) => nostalgist.pressUp(b),
+        busy: () => ["overlay", "emumenu", "roompanel", "log"].some((id) => !$(id).hidden),
+      });
       await nostalgist.start();
       phase("jugando");
       startMemoryReport(wasmMemory);
