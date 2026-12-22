@@ -38,6 +38,15 @@
 > que empiece; las individuales las juega uno solo). **Progreso compartido**; si trae demasiados errores, se pasa a
 > progreso individual (tiene que poder apagarse).
 >
+> Reglas del usuario para el progreso (22-dic-2026, reemplazan lo que diga distinto más abajo):
+> - **Gimnasios**: nadie pasa al siguiente hasta que el otro haya vencido al anterior; jugando solo no se avanza de gimnasio.
+> - **De cada uno**: equipo, PC, personaje, nombre y Pokémon inicial. **Objetos del suelo y objetos clave: cada uno agarra
+>   el suyo** en su partida (no se reparten solos).
+> - Historia compartida: falta definir si lo que completa uno entre gimnasios cuenta para los dos o si cada uno hace sus
+>   escenas (lo recomendado).
+> - El amigo usa **Android**: juega en esta misma página (Chrome), no en el juego oficial. Hay que adaptar los textos, que
+>   hoy hablan solo de iPhone/Safari, y probar en su teléfono.
+>
 > Revisado en los archivos del juego que pasó el usuario (solo en la sesión, nunca en el repositorio):
 > - El .zip dice versión **4.1.1** (`Settings::GAME_VERSION`); en este plan figuraba como 4.14. 450 secciones, 52 plugins.
 > - Solo **16 de unos 332** eventos con entrenador están marcados como dobles; además Essentials arma una doble si dos
@@ -60,7 +69,7 @@
 > 2. **O2 — Colisión e intercambios**: no atravesarse (con salida si quedan trabados) e intercambio sin perder ni duplicar
 >    Pokémon si se corta la conexión.
 > 3. **O3 — Progreso compartido**: partida nueva y aparte para los dos. Los cambios se mandan al terminar un evento y se
->    aplican cuando el otro no está en un evento ni en un combate. Objetos del suelo y objetos clave, para los dos.
+>    aplican cuando el otro no está en un evento ni en un combate. Traba de gimnasios según las medallas de los dos.
 > 4. **O4 — Dobles juntos**: entrenadores, cada uno con sus Pokémon; si uno se desconecta, sigue la IA.
 > 5. **O5 — Pulido**: reconexión al volver de otra app, desconexiones, casos raros.
 >
