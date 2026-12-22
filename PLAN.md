@@ -29,8 +29,9 @@
 >     partidas con el laboratorio.
 > - **Forma de trabajo**: esperar las instrucciones del usuario. El «modo autónomo» de abajo era del laboratorio.
 >
-> **Estado (22-dic-2026)**: preparación hecha; sin funciones nuevas todavía. Plan del modo de a dos propuesto (abajo),
-> **a la espera del OK del usuario** para empezar por la etapa O1.
+> **Estado (22-dic-2026)**: versión base publicada en `main` (`4a419a2`, con su prueba automática bien). Etapa **O1** (sala
+> y verse) y teclado: hechas y probadas en la sesión con dos juegos conectados en el motor real; **falta la prueba del
+> usuario con su amigo** (iPhone + Android o PC) antes de empezar la O2.
 >
 > ### Modo de a dos (pedido del usuario, 22-dic-2026)
 > Lo que quiere: jugar Añil con un amigo (**máximo 2 conectados**, los dos con la misma versión): verse en el mapa, chocar
@@ -75,7 +76,7 @@
 > Dónde se traba el avance: las 8 medallas se dan con `$player.badges[n] = true` en los mapas 42 (0), 57 (1), 56 (2),
 > 81 (3), 125 (4), 127 (5), 131 (6) y 182 (7).
 >
-> **Cómo está hecha la O1** (aprobada por el usuario; en la rama, falta publicarla):
+> **Cómo está hecha la O1** (aprobada por el usuario):
 > - `web/src/room.js`: sala con código de 5 letras. Los teléfonos se encuentran con el servicio gratis de PeerJS y después
 >   hablan directo por WebRTC. Máximo 2; reconecta solo y recuerda el código. `web/src/online-ui.js`: el cuadro «Jugar de
 >   a dos». `?salas=9000` (solo en localhost) usa un servidor de prueba propio.
@@ -85,8 +86,13 @@
 > - `web/compat/online.rb`: manda la posición y dibuja al otro con su acompañante y su nombre. Lo que llega del otro
 >   se valida siempre.
 > - Al compilar el motor en una sesión: hace falta wasm-opt nuevo (el de emsdk; el de Ubuntu 24.04 no conoce
->   `--no-inline` y falla sin avisar) y `-Db_lto=false` (con LTO el enlace pide ~14 GB). Varias bibliotecas vienen de sitios
->   bloqueados: están con el mismo hash en tarballs.nixos.org y en los releases de mesonbuild/wrapdb.
+>   `--no-inline` y falla sin avisar) y un archivo de swap de ~20 GB para el enlace con LTO (pide ~14 GB). Varias
+>   bibliotecas vienen de sitios bloqueados: están con el mismo hash en tarballs.nixos.org y en los releases de
+>   mesonbuild/wrapdb. El motor así compilado no encuentra solo la biblioteca estándar de Ruby (`require 'set'` falla; el
+>   de Actions sí): en el juego de prueba, `$LOAD_PATH.unshift("/Dist/lib/ruby/3.3.0")`.
+> - Probado en la sesión con los scripts de Añil y gráficos inventados (nada de eso está en el repositorio): dos páginas
+>   conectadas, cada una ve al otro, su nombre y su Pokémon en la casilla correcta. **Sin probar**: PeerJS por internet
+>   de verdad y teléfonos reales.
 > - Un push hecho desde la sesión no inicia Actions: hay que lanzar el workflow a mano (también para `main`).
 >
 > Etapas propuestas (una por vez, con prueba en el iPhone y OK del usuario):

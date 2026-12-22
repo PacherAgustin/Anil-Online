@@ -360,8 +360,9 @@ module AnilOnline
     end
 
     def dispose
+      @bush&.dispose
       @anim&.dispose
-      @anim = nil
+      @bush = @anim = nil
       @sprite.dispose
       return unless @label
       @label.bitmap.dispose
@@ -372,6 +373,9 @@ module AnilOnline
       return if @name == @fig.name && @hue == @fig.hue
       @name = @fig.name
       @hue = @fig.hue
+      @bush&.dispose
+      @bush = nil
+      @bush_depth = 0
       @anim&.dispose
       @anim = nil
       @sprite.bitmap = nil
@@ -395,7 +399,8 @@ module AnilOnline
       @label.visible = @sprite.visible if @label
       return unless show
       @anim.update
-      @sprite.bitmap = @anim.bitmap unless @sprite.bitmap.equal?(@anim.bitmap)
+      bitmap = bush_bitmap(map) || @anim.bitmap
+      @sprite.bitmap = bitmap unless @sprite.bitmap.equal?(bitmap)
       @sprite.src_rect.set(@fig.pattern * @cw, (@fig.dir - 2) / 2 * @ch, @cw, @ch)
       x, y = @fig.pos
       tw = Game_Map::TILE_WIDTH
@@ -403,11 +408,28 @@ module AnilOnline
       sx = ((x * Game_Map::REAL_RES_X - map.display_x) / Game_Map::X_SUBPIXELS.to_f).round + tw / 2
       sy = ((y * Game_Map::REAL_RES_Y - map.display_y) / Game_Map::Y_SUBPIXELS.to_f).round + th
       @sprite.z = sy + (@ch > th ? th - 1 : 0)
-      @sprite.bush_depth = !@fig.moving? && map.valid?(@fig.x, @fig.y) && map.bush?(@fig.x, @fig.y) ? 12 : 0
       @sprite.x = zoomed(sx, Graphics.width, TilemapRenderer::ZOOM_X)
       @sprite.y = zoomed(sy, Graphics.height, TilemapRenderer::ZOOM_Y)
       pbDayNightTint(@sprite)
       update_label if @label
+    end
+
+    # En el pasto se tapan los pies igual que los del jugador (mismo recorte que Sprite_Character)
+    def bush_bitmap(map)
+      depth = 0
+      if map.valid?(@fig.x, @fig.y)
+        if map.deepBush?(@fig.x, @fig.y)
+          depth = Game_Map::TILE_HEIGHT
+        elsif !@fig.moving? && map.bush?(@fig.x, @fig.y)
+          depth = 12
+        end
+      end
+      if depth != @bush_depth
+        @bush&.dispose
+        @bush = depth > 0 ? BushBitmap.new(@anim, false, depth) : nil
+        @bush_depth = depth
+      end
+      @bush&.bitmap
     end
 
     def zoomed(v, size, zoom)
