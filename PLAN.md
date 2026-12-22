@@ -35,7 +35,8 @@
 > **Estado (22-dic-2026)**: publicadas en `main` la versión base (`4a419a2`), la **O1** (sala y verse) con el teclado
 > (`bdf0823`) y, con esta nota, la **O2** (colisión e intercambios), la **O3** (traba de gimnasios) y el arreglo de la traba
 > al arrancar. Prueba automática de la rama: run 51183583472, todo ✅ menos `webkit v=threaded&opfs=0`, que ya fallaba.
-> En curso: **O4** (batallas dobles juntos). **Falta que lo prueben el usuario y su amigo** (iPhone + Android o PC).
+> Con esta nota se publica la **O4** (batallas dobles juntos). Sigue la **O5** (pulido). **Falta que prueben O2, O3 y O4 el
+> usuario y su amigo** (iPhone + Android o PC).
 > - **Traba al arrancar** («El motor se trabó al arrancar»), arreglada. Causa: Emscripten 4.0.8,
 >   `system/lib/wasmfs/thread_utils.h`, clase `ProxyWorker` (la usa `wasmfs_create_opfs_backend()`): `std::thread thread`
 >   estaba declarado antes que `bool started = false`, `mutex` y `cond`; el hilo podía avisar «arranqué» antes de que se
@@ -58,6 +59,13 @@
 >   el suyo** en su partida (no se reparten solos).
 > - **Historia entre gimnasios** (decidido, opción A): cada uno hace sus escenas en su partida; no se le completa nada al
 >   otro. Los dos empiezan partida nueva. La O3 queda en la traba de gimnasios.
+> - **Líderes de gimnasio: de a uno** (pedido del usuario, 22-dic: «no tienen que ser de a dos, a menos que esté bien
+>   balanceado»; entre dos llevan 6 a 8 Pokémon contra 3 o 4). Vale para los tipos de entrenador `LIDER…` (también revanchas
+>   y «exóticos»), `ALTOMANDO…` y `CAMPEON`. Si algún día se quieren de a dos, la idea para equilibrarlo es que cada uno entre
+>   con la mitad de los Pokémon que tenga el líder.
+> - **Barra de arriba** (pedido del usuario, 22-dic): los FPS se ven como «60 fps», sin el objetivo, y la demora con el
+>   amigo («👥 45 ms») con el mismo fondo, transparencia y colores que los FPS: verde hasta 80 ms, rojo desde 300
+>   (`web/src/tone.js`).
 > - El amigo usa **Android**: juega en esta misma página (Chrome), no en el juego oficial. Hay que adaptar los textos, que
 >   hoy hablan solo de iPhone/Safari, y probar en su teléfono.
 >   Log de su teléfono (22-dic, en la página del LABORATORIO, no en esta): Chrome 159, app instalada, motor con hilos +
@@ -135,20 +143,37 @@
 > - **Sin probar**: colisión en el borde entre dos mapas unidos, la traba de gimnasios en el motor real y el aviso de
 >   versiones distintas en un navegador.
 >
+> **Cómo está hecha la O4** (`online-state.rb`: copiar y comparar el estado; `online-duo.rb`: el combate; protocolo 3):
+> - **Cuándo se pelea de a dos**: el amigo está a 3 casillas o menos en el mismo mapa y el entrenador tiene 2 o más Pokémon.
+>   Los de 1 Pokémon, los salvajes, los líderes y la Liga son individuales. En los que el juego ya hace dobles se espera a que
+>   el amigo venga. Siempre se puede elegir «pelear sin X». Si a los dos los desafían a la vez, se pelea primero el del
+>   número más chico; si era el mismo entrenador, no se repite.
+> - Los dos teléfonos corren **el mismo combate**, desde el mismo lado y con el mismo dado (se renueva en cada turno). Viajan
+>   solo las decisiones: órdenes, quién entra, a quién se revive y, después de la experiencia, cómo quedaron los de cada
+>   uno. La IA de los rivales corre solo en el teléfono del desafiado. El combate lo arma el juego (`TrainerBattle.start_core`);
+>   solo se cambian el equipo y la clase del combate (`Fight`, con las reglas del juego y otras respuestas a «quién decide»).
+> - En cada turno se comparan los dos combates (un número calculado con todo el estado). Si no coinciden, el desafiado manda
+>   el combate entero, el otro lo copia y elige de nuevo.
+> - **Cortes**: lo que se dicen va numerado; al volver la conexión se sigue desde donde quedó. Si el otro no vuelve, el botón
+>   B pregunta si seguir sin él y sus Pokémon los maneja la IA.
+> - **Ganar vale para los dos**: cada uno cobra, gana su experiencia y evoluciona en su partida. El que se sumó, cuando
+>   después lo desafía ese entrenador, ya lo tiene vencido y ve sus escenas (`saved["beaten"]`: mapa, evento, tipo y
+>   nombre). Si pierden, cada uno vuelve a su Centro Pokémon.
+> - **No se pelean juntos** si uno juega «sin grindeo» y el otro no, o en modo aleatorio.
+> - **Lecciones**: `Zlib::Inflate#inflate` con bloque traba el motor WASM (usar `<<`). `Pokemon#level` puede estar sin
+>   calcular justo después de cambiar la experiencia. El orden del segundo entrenador de cada lado lo calcula mal la IA
+>   avanzada del juego: se rehace en `pbSetUpSides`.
+> - **Probado**: sin pantalla, con los scripts de Añil, más de 200 combates al azar comparados turno por turno, sin
+>   diferencias; 60 con cortes y desajustes a propósito; 78 en que uno se va. En el motor real, con dos páginas, los mapas del
+>   juego y un entrenador de la Ruta 3: ganar, perder, evolucionar, los dos desafiados a la vez, corte de conexión en
+>   pleno combate, uno que recarga la página, y el que ya estaba vencido. Brock, de a uno.
+> - **Sin probar**: teléfonos de verdad y PeerJS por internet.
+>
 > Etapas:
 > 1. **O1 — Conexión y verse**: publicada.
 > 2. **O2 — Colisión e intercambios**: publicada.
 > 3. **O3 — Traba de gimnasios** según las medallas de los dos: publicada.
-> 4. **O4 — Dobles juntos** (en curso): entrenadores, cada uno con sus Pokémon; si uno se desconecta, sigue la IA. Diseño:
->    - Los dos teléfonos corren **el mismo combate**, desde el mismo lado y con el mismo sorteo (nada de espejo). Se mandan
->      solo las decisiones: órdenes, cambios de Pokémon y, al ganar experiencia, cómo quedaron los de cada uno. La IA de los
->      rivales corre solo en el teléfono del que empezó el combate.
->    - Al empezar cada turno se comparan los dos combates (un número calculado con todo el estado). Si no coinciden, el que
->      empezó manda el estado completo y el otro lo copia.
->    - Se juega de a dos si el amigo está al lado y el entrenador tiene 2 o más Pokémon. Los de 1 Pokémon y los salvajes son
->      individuales. En los que ya son dobles se espera al amigo, con opción de pelear solo.
->    - Si ganan juntos, vale para los dos: cuando el otro hable con ese entrenador en su partida, ya está vencido y ve sus
->      escenas. Cada uno cobra y gana su experiencia.
+> 4. **O4 — Dobles juntos**: publicada (ver «Cómo está hecha la O4»).
 > 5. **O5 — Pulido**: reconexión al volver de otra app, desconexiones, casos raros.
 >
 > ---
