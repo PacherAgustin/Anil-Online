@@ -46,6 +46,9 @@
 >   escenas (lo recomendado).
 > - El amigo usa **Android**: juega en esta misma página (Chrome), no en el juego oficial. Hay que adaptar los textos, que
 >   hoy hablan solo de iPhone/Safari, y probar en su teléfono.
+>   Log de su teléfono (22-dic, en la página del LABORATORIO, no en esta): Chrome 159, app instalada, motor con hilos +
+>   OPFS, mismo .zip que el usuario (26 535 archivos, 704 MB), 541 MB de memoria, primer cuadro a los 14,9 s, 48–58 FPS
+>   en Ciudad Verde, sin errores. Almacenamiento persistente concedido.
 >
 > Revisado en los archivos del juego que pasó el usuario (solo en la sesión, nunca en el repositorio):
 > - El .zip dice versión **4.1.1** (`Settings::GAME_VERSION`); en este plan figuraba como 4.14. 450 secciones, 52 plugins.
