@@ -31,13 +31,32 @@ let last = { role: null, connected: false };
 let friend = { name: "", version: "", map: "" };
 let engineOn = false; // al juego ya se le avisó que hay conexión
 
+// Para la prueba automática: manda `n` mediciones seguidas (con el juego andando) y devuelve las demoras en ms.
+// Con `on`, el juego se comporta como conectado (mira el buzón en cada cuadro) aunque no haya nadie.
+const echoes = [];
+window.__onlineMeasure = async (on, n = 20, every = 150, wait = 5000) => {
+  if (!mailbox) return null;
+  const pretend = on && !engineOn;
+  if (pretend) mailbox.send("L\tC\t1");
+  const from = echoes.length;
+  for (let i = 0; i < n; i++) {
+    mailbox.send("L\tE\t" + performance.now());
+    await new Promise((r) => setTimeout(r, every));
+  }
+  const end = performance.now() + wait;
+  while (echoes.length < from + n && performance.now() < end) await new Promise((r) => setTimeout(r, 50));
+  if (pretend) mailbox.send("L\tC\t0");
+  return echoes.slice(from).map(Math.round);
+};
+
 // "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»n …": dónde está el buzón.
 export function onlineLine(kind, text, getMemory) {
   if (kind === "o") return room?.sendLine(text);
   if (kind === "e") {
     const ms = performance.now() - Number(text);
-    log(`canal con el juego: ida y vuelta ${ms.toFixed(0)} ms`);
-    window.__onlineEcho = ms; // para la prueba automática
+    echoes.push(ms);
+    // La primera sale cuando el juego todavía está arrancando: incluye esa espera, no es la demora al jugar
+    if (echoes.length === 1) log(`canal con el juego: primera respuesta a los ${ms.toFixed(0)} ms (con el arranque)`);
     return;
   }
   const [addr, size] = text.split(" ").map(Number);

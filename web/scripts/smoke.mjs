@@ -279,6 +279,8 @@ async function session(context, query, t0, label, upload) {
       copy = "error: " + e.message.split("\n")[0];
     }
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
+    // Añil Online: demora del «buzón» con el juego andando (la primera respuesta incluye el arranque: no sirve)
+    const online = await page.evaluate(async () => ({ on: await window.__onlineMeasure?.(true), off: await window.__onlineMeasure?.(false, 10) }));
     const loadingSeen = await page.evaluate(() => window.__loadingSeen || []);
     // «🏠 Ir al menú principal» (lo último: se va de la página): con el juego andando pregunta; «Cancelar» se queda
     // y «Aceptar» va al Inicio.
@@ -297,7 +299,7 @@ async function session(context, query, t0, label, upload) {
     } catch (e) {
       home = "error: " + e.message.split("\n")[0];
     }
-    return { st, copy, hidden, button, menu, version, home, loadingSeen, backup, mountStall, fps, ui, audio, logs: logs.join("\n") };
+    return { st, copy, hidden, button, menu, version, home, loadingSeen, backup, mountStall, fps, ui, audio, online, logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -552,8 +554,13 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     // Añil Online: «buzón» de la página al juego (la página manda una línea y Ruby la contesta por el log). Sin
     // hilos o con la memoria del core no hay memoria compartida: ahí no se juega de a dos.
-    const echo = Number((a.logs.match(/\[online\] canal con el juego: ida y vuelta (\d+) ms/) || [])[1]);
-    if (/v=threaded/.test(query) && !/wasmmem=0/.test(query)) checks.push(`${echo >= 0 && echo < 1000 ? "✅" : "❌"} buzón de la página al juego (ida y vuelta ${Number.isNaN(echo) ? "sin respuesta" : echo + " ms"})`);
+    // Conectado, el juego lo mira en cada cuadro; sin conexión, cada 15.
+    if (/v=threaded/.test(query) && !/wasmmem=0/.test(query)) {
+      const median = (l) => (l?.length ? [...l].sort((x, y) => x - y)[l.length >> 1] : NaN);
+      const { on, off } = a.online;
+      const ok = on?.length === 20 && off?.length === 10 && median(on) < 100 && median(off) < 1000;
+      checks.push(`${ok ? "✅" : "❌"} buzón de la página al juego: conectado ${median(on)} ms (máx ${Math.max(...(on || []))}, ${on?.length ?? 0}/20 respuestas) · sin conexión ${median(off)} ms (${off?.length ?? 0}/10)`);
+    }
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR AnilWeb::NoNetworkError/.test(a.logs) && /HTTPLite con rescue MKXPError: OK atrapado/.test(a.logs) ? "✅" : "❌"} HTTPLite falso (también lo atrapa \`rescue MKXPError\`)`);
     checks.push(`${/HTTPLite::JSON \(mkxp\.json con comentarios\): OK vsync=true/.test(a.logs) ? "✅" : "❌"} HTTPLite::JSON (${(a.logs.match(/HTTPLite::JSON \([^\n]*/) || ["?"])[0]})`);

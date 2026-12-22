@@ -90,6 +90,10 @@
 >   bibliotecas vienen de sitios bloqueados: están con el mismo hash en tarballs.nixos.org y en los releases de
 >   mesonbuild/wrapdb. El motor así compilado no encuentra solo la biblioteca estándar de Ruby (`require 'set'` falla; el
 >   de Actions sí): en el juego de prueba, `$LOAD_PATH.unshift("/Dist/lib/ruby/3.3.0")`.
+> - Demora página → juego → página medida con el juego andando: ~12-20 ms conectado (un cuadro), ~230 ms sin conexión (ahí
+>   se mira cada 15 cuadros). La primera respuesta tarda 1-14 s porque incluye el arranque: no sirve como medida (la
+>   prueba automática la usaba y daba ❌; ahora usa `window.__onlineMeasure`). Ojo: el trabajo «Prueba automática» queda
+>   en verde aunque haya ❌: **leer siempre el RESUMEN** antes de publicar.
 > - Probado en la sesión con los scripts de Añil y gráficos inventados (nada de eso está en el repositorio): dos páginas
 >   conectadas, cada una ve al otro, su nombre y su Pokémon en la casilla correcta. **Sin probar**: PeerJS por internet
 >   de verdad y teléfonos reales.
