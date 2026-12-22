@@ -85,7 +85,7 @@ function dosDateTime(d) {
   };
 }
 
-// Mensaje: { file: File, archive: "game.mkxpz", dir: "lab" } (dir: carpeta de OPFS donde va el juego; laboratorio)
+// Mensaje: { file: File, archive: "game.mkxpz", dir: "online" } (dir: carpeta de OPFS donde va el juego)
 // Arma un .mkxpz (zip SIN compresión, con la carpeta raíz del juego quitada) en un solo archivo de OPFS.
 // Por qué un solo archivo: el motor lee OPFS con operaciones asíncronas por archivo; con 26 000 archivos sueltos,
 // armar su índice de nombres (pathCache) tardaba minutos. Con un .mkxpz el índice se arma en memoria leyendo solo

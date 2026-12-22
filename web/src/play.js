@@ -7,7 +7,7 @@ import { restoreSaves, startSaveSync } from "./save-sync.js";
 import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
 import { listSaveFiles, readBackup, applyBackup, takePendingImport, buildBackup, shareOrDownload, rememberBackup, lastBackup, previousBackup, savePendingImport } from "./backup.js";
 import { isStandalone } from "./app-mode.js";
-import { LAB_DIR, labKey, labRoot } from "./lab.js";
+import { ONLINE_DIR, onlineKey, onlineRoot } from "./online.js";
 import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
 import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./audio-resume.js";
 import { APP_LABEL } from "./version.js";
@@ -42,10 +42,10 @@ const compatText = () => compatWithLab(compatRb, LAB);
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
 // Sin OPFS: disco en memoria + copia de las partidas a IndexedDB (save-sync.js).
-// LABORATORIO: todo lo del laboratorio va en la carpeta lab/ de OPFS (BASE), aparte del juego y las partidas del
-// original, que está en el mismo dominio (ver lab.js). Las rutas de OPFS de esta página son relativas a lab/.
+// AÑIL ONLINE: todo lo de esta página va en la carpeta online/ de OPFS (BASE), aparte de los datos del original y del
+// laboratorio, que están en el mismo dominio (ver online.js). Las rutas de OPFS de acá son relativas a online/.
 const PERSIST = USE_OPFS ? "/anil/opfs" : "/anil/mem";
-const BASE = USE_OPFS ? `${PERSIST}/${LAB_DIR}` : PERSIST;
+const BASE = USE_OPFS ? `${PERSIST}/${ONLINE_DIR}` : PERSIST;
 const SAVE_DIR = BASE + "/saves";
 const STATE_DIR = BASE + "/states";
 const SYSTEM_DIR = USE_OPFS ? BASE + "/system" : "/home/web_user/retroarch/userdata/system";
@@ -83,7 +83,7 @@ function fail(msg, err) {
 
 // Menú «Emulador» (pedido del usuario): arriba a la izquierda, donde estaba la ✕, con los FPS al lado. Adentro:
 // «📋 Log» (el panel de siempre, con «Copiar log»), la versión, «🏠 Ir al menú principal» y «Cerrar» (o tocar afuera
-// del cuadro). Mientras se juega no se ve nada más: sin el cartel «LAB» ni el botón «Log». Los FPS ya no abren
+// del cuadro). Mientras se juega no se ve nada más: sin el cartel «ONLINE» ni el botón «Log». Los FPS ya no abren
 // nada al mantenerlos apretados. Con un error de carga el log también se abre desde «📋 Ver el log» o el aviso.
 $("logopen").onclick = openLog;
 const closeEmuMenu = () => ($("emumenu").hidden = true);
@@ -131,7 +131,7 @@ for (const ev of ["touchstart", "touchmove", "touchend"]) {
 
 // ---------- 1. Aislamiento (SharedArrayBuffer) para la variante threaded ----------
 function ensureIsolation() {
-  const KEY = labKey("anil-coi-reloads");
+  const KEY = onlineKey("anil-coi-reloads");
   if (!THREADED || window.crossOriginIsolated) {
     sessionStorage.removeItem(KEY);
     return true;
@@ -196,9 +196,9 @@ function createSharedMemory() {
 }
 
 // ---------- 3. OPFS ----------
-// Rutas relativas a la carpeta lab/ de OPFS (laboratorio, ver lab.js).
+// Rutas relativas a la carpeta online/ de OPFS (ver online.js).
 async function opfsDir(path) {
-  let dir = await labRoot();
+  let dir = await onlineRoot();
   for (const p of path.split("/").filter(Boolean)) dir = await dir.getDirectoryHandle(p, { create: true });
   return dir;
 }
@@ -224,7 +224,7 @@ async function opfsWriteWorker(path, blob) {
     const res = await new Promise((resolve, reject) => {
       w.onmessage = (e) => resolve(e.data);
       w.onerror = (e) => reject(new Error(e.message || "error en el worker de OPFS"));
-      w.postMessage({ path: `${LAB_DIR}/${path}`, blob }); // el worker usa rutas desde la raíz de OPFS
+      w.postMessage({ path: `${ONLINE_DIR}/${path}`, blob }); // el worker usa rutas desde la raíz de OPFS
     });
     if (!res.ok) throw new Error(res.error);
     return res.size;
@@ -879,7 +879,7 @@ async function main() {
       await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatText()]));
       if (testGame) {
         const size = await opfsWrite("games/" + TEST_GAME_FILE, testGame);
-        console.log(`OPFS: ${LAB_DIR}/games/${TEST_GAME_FILE} escrito (${size} B)`);
+        console.log(`OPFS: ${ONLINE_DIR}/games/${TEST_GAME_FILE} escrito (${size} B)`);
       }
     } catch (e) {
       fail("No se pudo usar OPFS: " + e.message, e);

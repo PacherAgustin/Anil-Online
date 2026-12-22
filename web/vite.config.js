@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { defineConfig } from "vite";
 
 // Sitio multi-página. `base: ""` = rutas relativas (sirve igual en
-// https://pacheragustin.github.io/anil-web-lab/ —el laboratorio— que en un servidor local).
+// https://pacheragustin.github.io/Anil-Online/ que en un servidor local).
 export default defineConfig({
   base: "",
   build: {

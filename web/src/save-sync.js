@@ -1,9 +1,9 @@
-import { labKey } from "./lab.js";
+import { onlineKey } from "./online.js";
 
 // Partidas persistentes cuando el motor NO usa OPFS (variante unthreaded, o threaded con ?opfs=0):
 // el motor escribe en su disco en memoria; acá copiamos esa carpeta a IndexedDB cada 2 s
 // (y al salir de la página), y al arrancar la restauramos antes de iniciar el juego.
-const DB_NAME = labKey("anil-partidas"); // laboratorio: base aparte de la del original (ver lab.js)
+const DB_NAME = onlineKey("anil-partidas"); // base aparte de la del original y la del laboratorio (ver online.js)
 const STORE = "archivos";
 
 function openDb() {

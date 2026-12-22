@@ -6,13 +6,13 @@
 // para leer). Por eso importar con el juego andando deja el .zip en OPFS (`importar-pendiente.zip`), recarga
 // la página y lo aplica antes de abrir el motor.
 import { ZipWriter, ZipReader, BlobWriter, BlobReader, Uint8ArrayWriter } from "@zip.js/zip.js";
-import { labKey, labRoot } from "./lab.js";
+import { onlineKey, onlineRoot } from "./online.js";
 
 const SAVES = "saves";
 const PENDING = "importar-pendiente.zip";
 const PREVIOUS = "respaldo-previo.zip"; // copia de las partidas de antes de la última importación
 const MANIFEST = "anil-respaldo.json";
-const LAST_KEY = labKey("anil-ultimo-respaldo");
+const LAST_KEY = onlineKey("anil-ultimo-respaldo");
 const ZIP_OPTS = { useWebWorkers: false };
 
 const pad = (n) => String(n).padStart(2, "0");
@@ -22,9 +22,9 @@ export function backupName(d = new Date()) {
   return `anil-partida-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.zip`;
 }
 
-// Laboratorio: las rutas (saves/…, importar-pendiente.zip…) son relativas a la carpeta lab/ de OPFS (ver lab.js).
+// Las rutas (saves/…, importar-pendiente.zip…) son relativas a la carpeta online/ de OPFS (ver online.js).
 async function opfsRoot() {
-  return labRoot();
+  return onlineRoot();
 }
 
 // Todos los archivos de `saves/` → [{ path: "saves/…", file: File }]

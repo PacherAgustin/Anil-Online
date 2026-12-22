@@ -165,8 +165,8 @@ async function session(context, query, t0, label, upload) {
       return {
         extra: ["#actions .run", "#backup", "#importbtn"].filter((sel) => document.querySelector(sel)),
         // La barra de arriba tiene solo el botón «Emulador» (arriba a la izquierda, donde estaba la ✕) y los FPS:
-        // sin la ✕, el cartel «LAB», el botón «Log», la variante ni la memoria (pedido del usuario)
-        topbar: ["#variant", "#mem", "#labtag", "#logbtn", '#topbar a[href="./"]'].filter((sel) => document.querySelector(sel)),
+        // sin la ✕, el cartel «ONLINE», el botón «Log», la variante ni la memoria (pedido del usuario)
+        topbar: ["#variant", "#mem", "#onlinetag", "#logbtn", '#topbar a[href="./"]'].filter((sel) => document.querySelector(sel)),
         emubtn: Math.round(document.getElementById("emubtn")?.getBoundingClientRect().width || 0),
         emuLeft: Math.round(document.getElementById("emubtn")?.getBoundingClientRect().left ?? 999),
         topText: document.getElementById("topbar").innerText.replace(/\s+/g, " ").trim(),
@@ -597,7 +597,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} guardar partidas para la app, desde el Inicio (${a.backup?.name || a.backup?.error})`);
-    if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/lab\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a lab/game.mkxpz y abierto desde OPFS (carpeta del laboratorio)`);
+    if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/online\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a online/game.mkxpz y abierto desde OPFS (carpeta de Añil Online)`);
     if (upload) checks.push(`${/primer cuadro/.test(a.logs) ? "✅" : "❌"} indicador de carga (${(a.logs.match(/Carga: [^\n]*total [\d.]+ s\)/g) || ["?"]).pop()})`);
     if (a.mountStall) checks.push(a.mountStall);
     const b = await session(context, query, t0, "2ª", upload);

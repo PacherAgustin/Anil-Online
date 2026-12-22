@@ -21,7 +21,7 @@ self.onmessage = async ({ data }) => {
   if (data?.c2) out.transferredWebgl2 = tryGl(data.c2, "webgl2");
   try {
     const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle("lab-anil-diag", { create: true }) // laboratorio: prefijo «lab»;
+    const dir = await root.getDirectoryHandle("online-anil-diag", { create: true }); // prefijo «online» (ver online.js)
     const fh = await dir.getFileHandle("sync.bin", { create: true });
     const h = await fh.createSyncAccessHandle();
     const bytes = new Uint8Array(1024 * 1024).fill(7);

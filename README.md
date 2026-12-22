@@ -1,16 +1,16 @@
-# Añil Web — LABORATORIO
+# Añil Online
 
-> **Copia de laboratorio** de Añil Web, solo para optimizaciones de rendimiento. Se publica aparte, en
-> https://pacheragustin.github.io/anil-web-lab/, y guarda todo con el prefijo «lab» (carpeta `lab/` de OPFS,
-> `lab-…` en IndexedDB/localStorage/caché y service worker `lab-coi-serviceworker.min.js`), así no toca el juego
-> ni las partidas del original (https://pacheragustin.github.io/Anil-web/), que está en el mismo dominio.
-> Experimentos y mediciones: [OPTIMIZACIONES.md](OPTIMIZACIONES.md).
+> Copia de `anil-web-lab` (el laboratorio de Añil Web), como proyecto aparte. Se publica en
+> https://pacheragustin.github.io/Anil-Online/ y guarda todo con el prefijo «online» (carpeta `online/` de OPFS,
+> `online-…` en IndexedDB/localStorage/caché y service worker `online-coi-serviceworker.min.js`), así no toca el juego
+> ni las partidas del original ni del laboratorio, que están en el mismo dominio. Estado inicial: tag `online-base`
+> (ver [PLAN.md](PLAN.md)). Experimentos heredados del laboratorio: [OPTIMIZACIONES.md](OPTIMIZACIONES.md).
 
 Reproductor web (Safari en iPhone) para juegos de RPG Maker XP / Pokémon Essentials, pensado para
 **Pokémon Añil**. Usa [mkxp-z](https://github.com/mkxp-z/mkxp-z) compilado a WebAssembly (core libretro
 con Ruby MRI 3.3) + RetroArch web vía [Nostalgist.js](https://nostalgist.js.org/).
 
-- Página del laboratorio: https://pacheragustin.github.io/anil-web-lab/ (original: https://pacheragustin.github.io/Anil-web/)
+- Página: https://pacheragustin.github.io/Anil-Online/
 - Plan, estado y reglas de trabajo: [PLAN.md](PLAN.md)
 - Versiones fijadas del motor: [versions.env](versions.env)
 

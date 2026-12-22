@@ -1,6 +1,38 @@
 # PLAN — Reproductor web de Pokémon Añil (RPG Maker XP / Essentials) para Safari en iPhone
 
-> **LABORATORIO (este repositorio, `PacherAgustin/anil-web-lab`)**: copia de Añil Web solo para optimizaciones de
+> ## AÑIL ONLINE — qué es este repositorio (`PacherAgustin/Anil-Online`)
+> Copia de `anil-web-lab` (el laboratorio), tomada en su versión 1.0 estable (commit `7900661`). Es un proyecto
+> aparte: **el original (`Anil-web`) y el laboratorio (`anil-web-lab`) no se tocan** desde acá.
+> - **URL**: https://pacheragustin.github.io/Anil-Online/ (con esas mayúsculas). Las rutas del sitio son relativas
+>   (`base: ""` en Vite); la única ruta absoluta es el `id` del manifiesto, `/Anil-Online/`: con el `"./"` de antes el
+>   navegador lo resolvía a la raíz del dominio y las tres páginas eran «la misma app».
+> - **Almacenamiento** (las tres páginas comparten dominio, así que comparten OPFS, IndexedDB, etc.): todo lo de acá
+>   lleva el prefijo **`online`** (`web/src/online.js`): carpeta `online/` de OPFS, `online-anil-diag`, IndexedDB
+>   `online-anil-partidas`, localStorage `online-anil-ultimo-respaldo` y `online-interruptores`, sessionStorage
+>   `online-anil-coi-reloads` y `online-anil-coi-fix`, service worker `online-coi-serviceworker.min.js`. Cache Storage
+>   no se usa (si se usa, `online-…`). Empieza vacío: no lee las partidas del laboratorio; se traen con un respaldo
+>   .zip (el formato es el mismo).
+> - **Nombres**: cartel «ONLINE» y título «Añil Online» en los textos visibles; en rutas, archivos y almacenamiento,
+>   **solo ASCII** (`Anil-Online`, `online`).
+> - **Lo que sigue diciendo «laboratorio»** a propósito: el panel de interruptores (`lab-opts.js`, `?lab=…`,
+>   `AnilWebLab`, líneas «laboratorio …» del log) y el banco del juego de prueba (`lab_*`). Son nombres internos, no
+>   datos guardados.
+> - **Estado inicial: tag `online-base`** = la copia del laboratorio + esta preparación (nombres, rutas y
+>   almacenamiento), sin ninguna función nueva. Para volver:
+>   - mirarlo o seguir desde ahí en otra rama: `git switch -c desde-base online-base`
+>   - dejar la rama actual igual que ese estado, sin borrar la historia:
+>     `git read-tree -u --reset online-base && git commit -m "Volver a online-base"`
+>   - **No volver a `7900661`** (la copia sin tocar) para publicar: usa el prefijo «lab» y compartiría el juego y las
+>     partidas con el laboratorio.
+> - **Forma de trabajo**: esperar las instrucciones del usuario. El «modo autónomo» de abajo era del laboratorio.
+>
+> **Estado (22-dic-2026)**: preparación hecha; sin funciones nuevas todavía.
+>
+> ---
+> **Todo lo que sigue es la historia heredada del laboratorio y del original**: donde dice «este repositorio», «lab»,
+> `lab/` o `lab-…`, habla de `anil-web-lab`. El motor, las lecciones y las reglas de la sección 0 siguen valiendo.
+>
+> **LABORATORIO (`PacherAgustin/anil-web-lab`)**: copia de Añil Web solo para optimizaciones de
 > rendimiento. URL: **https://pacheragustin.github.io/anil-web-lab/** (el original, que no se toca:
 > https://pacheragustin.github.io/Anil-web/). Todo lo que guarda lleva el prefijo «lab» (carpeta `lab/` de OPFS,
 > `lab-…` en IndexedDB/localStorage, service worker `lab-coi-serviceworker.min.js`): no toca el juego ni las

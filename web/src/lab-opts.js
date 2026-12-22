@@ -1,14 +1,14 @@
 // LABORATORIO: interruptores de las optimizaciones (ver OPTIMIZACIONES.md).
 //
 // Cada optimización que toca el juego real queda detrás de un interruptor, para poder compararla en el iPhone
-// con y sin ella. Los valores se guardan en este navegador (localStorage «lab-interruptores») y se cambian en el
+// con y sin ella. Los valores se guardan en este navegador (localStorage «online-interruptores») y se cambian en el
 // panel «🧪 Laboratorio» de la pantalla de inicio del motor, o por una vez con la dirección:
 //   play.html?lab=gc:full,img:0      (los que no se nombran quedan como estén guardados)
 // La página le pasa los valores al script de compatibilidad (module AnilWebLab, OPTS) y el log los anota al
 // empezar («[anil-web] laboratorio: …»); cada optimización anota además sus tiempos.
-import { labKey } from "./lab.js";
+import { onlineKey } from "./online.js";
 
-const STORE = labKey("interruptores");
+const STORE = onlineKey("interruptores");
 
 // def: valor por defecto. Solo pasan a main con un valor por defecto que midió mejor (OPTIMIZACIONES.md).
 export const LAB_SWITCHES = [

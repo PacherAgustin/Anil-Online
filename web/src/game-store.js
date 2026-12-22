@@ -1,16 +1,16 @@
-// El juego del usuario en el disco privado del navegador (OPFS), dentro de la carpeta lab/ (laboratorio, ver lab.js):
+// El juego del usuario en el disco privado del navegador (OPFS), dentro de la carpeta online/ (ver online.js):
 //   game.mkxpz       ← el juego en un solo archivo (zip sin compresión, lo que abre el motor)
 //   anil-game.json   ← datos del juego instalado; solo existe si la copia terminó bien
 // (Formato 1, viejo: carpeta game/ con los archivos sueltos → muy lento de indexar; se borra y se pide el .zip.)
 // Las partidas están aparte (saves/), así que cambiar de juego no las borra.
-import { LAB_DIR, labRoot } from "./lab.js";
+import { ONLINE_DIR, onlineRoot } from "./online.js";
 
 const MARKER = "anil-game.json";
 const GAME_DIR = "game"; // formato viejo
 const ARCHIVE = "game.mkxpz";
 
 export async function getInstalledGame() {
-  const root = await labRoot();
+  const root = await onlineRoot();
   try {
     const fh = await root.getFileHandle(MARKER);
     const info = JSON.parse(await (await fh.getFile()).text());
@@ -27,7 +27,7 @@ export async function getInstalledGame() {
 }
 
 export async function forgetGame() {
-  const root = await labRoot();
+  const root = await onlineRoot();
   for (const [name, opts] of [[MARKER, {}], [ARCHIVE, {}], [GAME_DIR, { recursive: true }]]) {
     try {
       await root.removeEntry(name, opts);
@@ -39,7 +39,7 @@ export async function forgetGame() {
 
 // Descomprime el .zip en un Worker; onProgress({done,total,name}). Devuelve los datos del juego.
 export async function installGame(file, onProgress) {
-  const root = await labRoot();
+  const root = await onlineRoot();
   try {
     await root.removeEntry(MARKER);
   } catch {
@@ -55,7 +55,7 @@ export async function installGame(file, onProgress) {
         else if (m.type === "error") reject(new Error(m.error));
       };
       w.onerror = (e) => reject(new Error(e.message || "error en el worker de descompresión"));
-      w.postMessage({ file, archive: ARCHIVE, dir: LAB_DIR });
+      w.postMessage({ file, archive: ARCHIVE, dir: ONLINE_DIR });
     });
     const fh = await root.getFileHandle(MARKER, { create: true });
     const wr = await fh.createWritable().catch(() => null);
@@ -79,7 +79,7 @@ async function writeViaWorker(text) {
     const res = await new Promise((resolve, reject) => {
       w.onmessage = (e) => resolve(e.data);
       w.onerror = (e) => reject(new Error(e.message || "error en el worker de OPFS"));
-      w.postMessage({ path: `${LAB_DIR}/${MARKER}`, blob: new Blob([text]) });
+      w.postMessage({ path: `${ONLINE_DIR}/${MARKER}`, blob: new Blob([text]) });
     });
     if (!res.ok) throw new Error(res.error);
   } finally {

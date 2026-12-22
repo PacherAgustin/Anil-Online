@@ -81,7 +81,7 @@ async function main() {
   // OPFS en el hilo principal
   try {
     const root = await navigator.storage.getDirectory();
-    const dir = await root.getDirectoryHandle("lab-anil-diag", { create: true }) // laboratorio: prefijo «lab»;
+    const dir = await root.getDirectoryHandle("online-anil-diag", { create: true }); // prefijo «online» (ver online.js)
     const fh = await dir.getFileHandle("w.txt", { create: true });
     let detail = "getDirectory OK";
     if (typeof fh.createWritable === "function") {
@@ -150,7 +150,7 @@ async function main() {
   const copy = document.getElementById("copy");
   copy.disabled = false;
   copy.onclick = async () => {
-    const text = "Diagnóstico Añil Web\n" + lines.concat(extra.length ? ["", ...extra] : []).join("\n");
+    const text = "Diagnóstico Añil Online\n" + lines.concat(extra.length ? ["", ...extra] : []).join("\n");
     try {
       await navigator.clipboard.writeText(text);
       copy.textContent = "¡Copiado!";

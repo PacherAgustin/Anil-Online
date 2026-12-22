@@ -20,6 +20,6 @@ td:first-child { width: 1.6em; }
 .card ol { padding-left: 1.3em; margin: 8px 0; }
 .card li { margin: 10px 0; }
 .card .btn { margin: 8px 0 4px; }
-/* LABORATORIO: cartel visible «LAB» (copia de Añil Web para optimizaciones de rendimiento) */
-.labbanner { margin: 4px 0 10px; padding: 8px 12px; border-radius: 10px; background: #ffc14d; color: #1a1300; font-size: .9rem; }
-.labtag, #labtag { display: inline-block; background: #ffc14d; color: #1a1300; border-radius: 6px; padding: 1px 7px; font-size: .75em; font-weight: 800; letter-spacing: .5px; vertical-align: middle; }
+/* Cartel visible «ONLINE» */
+.onlinebanner { margin: 4px 0 10px; padding: 8px 12px; border-radius: 10px; background: #ffc14d; color: #1a1300; font-size: .9rem; }
+.onlinetag, #onlinetag { display: inline-block; background: #ffc14d; color: #1a1300; border-radius: 6px; padding: 1px 7px; font-size: .75em; font-weight: 800; letter-spacing: .5px; vertical-align: middle; }

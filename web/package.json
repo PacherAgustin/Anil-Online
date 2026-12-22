@@ -6,7 +6,7 @@
   "license": "GPL-3.0-or-later",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && cp node_modules/coi-serviceworker/coi-serviceworker.min.js dist/lab-coi-serviceworker.min.js",
+    "build": "vite build && cp node_modules/coi-serviceworker/coi-serviceworker.min.js dist/online-coi-serviceworker.min.js",
     "preview": "vite preview"
   },
   "dependencies": {

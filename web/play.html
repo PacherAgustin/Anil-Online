@@ -8,14 +8,14 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Añil LAB" />
+    <meta name="apple-mobile-web-app-title" content="Añil Online" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#000000" />
-    <title>Añil LAB — motor</title>
+    <title>Añil Online — motor</title>
     <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
          y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
     <script>window.coi = { coepCredentialless: () => false };</script>
-    <script src="lab-coi-serviceworker.min.js"></script>
+    <script src="online-coi-serviceworker.min.js"></script>
   </head>
   <body class="play">
     <!-- Nostalgist le pone id="canvas" sí o sí: usamos ese id desde el principio -->
@@ -46,7 +46,7 @@
 
     <div id="topbar">
       <!-- Arriba a la izquierda, donde estaba la ✕: el botón «Emulador» y al lado los FPS (pedido del usuario). Nada
-           más mientras se juega: sin el cartel «LAB» ni el botón «Log» (están adentro del menú). -->
+           más mientras se juega: sin el cartel «ONLINE» ni el botón «Log» (están adentro del menú). -->
       <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span></span>
     </div>
 

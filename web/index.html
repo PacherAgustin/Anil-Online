@@ -8,28 +8,28 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Añil LAB" />
+    <meta name="apple-mobile-web-app-title" content="Añil Online" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#000000" />
-    <title>Añil LAB</title>
+    <title>Añil Online</title>
     <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
          y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
     <script>window.coi = { coepCredentialless: () => false };</script>
-    <script src="lab-coi-serviceworker.min.js"></script>
+    <script src="online-coi-serviceworker.min.js"></script>
     <script>
       // Si un service worker viejo controla la página y no quedó aislada, recargar una vez por sesión.
-      if (navigator.serviceWorker && navigator.serviceWorker.controller && window.crossOriginIsolated === false && !sessionStorage.getItem("lab-anil-coi-fix")) {
-        sessionStorage.setItem("lab-anil-coi-fix", "1");
+      if (navigator.serviceWorker && navigator.serviceWorker.controller && window.crossOriginIsolated === false && !sessionStorage.getItem("online-anil-coi-fix")) {
+        sessionStorage.setItem("online-anil-coi-fix", "1");
         setTimeout(() => location.reload(), 300);
       }
     </script>
   </head>
   <body>
     <main>
-      <!-- LABORATORIO: cartel visible. Copia de Añil Web solo para optimizaciones de rendimiento. -->
-      <div class="labbanner"><b>LAB</b> · Copia de laboratorio de Añil Web para probar optimizaciones de rendimiento.
-        Guarda todo aparte (carpeta «lab»): no toca el juego ni las partidas de la página original.</div>
-      <h1>Añil Web <span class="labtag">LAB</span></h1>
+      <!-- Cartel visible «ONLINE» (para distinguirla del original y del laboratorio) -->
+      <div class="onlinebanner"><b>ONLINE</b> · Añil Online guarda todo aparte (carpeta «online»): no toca el juego ni las
+        partidas de la página original ni del laboratorio.</div>
+      <h1>Añil <span class="onlinetag">ONLINE</span></h1>
       <p class="muted">Cargá tu juego (Pokémon Añil u otro de Essentials) desde un .zip y jugalo con
         el motor mkxp-z + Ruby en WebAssembly. Ningún archivo de juegos está en esta página: el .zip lo elegís vos
         y queda guardado solo en tu iPhone.</p>
@@ -37,7 +37,7 @@
       <!-- Solo en Safari (no en la app de la pantalla de inicio) -->
       <section id="install" class="card" hidden>
         <h2>📲 Pantalla completa</h2>
-        <p>Agregá Añil LAB a la pantalla de inicio: se abre como una app, sin las barras de Safari, y el iPhone no borra el
+        <p>Agregá Añil Online a la pantalla de inicio: se abre como una app, sin las barras de Safari, y el iPhone no borra el
           juego ni las partidas aunque pasen días sin jugar.</p>
         <p class="muted">La app guarda sus cosas aparte de Safari: adentro hay que elegir el .zip del juego otra vez y
           traer las partidas.</p>
@@ -46,7 +46,7 @@
             <button class="btn" id="export">📤 Guardar mis partidas en Archivos</button>
             <span id="exportmsg" class="muted"></span></li>
           <li>Tocá <b>Compartir</b> (el cuadrado con la flecha hacia arriba) → <b>«Agregar a inicio»</b> → <b>«Agregar»</b>.</li>
-          <li>Abrí <b>Añil LAB</b> desde el ícono nuevo, elegí el .zip del juego y tocá <b>«📥 Traer mis partidas de Safari»</b>.</li>
+          <li>Abrí <b>Añil Online</b> desde el ícono nuevo, elegí el .zip del juego y tocá <b>«📥 Traer mis partidas de Safari»</b>.</li>
         </ol>
       </section>
       <p id="inapp" class="muted" hidden>Estás en la app de la pantalla de inicio (pantalla completa).</p>

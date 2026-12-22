@@ -1,8 +1,8 @@
 {
-  "id": "./",
-  "name": "Añil Web LAB",
-  "short_name": "Añil LAB",
-  "description": "LABORATORIO de optimizaciones de Añil Web. Tu juego de Pokémon Essentials (por ejemplo, Pokémon Añil) en el navegador. Los archivos del juego los elegís vos y quedan solo en tu teléfono.",
+  "id": "/Anil-Online/",
+  "name": "Añil Online",
+  "short_name": "Añil Online",
+  "description": "Tu juego de Pokémon Essentials (por ejemplo, Pokémon Añil) en el navegador. Los archivos del juego los elegís vos y quedan solo en tu teléfono.",
   "lang": "es",
   "start_url": "./play.html?v=threaded",
   "scope": "./",
