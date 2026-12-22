@@ -2,6 +2,7 @@
 # AÑIL ONLINE — batallas dobles juntos (la página pega este archivo después de online-state.rb).
 #
 # Cuando un entrenador con 2 o más Pokémon desafía a uno y el otro está al lado, pelean los dos: cada uno maneja los suyos.
+# Los líderes de gimnasio y la Liga no: cada uno pelea solo con ellos (de a dos les ganarían demasiado fácil).
 # Los dos teléfonos corren el mismo combate a la vez, con el mismo dado: por la conexión viajan solo las decisiones. El que
 # fue desafiado («el que empieza») manda: arma el combate, maneja al rival (la IA corre solo ahí) y tiene la última palabra
 # si algún turno no quedó igual en los dos (se compara un resumen en cada turno y, si difiere, manda el combate entero).
@@ -19,6 +20,7 @@
 module AnilOnline
   module Duo
     NEAR = 3 # casillas: «al lado»
+    ALONE = /\A(LIDER|ALTOMANDO|CAMPEON)/ # tipos de entrenador que se pelean de a uno (pedido del usuario)
     PART = 3000 # letras por mensaje
     PARTS = 60
     SHOW_AFTER = 0.3 # s esperando al otro antes de avisar
@@ -26,7 +28,7 @@ module AnilOnline
     GONE_AFTER = 15 # s sin conexión antes de darlo por perdido (antes de empezar; peleando se espera lo que haga falta)
     ORDERS = %i[UseMove UseItem SwitchOut Shift Call None Run].freeze
 
-    Asked = Struct.new(:id, :at, :map, :key, :label)
+    Asked = Struct.new(:id, :at, :mode, :key, :label)
 
     @link = nil # el combate (o la invitación) en curso
     @old = [] # los anteriores: el otro puede pedir que se le repita el final
@@ -125,7 +127,7 @@ module AnilOnline
         return if !AnilOnline.compatible? || !AnilOnline.in_game? # (recién conectados: todavía no se saludaron)
         no = refusal(rest[1] == "1")
         return tell("no", id, no) if no
-        @asked = Asked.new(id, AnilWeb.wall, rest[0].to_i, rest[2].to_s, rest[3].to_s.delete("\\\\<>")[0, 40])
+        @asked = Asked.new(id, AnilWeb.wall, rest[1] == "1", rest[2].to_s, rest[3].to_s.delete("\\\\<>")[0, 40])
       end
 
       def refusal(mode)
@@ -221,7 +223,7 @@ module AnilOnline
         size = $game_temp.battle_rules["size"]
         return nil if size && !%w[double 2v2].include?(size)
         foes, _items, party, = TrainerBattle.generate_foes(*args)
-        return nil if foes.size > 2 || party.count { |pk| pk && pk.able? } < 2
+        return nil if foes.size > 2 || party.count { |pk| pk && pk.able? } < 2 || foes.any? { |t| ALONE.match?(t.trainer_type.to_s) }
         double = size || foes.size == 2
         return nil unless near? || double
         invite(keys, foes.map(&:full_name).join(" y "))
@@ -392,7 +394,8 @@ module AnilOnline
       def on_map
         return unless (a = asked!) && near?
         @asked = nil
-        join(a)
+        no = refusal(a.mode)
+        no ? tell("no", a.id, no) : join(a)
       end
 
       def join(a)
@@ -404,7 +407,8 @@ module AnilOnline
           :gone if l.over || gone?
         end
         return nil unless m.is_a?(Array) && m[0] == :start
-        follow(l, m[1])
+        b = prepare(l, m[1])
+        b && follow(l, m[1], b)
       ensure
         l&.leave unless r_ok?(l)
         close
@@ -415,14 +419,20 @@ module AnilOnline
         l.nil? || l.over || l.mate
       end
 
-      def follow(l, s)
+      # Todavía no se ve nada: si algo no se puede armar, no se entra (allá la IA maneja a los míos)
+      def prepare(l, s)
+        full_levels { rebuild(l, s) }
+      rescue StandardError => e
+        AnilOnline.report("combate", e)
+        AnilOnline.say("No se pudo entrar al combate de #{AnilOnline.friend_name}.")
+        nil
+      end
+
+      def follow(l, s, b)
         partner = $PokemonGlobal.partner
         $PokemonGlobal.partner = nil # (con un compañero del juego, al terminar se curaría el equipo)
         EventHandlers.trigger(:on_start_battle)
-        $game_temp.clear_battle_rules
-        setBattleRule("midbattleScript", s[:script]) if s[:script]
         $PokemonGlobal.nextBattleBGM, $PokemonGlobal.nextBattleVictoryBGM = s[:music].map { |n, v, p| n && RPG::AudioFile.new(n.to_s, v.to_i, p.to_i) }
-        b = full_levels { rebuild(l, s) }
         foes = b.opponent
         l.mate = {} # (desde acá el combate avisa solo cuando se va)
         outcome = 0
@@ -457,11 +467,14 @@ module AnilOnline
         b.party2starts = starts
         b.items = s[:items]
         b.ally_items = [s[:ring].to_a.select { |i| GameData::Item.exists?(i) }, []]
+        $game_temp.clear_battle_rules
+        setBattleRule("midbattleScript", s[:script]) if s[:script]
         BattleCreationHelperMethods.prepare_battle(b)
         State.fill_rules(b, s[:rules])
-        $game_temp.clear_battle_rules
         b.duo_join(l, 1, s[:seed].to_i)
         b
+      ensure
+        $game_temp.clear_battle_rules
       end
 
       # --- Después del combate -----------------------------------------------------------------------------------
