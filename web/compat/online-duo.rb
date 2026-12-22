@@ -33,6 +33,8 @@ module AnilOnline
     @asked = nil
     @building = nil
 
+    class Broken < Exception; end
+
     # Lo que se dicen los dos sobre un combate, numerado: si se corta la conexión se sigue desde donde quedó
     class Link
       attr_reader :id, :host, :got, :who
@@ -150,14 +152,18 @@ module AnilOnline
       # TrainerBattle.start_core: el bloque hace el combate del juego. Devuelve cómo terminó.
       def battle(args)
         keys = keys_for(args)
-        return already(args) if keys[0] && beaten.delete(keys[0].join(":"))
+        done = keys.map { |k| beaten.delete(k.join(":")) ? true : false }
+        return already(keys) if done.any? && done.all?
+        # Desafiaron dos a la vez (el último de args es el que esperaba) y a uno ya le ganaron: se pelea con el otro
+        args = done[0] ? args.last(1) : args[0..-2] if done.any?
+        keys = keys.reject.with_index { |_, i| done[i] }
         loop do
           r = offer(args, keys)
           case r
-          when Link then return lead(r) { yield }
+          when Link then return lead(r) { yield args }
           when Integer then return r
           when :again then next
-          else return yield
+          else return yield args
           end
         end
       end
@@ -184,12 +190,12 @@ module AnilOnline
         h.is_a?(Hash) ? h : AnilOnline.saved["beaten"] = {}
       end
 
-      # El otro lo desafió antes y ganaron los dos
-      def already(args)
+      # Al otro lo desafió antes, y ganaron los dos
+      def already(keys)
         pbSet($game_temp.battle_rules["outcomeVar"] || 1, 1)
         $game_temp.clear_battle_rules
         %i[nextBattleBGM= nextBattleVictoryBGM= nextBattleCaptureME= nextBattleBack=].each { |m| $PokemonGlobal.__send__(m, nil) }
-        AnilOnline.say("¡Ya venciste a #{who(args)[1]} junto a #{AnilOnline.friend_name}!")
+        AnilOnline.say("¡Ya venciste a #{keys.map { |k| k[3] }.join(" y ")} junto a #{AnilOnline.friend_name}!")
         1
       end
 
@@ -221,7 +227,12 @@ module AnilOnline
         invite(keys, foes.map(&:full_name).join(" y "))
       end
 
-      def invite(keys, label)
+      # (evento, tipo y nombre: para saber si a los dos los desafió el mismo)
+      def label(keys)
+        (keys[0] || [])[1..-1].to_a.join(":")
+      end
+
+      def invite(keys, names)
         l = @link = Link.new(format("%08x", rand(2**32)), true)
         l.keys = keys
         AnilOnline.doing = BUSY
@@ -236,11 +247,11 @@ module AnilOnline
         r = AnilOnline.wait_for(text, cancel: "pelear sin #{name}") do
           next :gone if l.over || gone?
           # A los dos los desafiaron a la vez: empieza el del número más chico
-          next :crossed if asked! && @asked.id < l.id
+          next :crossed if asked! && @asked.id < l.id && near?
           next l.refused.to_sym if l.refused
           if l.got == 0 && AnilWeb.wall - sent > ASK_EVERY
             sent = AnilWeb.wall
-            tell("ask", l.id, $game_map.map_id, mode ? 1 : 0, (keys[0] || [])[1..-1].to_a.join(":"), label)
+            tell("ask", l.id, $game_map.map_id, mode ? 1 : 0, label(keys), names)
           end
           l.first && l.shift
         end
@@ -293,8 +304,11 @@ module AnilOnline
         @asked = nil
         AnilOnline.doing = nil
         r = join(a)
-        return r if r && (a.key == (keys[0] || [])[1..-1].to_a.join(":") || r != 1)
-        :again
+        return :again unless r
+        return r if r != 1
+        same = a.key == label(keys)
+        beaten.delete(keys[0].join(":")) if same
+        same ? r : :again
       end
 
       # (full_name: en vez de «Entrenador Pokémon Beto», «Beto»)
@@ -421,6 +435,10 @@ module AnilOnline
         after(outcome)
         won(s[:keys]) if outcome == 1
         outcome
+      rescue StandardError => e
+        # (la pantalla de combate quedó a medias: se cierra el juego con el mensaje de siempre, sin tocar la partida guardada)
+        AnilOnline.report("combate", e)
+        raise Broken, "#{e.class}: #{e.message}", e.backtrace
       ensure
         $PokemonGlobal.partner = partner
         $game_temp.clear_battle_rules
@@ -460,7 +478,7 @@ module AnilOnline
       def won(keys)
         keys.to_a.first(2).each do |k|
           next unless k.is_a?(Array) && k.size == 4
-          beaten[k.join(":")] = true
+          beaten[k.join(":")] = true unless $game_self_switches[[k[0], k[1], "A"]] # (ya le había ganado antes)
         end
       end
 
@@ -469,7 +487,7 @@ module AnilOnline
       def install
         const_set(:Fight, Class.new(Battle) { include Rules })
         AnilWeb.wrap(TrainerBattle.singleton_class, :start_core, "duo") do |orig, args, blk|
-          AnilOnline::Duo.battle(args) { __send__(orig, *args, &blk) }
+          AnilOnline::Duo.battle(args) { |list| __send__(orig, *list, &blk) }
         end
         helpers = BattleCreationHelperMethods.singleton_class
         AnilWeb.wrap(helpers, :set_up_player_trainers, "duo") do |orig, args, blk|

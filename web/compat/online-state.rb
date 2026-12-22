@@ -20,15 +20,14 @@ module AnilOnline
         [Zlib::Deflate.deflate(dump(v))].pack("m0")
       end
 
+      # (de a pedazos, para cortar a tiempo si no termina nunca de crecer; inflate con un bloque hace caer al motor)
       def unpack(text)
-        out = String.new
         z = Zlib::Inflate.new
-        z.inflate(text.to_s.unpack1("m0")) do |part|
-          out << part
-          raise Bad, "demasiado largo" if out.bytesize > BYTES
+        text.to_s.unpack1("m0").scan(/.{1,512}/mn) do |part|
+          z << part
+          raise Bad, "demasiado largo" if z.total_out > BYTES
         end
-        out << z.finish
-        load(out)
+        load(z.finish)
       rescue Zlib::Error, ArgumentError => e
         raise Bad, e.message
       ensure
