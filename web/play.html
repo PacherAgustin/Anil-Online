@@ -47,17 +47,42 @@
     <div id="topbar">
       <!-- Arriba a la izquierda, donde estaba la ✕: el botón «Emulador» y al lado los FPS (pedido del usuario). Nada
            más mientras se juega: sin el cartel «ONLINE» ni el botón «Log» (están adentro del menú). -->
-      <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span></span>
+      <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span><button id="roomchip" type="button" hidden></button></span>
     </div>
 
     <!-- Menú «Emulador»: el log (con «Copiar log»), la versión, ir al menú principal y cerrar -->
     <div id="emumenu" hidden>
       <div class="emubox" role="dialog" aria-label="Emulador">
         <div class="emutitle">Emulador</div>
+        <button id="emuroom" type="button">👥 Jugar de a dos</button>
         <button id="emulog" type="button">📋 Log</button>
         <pre id="emuversion">Versión: cargando…</pre>
         <button id="emuhome" type="button">🏠 Ir al menú principal</button>
         <button id="emuclose" type="button">Cerrar</button>
+      </div>
+    </div>
+
+    <!-- «Jugar de a dos»: crear una sala o entrar con el código (online-ui.js) -->
+    <div id="roompanel" hidden>
+      <div class="emubox" role="dialog" aria-label="Jugar de a dos">
+        <div class="emutitle">👥 Jugar de a dos</div>
+        <div id="roomsetup">
+          <button id="roomcreate" type="button">Crear sala</button>
+          <div class="muted">o entrá a la de tu amigo:</div>
+          <form id="roomform">
+            <input id="joincode" type="text" maxlength="5" placeholder="CÓDIGO" aria-label="Código de la sala" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" />
+            <button id="roomjoin" type="submit">Entrar</button>
+          </form>
+        </div>
+        <div id="roomon" hidden>
+          <div class="muted">Código de la sala</div>
+          <div id="roomcode"></div>
+          <div id="roomstate" aria-live="polite"></div>
+          <div id="roomhint" class="muted">Pasale el código a tu amigo. Podés cerrar este cuadro y seguir jugando.</div>
+          <button id="roomshare" type="button">📤 Mandar el código</button>
+          <button id="roomleave" type="button">Salir de la sala</button>
+        </div>
+        <button id="roomclose" type="button">Cerrar</button>
       </div>
     </div>
 

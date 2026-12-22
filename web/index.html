@@ -32,28 +32,31 @@
       <h1>Añil <span class="onlinetag">ONLINE</span></h1>
       <p class="muted">Cargá tu juego (Pokémon Añil u otro de Essentials) desde un .zip y jugalo con
         el motor mkxp-z + Ruby en WebAssembly. Ningún archivo de juegos está en esta página: el .zip lo elegís vos
-        y queda guardado solo en tu iPhone.</p>
+        y queda guardado solo en tu teléfono.</p>
 
       <!-- Solo en Safari (no en la app de la pantalla de inicio) -->
       <section id="install" class="card" hidden>
         <h2>📲 Pantalla completa</h2>
-        <p>Agregá Añil Online a la pantalla de inicio: se abre como una app, sin las barras de Safari, y el iPhone no borra el
+        <p class="apple">Agregá Añil Online a la pantalla de inicio: se abre como una app, sin las barras de Safari, y el iPhone no borra el
           juego ni las partidas aunque pasen días sin jugar.</p>
-        <p class="muted">La app guarda sus cosas aparte de Safari: adentro hay que elegir el .zip del juego otra vez y
+        <p class="android">Agregá Añil Online a la pantalla principal: se abre como una app, sin las barras del navegador. Usa el
+          mismo juego y las mismas partidas que el navegador: no hay que cargar nada otra vez.</p>
+        <p class="muted apple">La app guarda sus cosas aparte de Safari: adentro hay que elegir el .zip del juego otra vez y
           traer las partidas.</p>
         <ol>
-          <li id="install-saves">Guardá tus partidas en Archivos:<br />
-            <button class="btn" id="export">📤 Guardar mis partidas en Archivos</button>
+          <li id="install-saves"><span class="apple">Guardá tus partidas en Archivos:</span><span class="android">Opcional: guardá una copia de tus partidas:</span><br />
+            <button class="btn" id="export">📤 Guardar mis partidas<span class="apple"> en Archivos</span></button>
             <span id="exportmsg" class="muted"></span></li>
-          <li>Tocá <b>Compartir</b> (el cuadrado con la flecha hacia arriba) → <b>«Agregar a inicio»</b> → <b>«Agregar»</b>.</li>
-          <li>Abrí <b>Añil Online</b> desde el ícono nuevo, elegí el .zip del juego y tocá <b>«📥 Traer mis partidas de Safari»</b>.</li>
+          <li class="android">En <b>Chrome</b>, tocá el menú <b>⋮</b> → <b>«Agregar a la pantalla principal»</b> (o <b>«Instalar app»</b>).</li>
+          <li class="apple">Tocá <b>Compartir</b> (el cuadrado con la flecha hacia arriba) → <b>«Agregar a inicio»</b> → <b>«Agregar»</b>.</li>
+          <li class="apple">Abrí <b>Añil Online</b> desde el ícono nuevo, elegí el .zip del juego y tocá <b>«📥 Traer mis partidas de Safari»</b>.</li>
         </ol>
       </section>
       <p id="inapp" class="muted" hidden>Estás en la app de la pantalla de inicio (pantalla completa).</p>
 
       <h2>1. Tu juego</h2>
       <a class="btn" href="play.html?v=threaded">🎮 Mi juego (elegir el .zip / jugar)</a>
-      <p class="muted">La primera vez elegís el .zip desde la app Archivos; se descomprime una sola vez (puede tardar unos
+      <p class="muted">La primera vez elegís el .zip que tenés en el teléfono; se descomprime una sola vez (puede tardar unos
         minutos con un juego grande: no bloquees la pantalla). Después entra directo. Las partidas no se borran al cambiar de juego.
         La primera vez la página se recarga sola una vez (es normal).</p>
 

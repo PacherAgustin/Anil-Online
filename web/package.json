@@ -13,6 +13,7 @@
     "@zip.js/zip.js": "2.27.0",
     "coi-serviceworker": "0.1.7",
     "nostalgist": "0.20.2",
+    "peerjs": "1.5.5",
     "wasm-feature-detect": "1.8.0"
   },
   "devDependencies": {

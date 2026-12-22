@@ -1,11 +1,12 @@
 import "./common.css";
 import { getBuildInfo, short } from "./build-info.js";
-import { isStandalone } from "./app-mode.js";
+import { isStandalone, IS_APPLE, BROWSER } from "./app-mode.js";
 import { buildBackup, shareOrDownload, rememberBackup } from "./backup.js";
 import { APP_LABEL } from "./version.js";
 
 const $ = (id) => document.getElementById(id);
 
+document.body.classList.toggle("is-apple", IS_APPLE);
 // «📲 Pantalla completa»: solo en Safari. En la app de la pantalla de inicio no hace falta.
 if (isStandalone()) $("inapp").hidden = false;
 else setupInstall();
@@ -21,7 +22,7 @@ async function setupInstall() {
     console.warn("No se pudieron leer las partidas:", e?.message || e);
   }
   if (!built?.count) {
-    $("install-saves").textContent = "No hay partidas guardadas en Safari: este paso no hace falta.";
+    $("install-saves").textContent = `No hay partidas guardadas en ${BROWSER}: este paso no hace falta.`;
     return;
   }
   const msg = $("exportmsg");

@@ -6,13 +6,16 @@ import { installLog, openLog } from "./log.js";
 import { restoreSaves, startSaveSync } from "./save-sync.js";
 import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
 import { listSaveFiles, readBackup, applyBackup, takePendingImport, buildBackup, shareOrDownload, rememberBackup, lastBackup, previousBackup, savePendingImport } from "./backup.js";
-import { isStandalone } from "./app-mode.js";
+import { isStandalone, IS_APPLE, DEVICE } from "./app-mode.js";
 import { ONLINE_DIR, onlineKey, onlineRoot } from "./online.js";
 import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
 import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./audio-resume.js";
 import { APP_LABEL } from "./version.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
+// AÑIL ONLINE: jugar de a dos (el script va pegado al final del de compatibilidad)
+import onlineRb from "../compat/online.rb?raw";
+import { setupOnline, onlineLine } from "./online-ui.js";
 
 installLog();
 // Antes de cargar el motor: así se anotan los AudioContext que crea (sonido al volver de otra app)
@@ -37,7 +40,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const compatText = () => compatWithLab(compatRb, LAB);
+const compatText = () => compatWithLab(compatRb + "\n" + onlineRb, LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -113,6 +116,7 @@ function showVersion(info) {
   $("emuversion").textContent = lines.join("\n");
 }
 showVersion(null); // hasta leer build-info.json
+setupOnline(params);
 
 // Evitar que el "back-forward cache" de Safari restaure una página a medio cargar
 addEventListener("pageshow", (ev) => ev.persisted && location.reload());
@@ -192,7 +196,7 @@ function createSharedMemory() {
       errors.push(`${mb} MB: ${e.message}`);
     }
   }
-  throw new Error("Safari no pudo reservar memoria para el motor (" + errors.join(" · ") + ")");
+  throw new Error("El navegador no pudo reservar memoria para el motor (" + errors.join(" · ") + ")");
 }
 
 // ---------- 3. OPFS ----------
@@ -384,16 +388,21 @@ function watchMount(t) {
 // Seguimiento de la carga (script de compatibilidad, sección 7): líneas "[anil-web] »s <script>" y
 // "[anil-web] »f <archivo>" que NO van al log (serían cientos). Se muestra la última debajo del indicador
 // de carga y, si el motor deja de escribir, se anota en el log dónde quedó.
+let sharedMemory = null; // memoria del motor con hilos (para el buzón: mailbox.js)
 let lastScript = "";
 let lastFile = "";
 let scriptCount = 0;
 let lastEngineAt = Date.now();
 function quietLine(t) {
   lastEngineAt = Date.now();
-  const m = /\[anil-web\] »([sfp]) (.*)$/.exec(t);
+  const m = /\[anil-web\] »([sfpneo]) (.*)$/.exec(t);
   if (!m) return false;
   if (m[1] === "p") {
     showFps(m[2]);
+    return true;
+  }
+  if ("neo".includes(m[1])) {
+    onlineLine(m[1], m[2], () => sharedMemory);
     return true;
   }
   if (m[1] === "s") {
@@ -517,8 +526,8 @@ async function chooseGame() {
     phase("menú del juego");
     setStatus(
       (error ? "❌ " + error + "\n\nProbá de nuevo. Si vuelve a fallar, tocá «📋 Ver el log» y copiámelo.\n\n" : "Todavía no cargaste ningún juego.\n\n") +
-        "Elegí el .zip del juego (por ejemplo, Pokémon Añil) desde la app Archivos.\n" +
-        "Se descomprime una sola vez y queda guardado en el iPhone.",
+        "Elegí el .zip del juego (por ejemplo, Pokémon Añil)" + (IS_APPLE ? " desde la app Archivos" : "") + ".\n" +
+        `Se descomprime una sola vez y queda guardado en ${DEVICE}.`,
     );
     $("pick").hidden = false;
     await new Promise((resolve) => ($("file").onchange = resolve));
@@ -614,8 +623,11 @@ function updateSaveInfo() {
   if (!USE_OPFS) return;
   $("saveinfo").textContent =
     !isStandalone() && persisted === false
-      ? "Safari puede borrar el juego y las partidas si no abrís esta página durante 7 días.\n" +
-        "Para que no pase, agregala a la pantalla de inicio: en el Inicio, «📲 Pantalla completa»."
+      ? IS_APPLE
+        ? "Safari puede borrar el juego y las partidas si no abrís esta página durante 7 días.\n" +
+          "Para que no pase, agregala a la pantalla de inicio: en el Inicio, «📲 Pantalla completa»."
+        : "Si el teléfono se queda sin espacio, el navegador puede borrar el juego y las partidas.\n" +
+          "Exportá tus partidas cada tanto («💾 Partidas guardadas»)."
       : "";
 }
 
@@ -634,7 +646,7 @@ async function doImport(file) {
     const n = await applyBackup(backup, opfsWrite);
     console.log(`Respaldo restaurado: ${n} archivo(s)`);
     $("bring").hidden = true;
-    notice(`✅ Partidas traídas (guardadas en Safari el ${when}).`, [], 8000);
+    notice(`✅ Partidas traídas (guardadas el ${when}).`, [], 8000);
   } catch (e) {
     console.error("No se pudo restaurar:", e);
     notice("❌ No se pudieron traer las partidas: " + (e?.message || e));
@@ -647,7 +659,7 @@ async function setupSavesUi() {
   console.log(`Modo: ${isStandalone() ? "app de la pantalla de inicio (pantalla completa)" : "Safari / navegador"}`);
   updateSaveInfo();
   requestPersist("al abrir");
-  if (!USER_GAME || !isStandalone()) return;
+  if (!USER_GAME || !isStandalone() || !IS_APPLE) return;
   try {
     const saves = await listSaveFiles();
     if (saves.length) return;
@@ -891,17 +903,18 @@ async function main() {
   if (THREADED && params.get("wasmmem") !== "0") {
     try {
       wasmMemory = createSharedMemory();
+      sharedMemory = wasmMemory;
     } catch (e) {
       fail(
         e.message +
-          "\n\nCerrá esta pestaña (y otras de esta página), o cerrá Safari del todo, y volvé a abrirla." +
+          "\n\nCerrá esta pestaña (y otras de esta página), o cerrá el navegador del todo, y volvé a abrirla." +
           "\nSi sigue pasando, probá «Motor sin hilos».",
         e,
       );
     }
   }
 
-  setStatus("Preparando el motor…\n(la primera vez puede tardar: Safari compila ~40 MB de WebAssembly)");
+  setStatus("Preparando el motor…\n(la primera vez puede tardar)");
   phase("Nostalgist.prepare");
   let nostalgist;
   try {
@@ -1009,7 +1022,7 @@ async function main() {
   if (USER_GAME) {
     $("change").hidden = false;
     $("change").onclick = async () => {
-      if (!confirm(`¿Borrar «${game.title}» del iPhone y elegir otro .zip?\nLas partidas guardadas NO se borran.`)) return;
+      if (!confirm(`¿Borrar «${game.title}» de ${DEVICE} y elegir otro .zip?\nLas partidas guardadas NO se borran.`)) return;
       await forgetGame();
       location.reload();
     };

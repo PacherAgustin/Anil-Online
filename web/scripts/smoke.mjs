@@ -550,6 +550,10 @@ for (const [bname, btype, query, upload] of CASES) {
     }
     checks.push(`${!a.ui.topbar.length && a.ui.emubtn > 0 && a.ui.emuLeft < 40 && /^Emulador( \d+ FPS)?/.test(a.ui.topText) ? "✅" : "❌"} barra de arriba: solo «Emulador» arriba a la izquierda (donde estaba la ✕) y los FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
+    // Añil Online: «buzón» de la página al juego (la página manda una línea y Ruby la contesta por el log). Sin
+    // hilos o con la memoria del core no hay memoria compartida: ahí no se juega de a dos.
+    const echo = Number((a.logs.match(/\[online\] canal con el juego: ida y vuelta (\d+) ms/) || [])[1]);
+    if (/v=threaded/.test(query) && !/wasmmem=0/.test(query)) checks.push(`${echo >= 0 && echo < 1000 ? "✅" : "❌"} buzón de la página al juego (ida y vuelta ${Number.isNaN(echo) ? "sin respuesta" : echo + " ms"})`);
     checks.push(`${/Game\.ini vía Win32API: OK "Anil Web Prueba"/.test(a.logs) ? "✅" : "❌"} Win32API GetPrivateProfileString`);
     checks.push(`${/HTTPLite \(sin red\): ERROR AnilWeb::NoNetworkError/.test(a.logs) && /HTTPLite con rescue MKXPError: OK atrapado/.test(a.logs) ? "✅" : "❌"} HTTPLite falso (también lo atrapa \`rescue MKXPError\`)`);
     checks.push(`${/HTTPLite::JSON \(mkxp\.json con comentarios\): OK vsync=true/.test(a.logs) ? "✅" : "❌"} HTTPLite::JSON (${(a.logs.match(/HTTPLite::JSON \([^\n]*/) || ["?"])[0]})`);

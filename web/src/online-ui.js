@@ -1,0 +1,159 @@
+// AÑIL ONLINE: «👥 Jugar de a dos» (en el menú «Emulador») y el paso de mensajes entre el juego y la sala.
+import { Mailbox } from "./mailbox.js";
+import { Room, newCode, cleanCode, CODE_LENGTH } from "./room.js";
+import { onlineKey } from "./online.js";
+
+const $ = (id) => document.getElementById(id);
+const log = (t) => console.log("[online] " + t);
+const MY_CODE = onlineKey("sala-propia"); // el que crea la sala usa siempre el mismo código
+const FRIEND_CODE = onlineKey("sala-amigo");
+
+const store = {
+  get(k) {
+    try {
+      return localStorage.getItem(k) || "";
+    } catch {
+      return "";
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* sin localStorage: hay que volver a escribir el código */
+    }
+  },
+};
+
+let mailbox = null;
+let room = null;
+let last = { role: null, connected: false };
+let friend = { name: "", version: "", map: "" };
+let engineOn = false; // al juego ya se le avisó que hay conexión
+
+// "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»n …": dónde está el buzón.
+export function onlineLine(kind, text, getMemory) {
+  if (kind === "o") return room?.sendLine(text);
+  if (kind === "e") {
+    const ms = performance.now() - Number(text);
+    log(`canal con el juego: ida y vuelta ${ms.toFixed(0)} ms`);
+    window.__onlineEcho = ms; // para la prueba automática
+    return;
+  }
+  const [addr, size] = text.split(" ").map(Number);
+  try {
+    mailbox = new Mailbox(getMemory(), addr, size);
+    log(`buzón del motor listo (${size / 1024} KB)`);
+    mailbox.send("L\tE\t" + performance.now());
+    tellGame();
+  } catch (e) {
+    log("⚠️ no se pudo usar el buzón del motor: " + e.message);
+  }
+}
+
+setInterval(() => mailbox?.pending.length && mailbox.flush(), 50);
+
+function tellGame() {
+  if (!mailbox || engineOn === last.connected) return;
+  engineOn = last.connected;
+  if (!engineOn) mailbox.pending.length = 0;
+  mailbox.send("L\tC\t" + (engineOn ? 1 : 0));
+}
+
+function fromFriend(line) {
+  const f = line.split("\t");
+  if (f[0] === "H") friend = { ...friend, version: f[2] || "", name: (f[3] || "").slice(0, 16) };
+  if (f[0] === "M") friend.map = (f[1] || "").slice(0, 40);
+  if (f[0] !== "P") render();
+  // Con el juego en pausa o cargando no se acumulan posiciones viejas: el que vuelve recibe las nuevas
+  if (mailbox && (f[0] !== "P" || mailbox.pending.length < 200)) mailbox.send("R\t" + line);
+}
+
+function render() {
+  const { role, code, connected, ping, message } = last;
+  $("roomsetup").hidden = !!role;
+  $("roomon").hidden = !role;
+  $("roomcode").textContent = code || "";
+  $("roomshare").hidden = role !== "host" || connected;
+  $("roomhint").hidden = role !== "host" || connected;
+  const who = friend.name ? `«${friend.name}»` : "tu amigo";
+  const where = friend.map ? ` · está en ${friend.map}` : "";
+  $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms` : ""}${mailbox ? "" : "\nFalta empezar el juego en este teléfono."}` : message || "";
+  const chip = $("roomchip");
+  chip.hidden = !role;
+  chip.textContent = connected ? `👥 ${ping ?? "…"} ms` : "👥 …";
+  chip.classList.toggle("ok", !!connected);
+}
+
+function onState(s) {
+  const was = last;
+  last = s;
+  if (was.connected && !s.connected) friend = { ...friend, map: "" };
+  if (!s.role) friend = { name: "", version: "", map: "" };
+  if (was.connected !== s.connected) tellGame();
+  render();
+}
+
+export function setupOnline(params) {
+  // Las teclas que se escriben en el cuadro del código no tienen que llegar al motor (escucha todo el teclado)
+  for (const ev of ["keydown", "keyup", "keypress"]) {
+    addEventListener(ev, (e) => e.target?.id === "joincode" && e.stopImmediatePropagation(), true);
+  }
+  // Solo para las pruebas: servidor de encuentro en esta misma máquina (?salas=9000)
+  const port = Number(params.get("salas"));
+  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
+  const server = port && local ? { host: "localhost", port, path: "/", secure: false, config: { iceServers: [] } } : undefined;
+  room = new Room({ onState, onLine: fromFriend, log, server });
+  window.__room = room; // para la prueba automática
+
+  const panel = $("roompanel");
+  const open = () => {
+    $("emumenu").hidden = true;
+    panel.hidden = false;
+    render();
+  };
+  const close = () => {
+    $("joincode").blur();
+    panel.hidden = true;
+  };
+  $("emuroom").onclick = open;
+  $("roomchip").onclick = open;
+  $("roomclose").onclick = close;
+  panel.addEventListener("click", (e) => e.target === panel && close());
+
+  $("roomcreate").onclick = () => {
+    const code = store.get(MY_CODE) || newCode();
+    store.set(MY_CODE, code);
+    room.host(code);
+  };
+  const input = $("joincode");
+  input.value = store.get(FRIEND_CODE);
+  const check = () => ($("roomjoin").disabled = input.value.length !== CODE_LENGTH);
+  input.oninput = () => {
+    input.value = cleanCode(input.value);
+    check();
+  };
+  check();
+  $("roomform").onsubmit = (e) => {
+    e.preventDefault();
+    if (input.value.length !== CODE_LENGTH) return;
+    input.blur();
+    store.set(FRIEND_CODE, input.value);
+    room.join(input.value);
+  };
+  $("roomleave").onclick = () => room.leave();
+  $("roomshare").onclick = async () => {
+    const text = `Entrá a mi sala de Añil Online con el código ${last.code}: ${new URL("./", location.href).href}`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(text);
+        $("roomshare").textContent = "✅ Copiado";
+        setTimeout(() => ($("roomshare").textContent = "📤 Mandar el código"), 1500);
+      }
+    } catch {
+      /* se canceló */
+    }
+  };
+  render();
+}

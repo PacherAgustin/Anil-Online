@@ -23,3 +23,5 @@ td:first-child { width: 1.6em; }
 /* Cartel visible «ONLINE» */
 .onlinebanner { margin: 4px 0 10px; padding: 8px 12px; border-radius: 10px; background: #ffc14d; color: #1a1300; font-size: .9rem; }
 .onlinetag, #onlinetag { display: inline-block; background: #ffc14d; color: #1a1300; border-radius: 6px; padding: 1px 7px; font-size: .75em; font-weight: 800; letter-spacing: .5px; vertical-align: middle; }
+/* Instrucciones distintas para iPhone (Safari) y para el resto (Android) */
+body:not(.is-apple) .apple, body.is-apple .android { display: none; }

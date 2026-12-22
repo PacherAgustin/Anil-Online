@@ -1,0 +1,83 @@
+Parche propio de Añil Online para mkxp-z (se aplica en el CI con `git apply` después de 0002).
+Objetivo: que la página le pueda pasar datos al juego mientras corre (jugar de a dos). De Ruby a la página ya
+se podía (líneas del log); al revés no había camino: el motor web no tiene red ni teclado de texto.
+wasi.cpp: un «buzón» de 64 KB en una dirección fija de la memoria del motor. La página escribe ahí directamente
+y Ruby lo lee con `$stdin.sysread(65536)`; si no hay nada nuevo recibe "\n". Con cualquier otro tamaño, leer de
+$stdin sigue como antes (fin de archivo). La dirección se anuncia una vez en el log: "[anil-web] »n <dir> <tamaño>".
+
+diff --git a/binding-sandbox/wasi.cpp b/binding-sandbox/wasi.cpp
+index a6b1ae3..3242662 100644
+--- a/binding-sandbox/wasi.cpp
++++ b/binding-sandbox/wasi.cpp
+@@ -21,6 +21,7 @@
+ 
+ #include <algorithm>
+ #include <array>
++#include <atomic>
+ #include <cassert>
+ #include <climits>
+ #include <cstdint>
+@@ -3359,6 +3360,53 @@ extern "C" void w2c_wasi0x3Aio0x2Fstreams0x4000x2E20x2E0_0x5Bmethod0x5Dinput0x2D
+     stream_read_impl(wasi, fd, len, result);
+ }
+ 
++// anil-web: mailbox from the web page to the game (Ruby has no other way to receive data while running).
++// The page writes bytes straight into this block (its address is printed once in the log) and Ruby takes
++// them with $stdin.sysread(ANIL_MAILBOX_SIZE). Single producer (page) / single consumer (engine thread):
++// `head` and `tail` are free-running byte counters. A read of any other size behaves as before (EOF).
++static constexpr uint32_t ANIL_MAILBOX_SIZE = 65536; // power of two
++static struct {
++    uint32_t magic;
++    uint32_t size;
++    std::atomic<uint32_t> head; // bytes written so far (only the page changes it)
++    std::atomic<uint32_t> tail; // bytes read so far (only the engine changes it)
++    uint8_t data[ANIL_MAILBOX_SIZE];
++} anil_mailbox = {0x4c494e41 /* "ANIL" */, ANIL_MAILBOX_SIZE, {0}, {0}, {0}};
++
++static uint32_t anil_mailbox_read(struct w2c_wasi__snapshot__preview1 *wasi, wasm_ptr_t iovs, uint32_t iovs_len) {
++#ifdef MKXPZ_BIG_ENDIAN
++    return 0;
++#else
++    if (iovs_len != 1 || wasi->ref<uint32_t>(iovs + 4) != ANIL_MAILBOX_SIZE) {
++        return 0;
++    }
++    wasm_ptr_t ptr = wasi->ref<uint32_t>(iovs);
++    wasi->check_bounds(ptr, ANIL_MAILBOX_SIZE);
++
++    static bool announced = false;
++    if (!announced) {
++        announced = true;
++        mkxp_retro_log_printf(RETRO_LOG_INFO, "[anil-web] \u00bbn %llu %u\n", (unsigned long long)(uintptr_t)&anil_mailbox, (unsigned int)ANIL_MAILBOX_SIZE);
++    }
++
++    uint32_t tail = anil_mailbox.tail.load(std::memory_order_relaxed);
++    uint32_t count = std::min(anil_mailbox.head.load(std::memory_order_acquire) - tail, ANIL_MAILBOX_SIZE);
++    if (count == 0) {
++        // An empty line means "nothing new" (0 bytes would be EOF, an exception in Ruby on every frame)
++        wasi->ref<uint8_t>(ptr) = '\n';
++        return 1;
++    }
++    uint32_t start = tail & (ANIL_MAILBOX_SIZE - 1);
++    uint32_t first = std::min(count, ANIL_MAILBOX_SIZE - start);
++    std::memcpy(&wasi->ref<uint8_t>(ptr), anil_mailbox.data + start, first);
++    if (count > first) {
++        std::memcpy(&wasi->ref<uint8_t>(ptr + first), anil_mailbox.data, count - first);
++    }
++    anil_mailbox.tail.store(tail + count, std::memory_order_release);
++    return count;
++#endif // MKXPZ_BIG_ENDIAN
++}
++
+ extern "C" uint32_t w2c_wasi__snapshot__preview1_fd_read(struct w2c_wasi__snapshot__preview1 *wasi, uint32_t fd, wasm_ptr_t iovs, uint32_t iovs_len, wasm_ptr_t result) {
+     LOG_PRINTF(RETRO_LOG_DEBUG, "wasi_snapshot_preview1::fd_read(%u, 0x%08llx (%u))\n", (unsigned int)fd, (unsigned long long)iovs, (unsigned int)iovs_len);
+ 
+@@ -3375,6 +3423,9 @@ extern "C" uint32_t w2c_wasi__snapshot__preview1_fd_read(struct w2c_wasi__snapsh
+             return WASIP1_EBADF;
+ 
+         case wasi_fd_type::STDIN:
++            wasi->ref<uint32_t>(result) = anil_mailbox_read(wasi, iovs, iovs_len);
++            return WASIP1_ESUCCESS;
++
+         case wasi_fd_type::STDOUT:
+         case wasi_fd_type::STDERR:
+             wasi->ref<uint32_t>(result) = 0;
