@@ -28,7 +28,9 @@ const store = {
 let mailbox = null;
 let room = null;
 let last = { role: null, connected: false };
-let friend = { name: "", version: "", map: "" };
+const NOBODY = { name: "", proto: "", version: "", map: "", badges: 0, playing: false };
+let friend = NOBODY;
+let mine = NOBODY; // lo que dice nuestro juego en su saludo
 let engineOn = false; // al juego ya se le avisó que hay conexión
 
 // Para la prueba automática: manda `n` mediciones seguidas (con el juego andando) y devuelve las demoras en ms.
@@ -51,7 +53,13 @@ window.__onlineMeasure = async (on, n = 20, every = 150, wait = 5000) => {
 
 // "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»n …": dónde está el buzón.
 export function onlineLine(kind, text, getMemory) {
-  if (kind === "o") return room?.sendLine(text);
+  if (kind === "o") {
+    if (text.startsWith("H\t")) {
+      mine = hello(NOBODY, text.split("\t"));
+      render();
+    }
+    return room?.sendLine(text);
+  }
   if (kind === "e") {
     const ms = performance.now() - Number(text);
     echoes.push(ms);
@@ -79,13 +87,28 @@ function tellGame() {
   mailbox.send("L\tC\t" + (engineOn ? 1 : 0));
 }
 
+// Saludo del juego (online.rb): H <protocolo> <versión del juego> <nombre> <es respuesta> <id> <medallas, un bit cada una>
+function hello(who, f) {
+  let badges = 0;
+  for (let b = Number(f[6]) & 0xff; b; b &= b - 1) badges++;
+  return { ...who, proto: f[1] || "", version: (f[2] || "").slice(0, 20), name: (f[3] || "").slice(0, 16), playing: !!Number(f[5]), badges };
+}
+
 function fromFriend(line) {
   const f = line.split("\t");
-  if (f[0] === "H") friend = { ...friend, version: f[2] || "", name: (f[3] || "").slice(0, 16) };
-  if (f[0] === "M") friend.map = (f[1] || "").slice(0, 40);
+  if (f[0] === "H") friend = hello(friend, f);
+  if (f[0] === "M") friend = { ...friend, map: (f[1] || "").slice(0, 40) };
   if (f[0] !== "P") render();
   // Con el juego en pausa o cargando no se acumulan posiciones viejas: el que vuelve recibe las nuevas
   if (mailbox && (f[0] !== "P" || mailbox.pending.length < 200)) mailbox.send("R\t" + line);
+}
+
+// Con versiones distintas se ven, pero no pueden intercambiar ni pelear juntos: hay que decir qué hacer
+function mismatch() {
+  if (!mine.proto || !friend.proto) return "";
+  if (mine.proto !== friend.proto) return "\n⚠️ Tienen versiones distintas de esta página: recarguen los dos y vuelvan a entrar.";
+  if (mine.version !== friend.version) return `\n⚠️ Tienen versiones distintas de Añil (acá ${mine.version || "?"}, tu amigo ${friend.version || "?"}): los dos tienen que usar la misma.`;
+  return "";
 }
 
 function render() {
@@ -97,7 +120,8 @@ function render() {
   $("roomhint").hidden = role !== "host" || connected;
   const who = friend.name ? `«${friend.name}»` : "tu amigo";
   const where = friend.map ? ` · está en ${friend.map}` : "";
-  $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms` : ""}${mailbox ? "" : "\nFalta empezar el juego en este teléfono."}` : message || "";
+  const badges = mine.playing && friend.playing ? `\nMedallas: vos ${mine.badges}, ${who} ${friend.badges}` : "";
+  $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms` : ""}${mailbox ? "" : "\nFalta empezar el juego acá."}${badges}${mismatch()}` : message || "";
   const chip = $("roomchip");
   chip.hidden = !role;
   chip.textContent = connected ? `👥 ${ping ?? "…"} ms` : "👥 …";
@@ -108,7 +132,7 @@ function onState(s) {
   const was = last;
   last = s;
   if (was.connected && !s.connected) friend = { ...friend, map: "" };
-  if (!s.role) friend = { name: "", version: "", map: "" };
+  if (!s.role) friend = NOBODY;
   if (was.connected !== s.connected) tellGame();
   render();
 }

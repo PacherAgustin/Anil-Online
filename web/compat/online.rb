@@ -1,8 +1,9 @@
 # ---------------------------------------------------------------------------------------------
 # AÑIL ONLINE — jugar de a dos (la página pega este archivo al final de zz-anil-web.rb).
 #
-# Etapa O1: ver al otro jugador (y al Pokémon que lo sigue) caminando en el mapa. No choca, no interactúa y no
-# guarda nada en la partida.
+# Etapa O1: ver al otro jugador (y al Pokémon que lo sigue) caminando en el mapa.
+# Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
+# Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb).
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
@@ -10,18 +11,23 @@
 #     son de confianza: se revisa cada dato antes de usarlo).
 #   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador) y "»e …" (respuesta de medición).
 # Mensajes entre jugadores (campos separados por tabulador):
-#   H <protocolo> <versión del juego> <nombre> <1 si es respuesta>      saludo
+#   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas>      saludo; se repite
+#     si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida)
 #   P <mapa> <x> <y> <dirección> <gráfico> <tono> <ms por cuadro> <oculto> <actividad>
 #     <mapa> <x> <y> <dirección> <gráfico> <tono>                       lo mismo del Pokémon que sigue (o nada)
 #   M <nombre del mapa>
+#   T …                                                                 intercambio (online-trade.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
-  PROTO = 1
+  PROTO = 2 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
   READ = 65_536 # tamaño que reconoce el buzón del motor: no cambiar sin cambiar el parche
   HEARTBEAT = 2.0 # s: cada cuánto se repite la posición aunque no cambie
   IDLE_EVERY = 15 # sin conexión, el buzón se mira cada tantos cuadros
+  PUSH_THROUGH = 1.5 # s empujando al otro jugador para poder pasar (si tapa un pasillo, nadie queda encerrado)
+  FREE, MENU, BATTLE, BUSY, TRADING = 0, 1, 2, 3, 4 # actividad
 
   @on = false
+  @session = 0 # cambia con cada conexión
   @off = false # el motor no tiene buzón
   @rest = String.new
   @n = 0
@@ -30,7 +36,8 @@ module AnilOnline
   @sprites = {}
 
   class << self
-    attr_reader :friend, :figures
+    attr_reader :friend, :figures, :session
+    attr_accessor :doing # actividad mientras hay una conversación abierta con el otro jugador
 
     def log(msg)
       AnilWeb.log("online: #{msg}")
@@ -87,6 +94,7 @@ module AnilOnline
       when "E" then out("e", a[0])
       when "C"
         @on = a[0] == "1"
+        @session += 1
         forget
         return log("sin conexión con el otro jugador") unless @on
         log("conectado con el otro jugador")
@@ -98,11 +106,15 @@ module AnilOnline
       case kind
       when "H"
         ver = a[1].to_s[0, 20]
-        @friend = { name: a[2].to_s[0, 16], version: ver }
-        log("el otro jugador es «#{@friend[:name]}» (juego #{ver}, protocolo #{a[0]})")
+        @friend = { name: a[2].to_s.delete("\\\\<>")[0, 16], version: ver, proto: a[0].to_i, id: a[4].to_i, badges: a[5] ? a[5].to_i & 0xFF : nil }
+        log("el otro jugador es «#{@friend[:name]}» (juego #{ver}, protocolo #{a[0]}, medallas #{@friend[:badges].to_i.digits(2).sum})")
+        log("⚠️ versiones distintas de la página: acá protocolo #{PROTO}, allá #{a[0]}") if @friend[:proto] != PROTO
         log("⚠️ versiones distintas: acá #{game_version}, allá #{ver}") if ver != game_version && !ver.empty? && !game_version.empty?
         @sprites.each_value(&:relabel)
         hello(true) unless a[3] == "1"
+        Trade.greeted
+        Gyms.remember if in_game?
+      when "T" then Trade.receive(a)
       when "P"
         place(:player, a[0, 9])
         a.size >= 15 ? place(:follower, a[9, 6] + [a[6], "0", "0"]) : @figures.delete(:follower)
@@ -125,21 +137,45 @@ module AnilOnline
       defined?($player) && $player && $game_map && $game_player && $map_factory ? true : false
     end
 
+    # Quién soy: nombre, id y medallas (sin una partida abierta: nadie)
+    def me
+      in_game? ? [$player.name.to_s, $player.id, Gyms.mask] : ["", 0, 0]
+    end
+
+    # Si algo cambió desde el último saludo, se saluda ya (el otro contesta con lo que le haya quedado pendiente)
+    def introduce
+      hello(true) if me != @said
+    end
+
     def hello(reply)
-      name = ($player.name if in_game?).to_s
-      @said_name = name
-      out("o", "H", PROTO, game_version, name, reply ? 1 : 0)
+      @said = me
+      out("o", "H", PROTO, game_version, @said[0], reply ? 1 : 0, @said[1], @said[2])
       @last = nil
       @last_map = nil
     end
 
+    # (si se corta la conexión en medio de algo, se sigue sabiendo con quién era)
+    def friend_name
+      n = (@friend || {})[:name].to_s
+      @last_name = n unless n.empty?
+      @last_name || "tu amigo"
+    end
+
+    # Las dos páginas y los dos juegos son la misma versión (para intercambiar hace falta)
+    def compatible?
+      @friend && @friend[:proto] == PROTO && @friend[:version] == game_version
+    end
+
     def activity
-      return 0 unless $game_temp
-      return 2 if $game_temp.in_battle
-      return 1 if $game_temp.in_menu
-      0
+      return FREE unless $game_temp
+      return BATTLE if $game_temp.in_battle
+      return @doing if @doing
+      return MENU if $game_temp.in_menu
+      return BUSY if !$scene.is_a?(Scene_Map) || $game_temp.message_window_showing || $game_temp.player_transferring ||
+                     pbMapInterpreterRunning? || $game_player.move_route_forcing || $PokemonGlobal.forced_movement?
+      FREE
     rescue StandardError
-      0
+      FREE
     end
 
     def body(c)
@@ -158,8 +194,8 @@ module AnilOnline
 
     def send_state
       return unless in_game?
-      # El nombre se elige después de empezar una partida nueva: se vuelve a saludar cuando cambia
-      return hello(true) if $player.name.to_s != @said_name
+      # Se vuelve a saludar cuando cambia algo: abrió otra partida, eligió el nombre o ganó una medalla
+      return hello(true) if (@said.nil? || @n % 30 == 0) && me != @said
       c = $game_player
       ms = ((c.instance_variable_get(:@move_time) || 0.25) * 1000).round
       st = body(c) + [ms, c.transparent || c.opacity.to_i == 0 ? 1 : 0, activity] + (follower_body || [])
@@ -190,6 +226,126 @@ module AnilOnline
       return unless map && x && y && dir && dir.even?
       return if name.size > 80 || name =~ /\.\.|[\\:\0]|\A\//
       (@figures[key] ||= Figure.new(key)).go(map, x, y, dir, name, hue, ms, a[7] == "1", int(a[8], 0..9) || 0)
+    end
+
+    # --- Choque: la casilla del otro jugador no se puede pisar -------------------------------------------------
+
+    # ¿El otro jugador está en esta casilla (de este mapa o del vecino)?
+    def friend_at?(map, x, y)
+      fig = @on && @figures[:player]
+      return false if !fig || fig.hidden || !fig.map_id
+      fx, fy = fig.tile
+      return fx == x && fy == y if fig.map_id == map
+      return false unless $map_factory.areConnected?(map, fig.map_id)
+      $map_factory.getRelativePos(map, x, y, fig.map_id, fx, fy) == [0, 0]
+    end
+
+    # Lo pregunta Game_Player#passable?. En las escenas del juego no choca (una ruta automática no puede quedar trabada) y
+    # empujando un rato se pasa.
+    def blocks?(player, x, y, dir)
+      return false if @figures.empty? || player.through || player.move_route_forcing || pbMapInterpreterRunning?
+      nx = x + (dir == 6 ? 1 : dir == 4 ? -1 : 0)
+      ny = y + (dir == 2 ? 1 : dir == 8 ? -1 : 0)
+      return false unless friend_at?(player.map.map_id, nx, ny)
+      now = AnilWeb.wall
+      @push_from = now if !@push_last || now - @push_last > 0.6 || now < @push_last
+      @push_last = now
+      now - @push_from < PUSH_THROUGH
+    rescue StandardError => e
+      AnilWeb.log_once("online:choque:#{e.message}", "online (choque): #{e.class}: #{e.message}")
+      false
+    end
+
+    # --- Hablarle al otro jugador ------------------------------------------------------------------------------
+
+    def facing_friend?
+      return false if !@on || !in_game? || @doing || !@figures[:player]
+      tile = $map_factory.getFacingTile
+      tile ? friend_at?(*tile) : false
+    end
+
+    # A mirando al otro jugador (antes que las demás cosas que se activan con A en el mapa)
+    def talk
+      @doing = BUSY
+      name = friend_name
+      return say("No se puede: tienen versiones distintas de la página o del juego. Recarguen los dos la página.") unless compatible?
+      case @figures[:player].activity
+      when MENU then return say("#{name} está en el menú.")
+      when BATTLE then return say("¡#{name} está en un combate!")
+      when BUSY, TRADING then return say("#{name} está ocupado en este momento.")
+      end
+      Trade.invite if pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Nada"], 2) == 0
+    rescue StandardError => e
+      trouble("hablar", e)
+    ensure
+      @doing = nil
+    end
+
+    # Un error nuestro no tiene que cerrar el juego: queda en el log
+    def report(where, e)
+      $game_temp.message_window_showing = false if $game_temp
+      AnilWeb.log_once("online:#{where}:#{e.class}:#{e.message}",
+                       "⚠️ online (#{where}): #{e.class}: #{e.message} (#{(e.backtrace || [])[0, 3].join(" ← ")})")
+    end
+
+    def trouble(where, e)
+      @doing = nil
+      report(where, e)
+    end
+
+    def say(text)
+      pbMessage(text)
+      nil
+    end
+
+    # Ventana de espera: sigue hasta que el bloque devuelve algo. Con B se cancela (devuelve :cancel).
+    def wait_for(text, cancel: true)
+      win = pbCreateMessageWindow
+      win.letterbyletter = false
+      n = 0
+      loop do
+        win.text = text + "." * (n / 20 % 3 + 1) + (cancel ? "\n(B: cancelar)" : "") if n % 20 == 0
+        n += 1
+        Graphics.update
+        Input.update
+        win.update
+        pbUpdateSceneMap
+        r = yield
+        return r if r
+        return :cancel if cancel && Input.trigger?(Input::BACK)
+      end
+    ensure
+      pbDisposeMessageWindow(win) if win
+      Input.update
+    end
+
+    # Cada cuadro en el mapa (después de Scene_Map#update): lo que espera a que el jugador esté libre
+    def on_map
+      return if @doing || !in_game?
+      return if activity != FREE || $game_player.moving?
+      Gyms.on_map
+      Trade.on_map
+    rescue StandardError => e
+      trouble("mapa", e)
+    end
+
+    # Lo que se guarda dentro de la partida. Solo tipos básicos: así la abre también el juego original.
+    def saved
+      h = $PokemonGlobal.instance_variable_get(:@anil_online)
+      $PokemonGlobal.instance_variable_set(:@anil_online, h = {}) unless h.is_a?(Hash)
+      h
+    end
+
+    # Guarda la partida en su archivo (o en uno nuevo, si nunca se guardó). Devuelve si se pudo.
+    def save_game
+      slot = $player.save_slot if $player.respond_to?(:save_slot)
+      slot ||= SaveData.get_new_manual_slot if SaveData.respond_to?(:get_new_manual_slot)
+      ok = slot ? Game.save(slot) : Game.save
+      log("⚠️ no se pudo guardar la partida") unless ok
+      ok
+    rescue StandardError => e
+      log("⚠️ no se pudo guardar la partida: #{e.class}: #{e.message}")
+      false
     end
 
     # Después de dibujar el mapa (Scene_Map#updateSpritesets)
@@ -227,6 +383,21 @@ module AnilOnline
       AnilWeb.wrap(Scene_Map, :disposeSpritesets, "online") do |orig, args, blk|
         AnilOnline.dispose_sprites
         __send__(orig, *args, &blk)
+      end
+      AnilWeb.wrap(Scene_Map, :update, "online") do |orig, args, blk|
+        r = __send__(orig, *args, &blk)
+        AnilOnline.on_map if $scene.equal?(self)
+        r
+      end
+      AnilWeb.wrap(Game_Player, :passable?, "online") do |orig, args, blk|
+        r = __send__(orig, *args, &blk)
+        r && !AnilOnline.blocks?(self, args[0], args[1], args[2])
+      end
+      AnilWeb.wrap(Game_Event, :start, "online") do |orig, args, blk|
+        AnilOnline::Gyms.blocked?(self) ? nil : __send__(orig, *args, &blk)
+      end
+      AnilWeb.wrap(EventHandlers.singleton_class, :trigger, "online") do |orig, args, blk|
+        args[0] == :on_player_interact && AnilOnline.facing_friend? ? AnilOnline.talk : __send__(orig, *args, &blk)
       end
       log("listo para mostrar al otro jugador (juego #{game_version})")
     end
@@ -277,6 +448,12 @@ module AnilOnline
       @seg = nil
       @x = @from_x = x - dx
       @y = @from_y = y - dy
+    end
+
+    # Casilla en la que está allá (acá quizás todavía está llegando)
+    def tile
+      last = @queue.last
+      last ? [last[0], last[1]] : [@x, @y]
     end
 
     def moving?
@@ -340,7 +517,7 @@ module AnilOnline
   class FigureSprite
     LABEL_W = 160
     LABEL_H = 22
-    ACTIVITY = { 1 => " (menú)", 2 => " (combate)" }
+    ACTIVITY = { MENU => " (menú)", BATTLE => " (combate)", TRADING => " (intercambio)" }
 
     def initialize(viewport, fig)
       @fig = fig

@@ -13,8 +13,10 @@ import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./a
 import { APP_LABEL } from "./version.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
-// AÑIL ONLINE: jugar de a dos (el script va pegado al final del de compatibilidad)
+// AÑIL ONLINE: jugar de a dos (los scripts van pegados al final del de compatibilidad)
 import onlineRb from "../compat/online.rb?raw";
+import tradeRb from "../compat/online-trade.rb?raw";
+import gymsRb from "../compat/online-gyms.rb?raw";
 import { setupOnline, onlineLine } from "./online-ui.js";
 import { setupKeyboard } from "./keyboard.js";
 
@@ -41,7 +43,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const compatText = () => compatWithLab(compatRb + "\n" + onlineRb, LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, gymsRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
