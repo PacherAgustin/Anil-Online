@@ -2,7 +2,7 @@ name: Compilar y publicar
 
 # Compila mkxp-z (libretro, Emscripten) + RetroArch web, arma el sitio y lo publica en GitHub Pages.
 # Las versiones de todo están FIJADAS en versions.env (no se actualizan solas).
-# El motor se guarda en caché: si versions.env, CORE_RECIPE y core-patches/ no cambian, no se recompila.
+# El motor se guarda en caché: si versions.env, CORE_RECIPE, core-patches/ y emsdk-patches/ no cambian, no se recompila.
 
 on:
   push:
@@ -116,7 +116,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: core-out
-          key: core-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-${{ env.RETROARCH_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ matrix.recipe }}-p${{ hashFiles('core-patches/**') }}
+          key: core-${{ matrix.variant }}-${{ env.MKXPZ_COMMIT }}-${{ env.RETROARCH_COMMIT }}-emsdk${{ env.EMSDK_VERSION }}-wasi${{ env.WASI_SDK_VERSION }}-r${{ matrix.recipe }}-p${{ hashFiles('core-patches/**') }}-e${{ hashFiles('emsdk-patches/**') }}
 
       - name: Restaurar biblioteca mkxp-z de la caché
         id: libcache
@@ -137,6 +137,18 @@ jobs:
         uses: mymindstorm/setup-emsdk@v14
         with:
           version: ${{ env.EMSDK_VERSION }}
+
+      # Arreglos de Emscripten que todavía no están en la versión fijada. Solo afectan al enlace de RetroArch (no a la
+      # biblioteca de mkxp-z): al borrar libwasmfs de su caché, emcc la vuelve a compilar con el arreglo.
+      - name: Aplicar parches propios a Emscripten (emsdk-patches/)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          cd "$(em-config EMSCRIPTEN_ROOT)"
+          for p in "$GITHUB_WORKSPACE"/emsdk-patches/*.patch; do
+            echo "Parche: $p"
+            patch -p1 --fuzz=0 < "$p"
+          done
+          find "$(em-config CACHE)" -name 'libwasmfs*.a' -print -delete | wc -l
 
       - name: Checkout mkxp-z (commit fijado)
         if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'
