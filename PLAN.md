@@ -34,7 +34,16 @@
 > en el motor real y con la prueba automática (run 51167717624: todo ✅ menos webkit con hilos, que ya fallaba). **Falta la
 > prueba del usuario con su amigo** (iPhone + Android o PC) antes de empezar la O2.
 > La traba al montar OPFS («El motor se trabó al arrancar») sigue pasando cada tanto, como en el laboratorio: 0 de 32
-> arranques en las dos corridas de la versión base y 3 de 34 en las dos de la O1. Sin causa encontrada.
+> arranques en las dos corridas de la versión base y 3 de 34 en las dos de la O1. En la sesión, con el mismo motor, pasa
+> igual con la página de antes (3 de 18) y la nueva (4 de 17): no la causa la O1.
+> - **Causa encontrada (22-dic-2026)**: Emscripten 4.0.8, `system/lib/wasmfs/thread_utils.h`, clase `ProxyWorker` (la usa
+>   `wasmfs_create_opfs_backend()`). `std::thread thread` está declarado antes que `bool started = false`, `mutex` y `cond`:
+>   el hilo puede avisar «arranqué» antes de que se ponga `started = false`, el aviso se pierde y el motor espera para
+>   siempre. Programa mínimo en Chromium: 24 trabas en 185 arranques con el original, **0 en 92** con el hilo declarado al
+>   final. Emscripten ya lo corrigió así en su rama `main`.
+> - **Arreglo propuesto (falta el OK del usuario)**: aplicar ese cambio de orden en el emsdk del CI, borrar
+>   `libwasmfs-mt*.a` de su caché para que se vuelva a compilar, y sumar el parche a la clave de la caché del motor. No
+>   cambia versiones. Falta comprobarlo en el motor real.
 >
 > ### Modo de a dos (pedido del usuario, 22-dic-2026)
 > Lo que quiere: jugar Añil con un amigo (**máximo 2 conectados**, los dos con la misma versión): verse en el mapa, chocar
