@@ -4,6 +4,7 @@
 # Etapa O1: ver al otro jugador (y al Pokémon que lo sigue) caminando en el mapa.
 # Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
 # Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb).
+# Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb).
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
@@ -17,9 +18,10 @@
 #     <mapa> <x> <y> <dirección> <gráfico> <tono>                       lo mismo del Pokémon que sigue (o nada)
 #   M <nombre del mapa>
 #   T …                                                                 intercambio (online-trade.rb)
+#   D …                                                                 combate juntos (online-duo.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
-  PROTO = 2 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
+  PROTO = 3 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
   READ = 65_536 # tamaño que reconoce el buzón del motor: no cambiar sin cambiar el parche
   HEARTBEAT = 2.0 # s: cada cuánto se repite la posición aunque no cambie
   IDLE_EVERY = 15 # sin conexión, el buzón se mira cada tantos cuadros
@@ -113,8 +115,10 @@ module AnilOnline
         @sprites.each_value(&:relabel)
         hello(true) unless a[3] == "1"
         Trade.greeted
+        Duo.greeted
         Gyms.remember if in_game?
       when "T" then Trade.receive(a)
+      when "D" then Duo.receive(a)
       when "P"
         place(:player, a[0, 9])
         a.size >= 15 ? place(:follower, a[9, 6] + [a[6], "0", "0"]) : @figures.delete(:follower)
@@ -299,12 +303,14 @@ module AnilOnline
     end
 
     # Ventana de espera: sigue hasta que el bloque devuelve algo. Con B se cancela (devuelve :cancel).
-    def wait_for(text, cancel: true)
+    def wait_for(text, cancel: "cancelar")
       win = pbCreateMessageWindow
       win.letterbyletter = false
       n = 0
       loop do
-        win.text = text + "." * (n / 20 % 3 + 1) + (cancel ? "\n(B: cancelar)" : "") if n % 20 == 0
+        if n % 20 == 0
+          win.text = (text.respond_to?(:call) ? text.call : text) + "." * (n / 20 % 3 + 1) + (cancel ? "\n(B: #{cancel})" : "")
+        end
         n += 1
         Graphics.update
         Input.update
@@ -325,6 +331,7 @@ module AnilOnline
       return if activity != FREE || $game_player.moving?
       Gyms.on_map
       Trade.on_map
+      Duo.on_map
     rescue StandardError => e
       trouble("mapa", e)
     end
@@ -399,6 +406,7 @@ module AnilOnline
       AnilWeb.wrap(EventHandlers.singleton_class, :trigger, "online") do |orig, args, blk|
         args[0] == :on_player_interact && AnilOnline.facing_friend? ? AnilOnline.talk : __send__(orig, *args, &blk)
       end
+      Duo.install
       log("listo para mostrar al otro jugador (juego #{game_version})")
     end
   end

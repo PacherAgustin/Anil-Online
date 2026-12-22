@@ -17,6 +17,8 @@ import compatRb from "../compat/zz-anil-web.rb?raw";
 import onlineRb from "../compat/online.rb?raw";
 import tradeRb from "../compat/online-trade.rb?raw";
 import gymsRb from "../compat/online-gyms.rb?raw";
+import stateRb from "../compat/online-state.rb?raw";
+import duoRb from "../compat/online-duo.rb?raw";
 import { setupOnline, onlineLine } from "./online-ui.js";
 import { setupKeyboard } from "./keyboard.js";
 
@@ -43,7 +45,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, gymsRb].join("\n"), LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, gymsRb, stateRb, duoRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
