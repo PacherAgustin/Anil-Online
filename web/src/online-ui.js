@@ -2,11 +2,14 @@
 import { Mailbox } from "./mailbox.js";
 import { Room, newCode, cleanCode, CODE_LENGTH } from "./room.js";
 import { onlineKey } from "./online.js";
+import { tone } from "./tone.js";
 
 const $ = (id) => document.getElementById(id);
 const log = (t) => console.log("[online] " + t);
 const MY_CODE = onlineKey("sala-propia"); // el que crea la sala usa siempre el mismo código
 const FRIEND_CODE = onlineKey("sala-amigo");
+const GOOD_MS = 80; // hasta acá la demora se ve en verde
+const BAD_MS = 300; // desde acá, en rojo
 
 const store = {
   get(k) {
@@ -133,7 +136,9 @@ function render() {
   const chip = $("roomchip");
   chip.hidden = !role;
   chip.textContent = !connected ? "👥 …" : calling ? `⚔️ ¡${friend.name || "Tu amigo"} te espera!` : `👥 ${ping ?? "…"} ms`;
-  chip.classList.toggle("ok", !!connected);
+  chip.classList.toggle("calling", !!connected && !!calling);
+  // Los mismos colores que los FPS (pedido del usuario); sin conexión todavía, amarillo
+  chip.style.color = tone(!connected ? 0.4 : (BAD_MS - (ping ?? GOOD_MS)) / (BAD_MS - GOOD_MS));
 }
 
 function onState(s) {

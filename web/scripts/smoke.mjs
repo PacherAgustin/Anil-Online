@@ -550,7 +550,7 @@ for (const [bname, btype, query, upload] of CASES) {
         `${au.frozen === au.n && au.unfrozen === 0 && /^(running,?)+$/.test(au.after2 || "") ? "✅" : "❌"} sonido «running» con el reloj parado: se detecta al volver y un toque lo reinicia (parados ${au.frozen} → ${au.unfrozen}; ${au.after2})`,
       );
     }
-    checks.push(`${!a.ui.topbar.length && a.ui.emubtn > 0 && a.ui.emuLeft < 40 && /^Emulador( \d+ FPS)?/.test(a.ui.topText) ? "✅" : "❌"} barra de arriba: solo «Emulador» arriba a la izquierda (donde estaba la ✕) y los FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
+    checks.push(`${!a.ui.topbar.length && a.ui.emubtn > 0 && a.ui.emuLeft < 40 && /^Emulador( \d+ fps)?/.test(a.ui.topText) ? "✅" : "❌"} barra de arriba: solo «Emulador» arriba a la izquierda (donde estaba la ✕) y los FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     // Añil Online: «buzón» de la página al juego (la página manda una línea y Ruby la contesta por el log). Sin
     // hilos o con la memoria del core no hay memoria compartida: ahí no se juega de a dos.
@@ -605,7 +605,7 @@ for (const [bname, btype, query, upload] of CASES) {
     // Acompañante con turbo (sección 15): un paso que empieza y termina en un solo cuadro igual da la orden de seguir
     checks.push(`${/Acompañante con turbo: OK 1 orden por paso/.test(a.logs) && /acompañante: el jugador dio un paso entero en un solo cuadro/.test(a.logs) ? "✅" : "❌"} acompañante con turbo (${(a.logs.match(/Acompañante con turbo: [^\n]*/) || ["sin línea"])[0].slice(22, 100)})`);
     checks.push(`${/Graphics\.scale sin efecto: OK/.test(a.logs) ? "✅" : "❌"} Graphics.scale sin efecto (${(a.logs.match(/Graphics\.scale sin efecto: [^\n]*/) || ["?"])[0]})`);
-    checks.push(`${/^\d+ FPS \/ 60$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
+    checks.push(`${/^\d+ fps$/.test(a.fps) && /\[anil-web\] FPS [\d.]+ \(objetivo 60\) · Ruby [\d.]+ ms/.test(a.logs) ? "✅" : "❌"} FPS en la barra («${a.fps}») y en el log (${(a.logs.match(/\[anil-web\] FPS [^\n]*/g) || ["?"]).pop().slice(10, 170)})`);
     checks.push(`${/require en los scripts: .*socket \(falsa\) ← \[Prueba Online\]/.test(a.logs) && /Win32API sin imitar: winmm\/midiOutGetNumDevs/.test(a.logs) ? "✅" : "❌"} revisión de scripts y plugins (${(a.logs.match(/scripts del juego: [^\n]*/) || ["?"])[0]})`);
     if (upload) checks.push(`${a.backup?.list && /anil-respaldo\.json/.test(a.backup.list) && /PruebaAnil\.rxdata/.test(a.backup.list) && /^anil-partida-\d{4}-\d\d-\d\d-\d{4}\.zip$/.test(a.backup.name) ? "✅" : "❌"} guardar partidas para la app, desde el Inicio (${a.backup?.name || a.backup?.error})`);
     if (upload) checks.push(`${/\[zip\] Copiado en/.test(a.logs) && /Contenido: \/anil\/opfs\/online\/game\.mkxpz/.test(a.logs) ? "✅" : "❌"} .zip copiado a online/game.mkxpz y abierto desde OPFS (carpeta de Añil Online)`);

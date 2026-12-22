@@ -220,9 +220,14 @@ module AnilOnline
 
       # --- Pokémon y entrenadores --------------------------------------------------------------------------------
 
+      # Esto el juego lo calcula la primera vez que lo necesita: se deja calculado para que los dos tengan lo mismo
+      def settle(pk)
+        %i[level gender shiny? super_shiny? ability_id nature_id nature_for_stats_id].each { |m| pk.__send__(m) if pk.respond_to?(m) }
+        pk
+      end
+
       def pokemon(pk)
-        # Esto el juego lo calcula la primera vez que lo necesita: se deja calculado para que los dos tengan lo mismo
-        %i[gender shiny? super_shiny? ability_id nature_id nature_for_stats_id].each { |m| pk.__send__(m) if pk.respond_to?(m) }
+        settle(pk)
         h = vars(pk, nil, POKEMON_NOT)
         o = pk.owner
         h[:owner] = [o.id, o.name, o.gender, o.language]
@@ -369,7 +374,7 @@ module AnilOnline
          same.(vars(b.field, b, [])), b.sides.map { |s| same.(vars(s, b, [])) },
          b.positions.map { |x| x && same.(vars(x, b, [])) },
          b.battlers.map { |x| x && same.(battler(x, b)) },
-         [0, 1].map { |side| b.pbParty(side).map { |pk| pk && [POKEMON_SAME.map { |k| pk.instance_variable_get(k) }, pk.moves.map { |m| [m.id, m.pp] }] } }]
+         [0, 1].map { |side| b.pbParty(side).map { |pk| pk && [POKEMON_SAME.map { |k| settle(pk).instance_variable_get(k) }, pk.moves.map { |m| [m.id, m.pp] }] } }]
       end
     end
   end

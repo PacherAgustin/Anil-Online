@@ -973,9 +973,9 @@ module AnilOnline
         news.to_a.each do |i, h|
           next unless team.include?(i) && (pk = @party1[i])
           name = pk.name
-          old = [pk.species, pk.instance_variable_get(:@level)]
+          old = [pk.species, pk.level]
           State.fill_pokemon(pk, h)
-          now = [pk.species, pk.instance_variable_get(:@level)]
+          now = [pk.species, pk.level]
           said << "¡#{name} de #{duo_name} subió al nivel #{now[1]}!" if now[1] > old[1]
           said << "¡#{name} de #{duo_name} evolucionó a #{pk.speciesName}!" if now[0] != old[0]
         end

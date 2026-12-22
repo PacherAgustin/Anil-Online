@@ -46,7 +46,9 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #toast pre { margin: 0; padding: 0; background: none; overflow: auto; white-space: pre-wrap; font-size: 12px; -webkit-user-select: text; user-select: text; }
 #toast button { align-self: flex-end; color: #fff; background: #26305a; border: 0; border-radius: 8px; padding: 4px 12px; }
 #topbar .tleft { display: flex; align-items: center; gap: 6px; }
-#fps { color: hsl(140 75% 62%); opacity: .75; background: #00000059; border-radius: 6px; padding: 2px 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+/* Los FPS y la demora con el amigo se ven igual (pedido del usuario); el color lo pone tone.js */
+#fps, #topbar #roomchip { color: hsl(140 75% 62%); opacity: .75; background: #00000059; border: 0; border-radius: 6px; padding: 2px 6px; font: 12px/18px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#topbar #roomchip.calling { opacity: 1; background: #000c; }
 #fps:empty { display: none; }
 /* Menú «Emulador»: un cuadro centrado sobre el juego; tocar afuera lo cierra */
 #emumenu { position: fixed; z-index: 19; inset: 0; display: flex; align-items: center; justify-content: center; background: #0007; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
@@ -94,5 +96,3 @@ body.with-keyboard #pad { display: none; }
 #joincode::placeholder { font-weight: 400; font-size: 16px; letter-spacing: 2px; }
 #roomcode { font: 700 34px ui-monospace, Menlo, monospace; letter-spacing: 8px; padding-left: 8px; -webkit-user-select: text; user-select: text; }
 #roomstate { white-space: pre-line; font-size: 14px; }
-#topbar #roomchip { padding: 2px 8px; font-size: 12px; border-radius: 6px; color: #ffd166; font-variant-numeric: tabular-nums; }
-#topbar #roomchip.ok { color: hsl(140 75% 62%); }

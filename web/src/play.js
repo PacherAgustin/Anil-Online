@@ -20,6 +20,7 @@ import gymsRb from "../compat/online-gyms.rb?raw";
 import stateRb from "../compat/online-state.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
 import { setupOnline, onlineLine } from "./online-ui.js";
+import { tone } from "./tone.js";
 import { setupKeyboard } from "./keyboard.js";
 
 installLog();
@@ -491,12 +492,11 @@ function showFps(text) {
   const [fps, target] = text.split(" ").map(Number);
   if (!Number.isFinite(fps)) return;
   const el = $("fps");
-  el.textContent = `${fps.toFixed(0)} FPS` + (target ? ` / ${target}` : "");
+  el.textContent = `${fps.toFixed(0)} fps`; // (pedido del usuario: sin el objetivo; se nota por el color)
   // Color según qué tan cerca está del objetivo (pedido del usuario): verde cerca de 60, pasando por amarillo,
-  // hasta rojo a la mitad o menos. Tono HSL: 140 = verde, 0 = rojo.
+  // hasta rojo a la mitad o menos.
   const r = target ? fps / target : 1;
-  const hue = Math.round(140 * Math.min(1, Math.max(0, (r - 0.5) / 0.45)));
-  el.style.color = `hsl(${hue} 75% 62%)`;
+  el.style.color = tone((r - 0.5) / 0.45);
   el.title = screenHz ? `pantalla ${screenHz} Hz` : "";
 }
 function startScreenHzReport() {
