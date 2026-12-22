@@ -27,23 +27,24 @@
 >     Mientras no esté, usar `aefd22c` en lugar de `online-base` en los comandos de arriba.
 >   - **No volver a `7900661`** (la copia sin tocar) para publicar: usa el prefijo «lab» y compartiría el juego y las
 >     partidas con el laboratorio.
-> - **Forma de trabajo**: esperar las instrucciones del usuario. El «modo autónomo» de abajo era del laboratorio.
+> - **Forma de trabajo** (pedido del usuario, 22-dic-2026: «Tú haz lo que tengas que hacer para que todo funcione bien y
+>   se pueda jugar entre dos»): las etapas del modo de a dos se hacen de corrido. Cada una se publica en `main` cuando su
+>   prueba automática sale bien (leer el RESUMEN) y se le avisa qué cambió y cómo probarlo. Lo que no sea de ese modo
+>   espera sus instrucciones. El «modo autónomo» de abajo era del laboratorio.
 >
-> **Estado (22-dic-2026)**: versión base publicada en `main` (`4a419a2`, con su prueba automática bien). Etapa **O1** (sala
-> y verse) y teclado: publicadas en `main` junto con esta nota, después de probarlas en la sesión con dos juegos conectados
-> en el motor real y con la prueba automática (run 51167717624: todo ✅ menos webkit con hilos, que ya fallaba). **Falta la
-> prueba del usuario con su amigo** (iPhone + Android o PC) antes de empezar la O2.
-> La traba al montar OPFS («El motor se trabó al arrancar») sigue pasando cada tanto, como en el laboratorio: 0 de 32
-> arranques en las dos corridas de la versión base y 3 de 34 en las dos de la O1. En la sesión, con el mismo motor, pasa
-> igual con la página de antes (3 de 18) y la nueva (4 de 17): no la causa la O1.
-> - **Causa encontrada (22-dic-2026)**: Emscripten 4.0.8, `system/lib/wasmfs/thread_utils.h`, clase `ProxyWorker` (la usa
->   `wasmfs_create_opfs_backend()`). `std::thread thread` está declarado antes que `bool started = false`, `mutex` y `cond`:
->   el hilo puede avisar «arranqué» antes de que se ponga `started = false`, el aviso se pierde y el motor espera para
->   siempre. Programa mínimo en Chromium: 24 trabas en 185 arranques con el original, **0 en 92** con el hilo declarado al
->   final. Emscripten ya lo corrigió así en su rama `main`.
-> - **Arreglo propuesto (falta el OK del usuario)**: aplicar ese cambio de orden en el emsdk del CI, borrar
->   `libwasmfs-mt*.a` de su caché para que se vuelva a compilar, y sumar el parche a la clave de la caché del motor. No
->   cambia versiones. Falta comprobarlo en el motor real.
+> **Estado (22-dic-2026)**: publicadas en `main` la versión base (`4a419a2`), la **O1** (sala y verse) con el teclado
+> (`bdf0823`) y, con esta nota, la **O2** (colisión e intercambios), la **O3** (traba de gimnasios) y el arreglo de la traba
+> al arrancar. Prueba automática de la rama: run 51183583472, todo ✅ menos `webkit v=threaded&opfs=0`, que ya fallaba.
+> En curso: **O4** (batallas dobles juntos). **Falta que lo prueben el usuario y su amigo** (iPhone + Android o PC).
+> - **Traba al arrancar** («El motor se trabó al arrancar»), arreglada. Causa: Emscripten 4.0.8,
+>   `system/lib/wasmfs/thread_utils.h`, clase `ProxyWorker` (la usa `wasmfs_create_opfs_backend()`): `std::thread thread`
+>   estaba declarado antes que `bool started = false`, `mutex` y `cond`; el hilo podía avisar «arranqué» antes de que se
+>   pusiera `started = false`, el aviso se perdía y el motor esperaba para siempre. Arreglo, igual al que ya hizo Emscripten
+>   en su rama `main`: `emsdk-patches/0001-hilo-de-opfs.patch`. El CI lo aplica al emsdk, borra `libwasmfs-mt*.a` de su caché
+>   para que se vuelva a compilar, y el parche cuenta en la clave de la caché del motor. No cambia versiones.
+>   Motor real en la sesión: 8 trabas en 24 arranques con el motor de antes, **0 en 23** con el nuevo.
+> - **Caché del CI**: la de una rama no la ve `main`; la de `main` sí la ven las ramas. Si cambia algo del motor, la primera
+>   corrida de `main` lo compila otra vez (~40 min); si solo cambia la página, publicar tarda ~3 min.
 >
 > ### Modo de a dos (pedido del usuario, 22-dic-2026)
 > Lo que quiere: jugar Añil con un amigo (**máximo 2 conectados**, los dos con la misma versión): verse en el mapa, chocar
@@ -111,14 +112,43 @@
 >   de verdad y teléfonos reales.
 > - Un push hecho desde la sesión no inicia Actions: hay que lanzar el workflow a mano (también para `main`).
 >
-> Etapas propuestas (una por vez, con prueba en el iPhone y OK del usuario):
-> 1. **O1 — Conexión y verse**: sala con código, canal directo entre los teléfonos, y ver caminar al otro en el mismo mapa.
->    Primero medir cómo pasar datos de la página al Ruby del motor (de Ruby a la página ya se puede, por el log).
-> 2. **O2 — Colisión e intercambios**: no atravesarse (con salida si quedan trabados) e intercambio sin perder ni duplicar
->    Pokémon si se corta la conexión.
-> 3. **O3 — Progreso compartido**: partida nueva y aparte para los dos. Los cambios se mandan al terminar un evento y se
->    aplican cuando el otro no está en un evento ni en un combate. Traba de gimnasios según las medallas de los dos.
-> 4. **O4 — Dobles juntos**: entrenadores, cada uno con sus Pokémon; si uno se desconecta, sigue la IA.
+> **Cómo están hechas la O2 y la O3**:
+> - **Protocolo 2** (`PROTO` en `online.rb`): los dos tienen que tener la misma versión de la página y del juego; si no, sale
+>   un aviso y no se ofrece nada. Mensajes: `H` (versión, nombre, id, medallas), `P` (posición y qué está haciendo), `M`
+>   (nombre del mapa), `T …` (intercambio).
+> - **Colisión** (`online.rb`): la casilla del amigo está ocupada para el jugador. Si los dos quedan en la misma casilla
+>   (los dos entraron a la vez, o uno apareció ahí), se puede salir. No frena a los personajes del juego.
+> - **Hablarle**: mirando al amigo, el botón A abre «Intercambiar Pokémon».
+> - **Intercambio** (`online-trade.rb`): cada uno elige, los dos ven los dos Pokémon y confirman. No usa los archivos de
+>   Cable Club (su `RecordWriter#escape!` rompe textos con comas): escritor propio (`pack`/`unpack`), y al recibir se arma un
+>   Pokémon nuevo dato por dato (nunca `Marshal.load` de lo que manda el otro). Ida y vuelta idéntica en 1519 de 1519
+>   especies y formas. **Para no perder ni duplicar** decide uno solo, el que invitó: con los dos «ok» hace su
+>   parte, guarda la partida con el aviso «done» pendiente adentro y recién ahí avisa. Si el aviso no llega (corte, cierre de
+>   golpe), lo repite cada vez que se encuentran hasta que el otro lo aplicó y pudo guardar («ack»). Probado con dos juegos sin pantalla, cortes, cierres de golpe y guardados que fallan en
+>   momentos al azar; las tres fallas puestas a propósito se detectan.
+> - **Traba de gimnasios** (`online-gyms.rb`), solo en una partida que ya jugó de a dos: para desafiar un gimnasio, el otro
+>   tiene que haber ganado todos los anteriores y hay que estar conectados. Jugando solo se puede ganar únicamente un
+>   gimnasio que el otro ya ganó (el que quedó atrás lo alcanza cuando quiera). La Liga cuenta como un gimnasio más (pide
+>   las 8 medallas del otro). Lo que se frena es el evento que da la medalla (`$player.badges[n]=true`), no la puerta; un
+>   mensaje explica qué falta. Con 7 días sin jugar juntos se puede sacar la traba. Una partida que nunca se conectó juega
+>   como siempre.
+> - **Sin probar**: colisión en el borde entre dos mapas unidos, la traba de gimnasios en el motor real y el aviso de
+>   versiones distintas en un navegador.
+>
+> Etapas:
+> 1. **O1 — Conexión y verse**: publicada.
+> 2. **O2 — Colisión e intercambios**: publicada.
+> 3. **O3 — Traba de gimnasios** según las medallas de los dos: publicada.
+> 4. **O4 — Dobles juntos** (en curso): entrenadores, cada uno con sus Pokémon; si uno se desconecta, sigue la IA. Diseño:
+>    - Los dos teléfonos corren **el mismo combate**, desde el mismo lado y con el mismo sorteo (nada de espejo). Se mandan
+>      solo las decisiones: órdenes, cambios de Pokémon y, al ganar experiencia, cómo quedaron los de cada uno. La IA de los
+>      rivales corre solo en el teléfono del que empezó el combate.
+>    - Al empezar cada turno se comparan los dos combates (un número calculado con todo el estado). Si no coinciden, el que
+>      empezó manda el estado completo y el otro lo copia.
+>    - Se juega de a dos si el amigo está al lado y el entrenador tiene 2 o más Pokémon. Los de 1 Pokémon y los salvajes son
+>      individuales. En los que ya son dobles se espera al amigo, con opción de pelear solo.
+>    - Si ganan juntos, vale para los dos: cuando el otro hable con ese entrenador en su partida, ya está vencido y ve sus
+>      escenas. Cada uno cobra y gana su experiencia.
 > 5. **O5 — Pulido**: reconexión al volver de otra app, desconexiones, casos raros.
 >
 > ---
