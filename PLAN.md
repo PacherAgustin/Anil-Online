@@ -30,8 +30,11 @@
 > - **Forma de trabajo**: esperar las instrucciones del usuario. El «modo autónomo» de abajo era del laboratorio.
 >
 > **Estado (22-dic-2026)**: versión base publicada en `main` (`4a419a2`, con su prueba automática bien). Etapa **O1** (sala
-> y verse) y teclado: hechas y probadas en la sesión con dos juegos conectados en el motor real; **falta la prueba del
-> usuario con su amigo** (iPhone + Android o PC) antes de empezar la O2.
+> y verse) y teclado: publicadas en `main` junto con esta nota, después de probarlas en la sesión con dos juegos conectados
+> en el motor real y con la prueba automática (run 51167717624: todo ✅ menos webkit con hilos, que ya fallaba). **Falta la
+> prueba del usuario con su amigo** (iPhone + Android o PC) antes de empezar la O2.
+> La traba al montar OPFS («El motor se trabó al arrancar») sigue pasando cada tanto, como en el laboratorio: 0 de 32
+> arranques en las dos corridas de la versión base y 3 de 34 en las dos de la O1. Sin causa encontrada.
 >
 > ### Modo de a dos (pedido del usuario, 22-dic-2026)
 > Lo que quiere: jugar Añil con un amigo (**máximo 2 conectados**, los dos con la misma versión): verse en el mapa, chocar
