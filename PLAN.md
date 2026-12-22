@@ -17,11 +17,14 @@
 > - **Lo que sigue diciendo «laboratorio»** a propósito: el panel de interruptores (`lab-opts.js`, `?lab=…`,
 >   `AnilWebLab`, líneas «laboratorio …» del log) y el banco del juego de prueba (`lab_*`). Son nombres internos, no
 >   datos guardados.
-> - **Estado inicial: tag `online-base`** = la copia del laboratorio + esta preparación (nombres, rutas y
+> - **Estado inicial: tag `online-base`** (commit `aefd22c897c0142b05d411e1dac96f4f68d60f43`) = la copia del laboratorio + esta preparación (nombres, rutas y
 >   almacenamiento), sin ninguna función nueva. Para volver:
 >   - mirarlo o seguir desde ahí en otra rama: `git switch -c desde-base online-base`
 >   - dejar la rama actual igual que ese estado, sin borrar la historia:
 >     `git read-tree -u --reset online-base && git commit -m "Volver a online-base"`
+>   - el tag se creó en la sesión, pero el proxy no deja subir tags (403, igual que con `lab-base`): **falta crearlo en
+>     GitHub** (`git tag online-base aefd22c && git push origin online-base`, o Releases → «Draft a new release»).
+>     Mientras no esté, usar `aefd22c` en lugar de `online-base` en los comandos de arriba.
 >   - **No volver a `7900661`** (la copia sin tocar) para publicar: usa el prefijo «lab» y compartiría el juego y las
 >     partidas con el laboratorio.
 > - **Forma de trabajo**: esperar las instrucciones del usuario. El «modo autónomo» de abajo era del laboratorio.
