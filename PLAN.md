@@ -42,8 +42,8 @@
 > - **Gimnasios**: nadie pasa al siguiente hasta que el otro haya vencido al anterior; jugando solo no se avanza de gimnasio.
 > - **De cada uno**: equipo, PC, personaje, nombre y Pokémon inicial. **Objetos del suelo y objetos clave: cada uno agarra
 >   el suyo** en su partida (no se reparten solos).
-> - Historia compartida: falta definir si lo que completa uno entre gimnasios cuenta para los dos o si cada uno hace sus
->   escenas (lo recomendado).
+> - **Historia entre gimnasios** (decidido, opción A): cada uno hace sus escenas en su partida; no se le completa nada al
+>   otro. Los dos empiezan partida nueva. La O3 queda en la traba de gimnasios.
 > - El amigo usa **Android**: juega en esta misma página (Chrome), no en el juego oficial. Hay que adaptar los textos, que
 >   hoy hablan solo de iPhone/Safari, y probar en su teléfono.
 >   Log de su teléfono (22-dic, en la página del LABORATORIO, no en esta): Chrome 159, app instalada, motor con hilos +
@@ -71,6 +71,23 @@
 > - Progreso: los eventos cambian 261 interruptores y 84 variables, y hay 1749 órdenes de self switch, 422 páginas
 >   automáticas y 178 paralelas. Algunas variables son de cada jugador o temporales (sexo, etnia, inicial, cursores,
 >   coordenadas) y no se comparten.
+>
+> Dónde se traba el avance: las 8 medallas se dan con `$player.badges[n] = true` en los mapas 42 (0), 57 (1), 56 (2),
+> 81 (3), 125 (4), 127 (5), 131 (6) y 182 (7).
+>
+> **Cómo está hecha la O1** (aprobada por el usuario; en la rama, falta publicarla):
+> - `web/src/room.js`: sala con código de 5 letras. Los teléfonos se encuentran con el servicio gratis de PeerJS y después
+>   hablan directo por WebRTC. Máximo 2; reconecta solo y recuerda el código. `web/src/online-ui.js`: el cuadro «Jugar de
+>   a dos». `?salas=9000` (solo en localhost) usa un servidor de prueba propio.
+> - De la página a Ruby: **buzón** de 64 KB en la memoria del motor (`core-patches/mkxp-z-0003-…`, `web/src/mailbox.js`);
+>   Ruby lo lee con `$stdin.sysread`. Ojo: el motor usa WASI **p2** (`stream_read_impl`), no `fd_read` de preview1.
+>   De Ruby a la página: líneas `»o` del log, que la página no muestra.
+> - `web/compat/online.rb`: manda la posición y dibuja al otro con su acompañante y su nombre. Lo que llega del otro
+>   se valida siempre.
+> - Al compilar el motor en una sesión: hace falta wasm-opt nuevo (el de emsdk; el de Ubuntu 24.04 no conoce
+>   `--no-inline` y falla sin avisar) y `-Db_lto=false` (con LTO el enlace pide ~14 GB). Varias bibliotecas vienen de sitios
+>   bloqueados: están con el mismo hash en tarballs.nixos.org y en los releases de mesonbuild/wrapdb.
+> - Un push hecho desde la sesión no inicia Actions: hay que lanzar el workflow a mano (también para `main`).
 >
 > Etapas propuestas (una por vez, con prueba en el iPhone y OK del usuario):
 > 1. **O1 — Conexión y verse**: sala con código, canal directo entre los teléfonos, y ver caminar al otro en el mismo mapa.
