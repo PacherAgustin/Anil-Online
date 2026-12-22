@@ -29,7 +29,40 @@
 >     partidas con el laboratorio.
 > - **Forma de trabajo**: esperar las instrucciones del usuario. El «modo autónomo» de abajo era del laboratorio.
 >
-> **Estado (22-dic-2026)**: preparación hecha; sin funciones nuevas todavía.
+> **Estado (22-dic-2026)**: preparación hecha; sin funciones nuevas todavía. Plan del modo de a dos propuesto (abajo),
+> **a la espera del OK del usuario** para empezar por la etapa O1.
+>
+> ### Modo de a dos (pedido del usuario, 22-dic-2026)
+> Lo que quiere: jugar Añil con un amigo (**máximo 2 conectados**, los dos con la misma versión): verse en el mapa, chocar
+> entre jugadores, intercambiar, y pelear juntos en dobles (cada uno maneja los suyos; el otro tiene que estar al lado para
+> que empiece; las individuales las juega uno solo). **Progreso compartido**; si trae demasiados errores, se pasa a
+> progreso individual (tiene que poder apagarse).
+>
+> Revisado en los archivos del juego que pasó el usuario (solo en la sesión, nunca en el repositorio):
+> - El .zip dice versión **4.1.1** (`Settings::GAME_VERSION`); en este plan figuraba como 4.14. 450 secciones, 52 plugins.
+> - Solo **16 de unos 332** eventos con entrenador están marcados como dobles; además Essentials arma una doble si dos
+>   entrenadores te ven a la vez. Por eso la propuesta: con el amigo al lado, los entrenadores con 2 o más Pokémon también
+>   se vuelven dobles.
+> - Essentials ya sabe pelear con un compañero (`$PokemonGlobal.partner`, lo usa Azul en el Bosque Celeste) manejado por la
+>   IA. Hay que reemplazar esa IA por las órdenes del otro teléfono.
+> - Cable Club sirve para enviar Pokémon completos (`write_pkmn`/`parse_pkmn`) y la escena de intercambio. Usa `TCPSocket` a
+>   un servidor propio de Añil: no se puede desde el navegador. En `009_RNG_Patch` pone `@battleRNG = nil` y después llama a
+>   `battleRNG.srand` (en Ruby da NoMethodError): no copiar su sincronización de combate sin revisarla.
+> - Azar: hay decenas de `rand`/`sample`/`shuffle` sueltos en el combate y sus plugins. Tienen que salir todos del mismo
+>   sorteo en los dos teléfonos, o mandar un solo teléfono.
+> - Progreso: los eventos cambian 261 interruptores y 84 variables, y hay 1749 órdenes de self switch, 422 páginas
+>   automáticas y 178 paralelas. Algunas variables son de cada jugador o temporales (sexo, etnia, inicial, cursores,
+>   coordenadas) y no se comparten.
+>
+> Etapas propuestas (una por vez, con prueba en el iPhone y OK del usuario):
+> 1. **O1 — Conexión y verse**: sala con código, canal directo entre los teléfonos, y ver caminar al otro en el mismo mapa.
+>    Primero medir cómo pasar datos de la página al Ruby del motor (de Ruby a la página ya se puede, por el log).
+> 2. **O2 — Colisión e intercambios**: no atravesarse (con salida si quedan trabados) e intercambio sin perder ni duplicar
+>    Pokémon si se corta la conexión.
+> 3. **O3 — Progreso compartido**: partida nueva y aparte para los dos. Los cambios se mandan al terminar un evento y se
+>    aplican cuando el otro no está en un evento ni en un combate. Objetos del suelo y objetos clave, para los dos.
+> 4. **O4 — Dobles juntos**: entrenadores, cada uno con sus Pokémon; si uno se desconecta, sigue la IA.
+> 5. **O5 — Pulido**: reconexión al volver de otra app, desconexiones, casos raros.
 >
 > ---
 > **Todo lo que sigue es la historia heredada del laboratorio y del original**: donde dice «este repositorio», «lab»,
