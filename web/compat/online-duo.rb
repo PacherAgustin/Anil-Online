@@ -539,12 +539,12 @@ module AnilOnline
         if more && !ChallengeModes.on?(:GAME_OVER_WHITEOUT) && !ChallengeModes.on?(:PERMALOCKE)
           AnilOnline.log("combate: perdió el equipo entero; sigue con los de la PC")
           while $player.able_pokemon_count == 0
-            AnilOnline.say("Todos tus Pokémon se han desmayado. Pero aún tienes Pokémon en tu PC con los que puedes continuar el desafío.")
+            AnilOnline.say("Murió todo tu equipo, pero en tu PC te quedan Pokémon vivos. Saca al menos uno para seguir con el desafío.")
             pbFadeOutIn { PokemonStorageScreen.new(PokemonStorageScene.new, $PokemonStorage).pbStartScreen(0) }
           end
         else
           AnilOnline.log("combate: perdió el equipo entero, y con eso el desafío")
-          AnilOnline.say("Todos tus Pokémon se han desmayado. ¡Has perdido el desafío! Todos los modificadores de desafío estarán desactivados.")
+          AnilOnline.say("Murió todo tu equipo, y con él terminó tu desafío. Desde ahora sus reglas quedan desactivadas.")
           ChallengeModes.set_loss
         end
       end
