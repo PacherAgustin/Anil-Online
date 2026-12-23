@@ -313,6 +313,29 @@
 >   ellos también en modo aleatorio), con las muertes y las vidas iguales en los dos; en uno, el que perdió el equipo entero
 >   sacó otro de la PC y la escena siguió. Y un amistoso con el nuzlocke puesto: equipo, vidas y muertos quedaron igual.
 >
+> **Cómo está hecha la undécima tanda** (lo que eligió el usuario el 23-dic-2026: «regalar objetos y dinero», «mostrar dónde
+> está mi amigo en el mapa» y «mirar el combate del otro en vivo»; protocolo 5, `zz-anil-web.rb` v16):
+> - **Regalos** (`online-gift.rb`): mirando al amigo, A → «Regalar algo». Sin tope: todo lo que uno tenga, menos objetos clave y
+>   MO. El dinero sube de a 100 hasta 5.000, de a 1.000 hasta 10.000, de a 10.000 hasta 100.000, y así (`Gift.step`). El otro no
+>   acepta nada: le llega apenas queda libre en el mapa. Va con acuse y queda anotado en la partida hasta que el otro confirma
+>   que lo guardó (`Delivery`, lo mismo que cierra los intercambios): con cortes o cerrando la página no se pierde ni se repite.
+> - **El amigo en el mapa de la región** (`online-map.rb`): figura y nombre en violeta, y se mueve mientras se mira. Vale para el
+>   mapa del menú que viaja a los Centros Pokémon: se elige a mano el más cercano al amigo.
+> - **Mirar en vivo** (`online-watch.rb`): se entra hablándole al amigo mientras pelea, o con el 👁 de arriba (tecla V en la compu),
+>   que aparece solo si él está en un combate que se puede mirar; en los importantes sale además un cartel. Se sale con B.
+>   No se repite el combate: el que pelea manda cada pedido que el combate le hace a su pantalla con lo que cambió desde el
+>   anterior, y el que mira tiene un combate de adorno que copia eso y le pide lo mismo a la suya. El que pelea nunca espera, y
+>   al que mira no le cambia nada en su partida (ni la Pokédex: `State.as_told`). Si se atrasa, apura las animaciones o salta al
+>   turno más nuevo. Costo para el que pelea: unos 5 ms por paso (no por cuadro) y nada si no lo miran.
+>   Lo que se elige en los menús (mochila, equipo) no se ve: dice «X está mirando su equipo…».
+> - **Un arreglo de los combates de a dos y amistosos**: si la conexión se cortaba justo en el último turno, el «bye» del que
+>   terminó podía llegar antes que su última orden, y al otro el combate le quedaba «sin resultado». Ahora el «bye» dice cuántos
+>   mensajes mandó, y lo que falta se pide (`Link#told_bye`).
+> - **Probado**: sin pantalla, comparando en cada paso el combate y **todos los dibujos** de las dos pantallas: cientos de
+>   combates (salvajes, entrenadores, dobles, líderes y jefes con guion, modo aleatorio, nuzlocke, evoluciones en medio), con
+>   cortes, celular lento, la página tapada y entrando y saliendo; y el combate del que pelea es idéntico lo miren o no. En el
+>   motor real, con dos páginas: líder, salvaje, doble y con guion.
+>
 > **Cómo se prueba el modo de a dos en una sesión, sin teléfonos** (las herramientas no están acá: usan los datos del juego que
 > mandó el usuario —`Data.zip`, `PBS.zip`, `Game.ini`, `mkxp.json`—; si hacen falta, pedírselos):
 > - *La conexión*: ver `?salas`, `?puente` y `?directo` en la O1. El servidor del puente, para probar, es un MQTT 3.1.1 mínimo
