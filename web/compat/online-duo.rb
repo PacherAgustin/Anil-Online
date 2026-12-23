@@ -99,7 +99,23 @@ module AnilOnline
       def leave
         return if @over
         @over = :left
-        tell("bye")
+        bye
+      end
+
+      # Va con cuántos mensajes le mandé: si lo último se perdió en un corte, el otro lo pide antes de darlo por terminado
+      def bye
+        tell("bye", @sent.size)
+      end
+
+      # El otro se fue, después de mandar esa cantidad. Si falta algo, se le pide (contesta con eso, y otra vez «bye»)
+      def told_bye(size)
+        if @over || size <= @got || @asks.to_i > 8
+          @over ||= :bye
+        elsif !@asked_at || AnilWeb.wall - @asked_at > 1
+          @asks = @asks.to_i + 1
+          @asked_at = AnilWeb.wall
+          tell("r", @got)
+        end
       end
     end
 
@@ -119,16 +135,19 @@ module AnilOnline
         case kind
         when "ask"
           return asked(id, rest) unless l
-          l.over ? tell("bye", id) : l.resend(0) # (ya fui, pero no le llegó mi equipo)
+          l.over ? l.bye : l.resend(0) # (ya fui, pero no le llegó mi equipo)
         when "duel" then Duel.asked(id, rest) unless l
         when "yes" then l.accepted = true if l && l.host
         when "no" then l.refused ||= rest[0].to_s if l && l.host
-        when "x" then l && !l.over ? l.receive(*rest.first(4)) : tell("bye", id)
+        when "x"
+          return tell("bye", id) unless l
+          l.over ? l.bye : l.receive(*rest.first(4))
         when "r"
-          l&.resend(rest[0].to_i.clamp(0, 10_000))
-          tell("bye", id) if !l || l.over
+          return tell("bye", id) unless l
+          l.resend(rest[0].to_i.clamp(0, 10_000))
+          l.bye if l.over
         when "bye"
-          l.over ||= :bye if l
+          l&.told_bye(rest[0].to_i)
           @asked = nil if @asked && @asked.id == id
           Duel.called_off(id)
         end
