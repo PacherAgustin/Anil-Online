@@ -1,7 +1,7 @@
 // AÑIL ONLINE: «👥 Jugar de a dos» (en el menú «Emulador») y el paso de mensajes entre el juego y la sala.
 import { Mailbox } from "./mailbox.js";
 import { Room, newCode } from "./room.js";
-import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM } from "./online.js";
+import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM, WHO } from "./online.js";
 import { stayAwake } from "./stay-awake.js";
 import { tone } from "./tone.js";
 
@@ -28,6 +28,17 @@ const store = {
     }
   },
 };
+
+// Con esto el que creó la sala reconoce a su amigo cuando vuelve
+function whoAmI() {
+  const id = crypto.randomUUID();
+  try {
+    if (!sessionStorage.getItem(WHO)) sessionStorage.setItem(WHO, id);
+    return sessionStorage.getItem(WHO);
+  } catch {
+    return id;
+  }
+}
 
 let mailbox = null;
 let room = null;
@@ -183,7 +194,7 @@ export function setupOnline(params) {
   if (local("salas")) Object.assign(server, { host: "localhost", port: Number(local("salas")), path: "/", secure: false, config: { iceServers: [] } });
   if (local("directo") === "0") server.config = { iceServers: [], iceTransportPolicy: "relay" };
   const bridges = local("puente")?.split(",").map((p) => "ws://localhost:" + Number(p));
-  room = new Room({ onState, onLine: fromFriend, log, server, bridges });
+  room = new Room({ onState, onLine: fromFriend, log, me: whoAmI(), server, bridges });
   window.__room = room; // para la prueba automática
 
   const panel = $("roompanel");

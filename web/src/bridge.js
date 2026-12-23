@@ -3,12 +3,12 @@
 // Los dos se conectan a servidores públicos de mensajes (MQTT por WebSocket) y se hablan por un canal con nombre al azar.
 // Esos servidores ven solo textos cifrados (AES-GCM): el nombre del canal y la clave los inventa el que entra a la sala, y
 // viajan con su pedido de conexión por el servidor de encuentro. Son servidores para pruebas, sin garantía, así que todo se
-// manda por todos a la vez y el que recibe descarta lo repetido: si uno falla, la partida ni se entera.
-// (El tercero atiende en el puerto 443, como cualquier página: hay redes que bloquean los puertos de los otros dos.)
+// manda por los dos a la vez y el que recibe descarta lo repetido: si uno falla, la partida ni se entera.
 // Para room.js es igual que un canal de PeerJS.
 //
-// (broker.emqx.io no sirve: deja pasar unos 10 mensajes y después los frena. Se ve en la prueba de la sala del CI.)
-const SERVERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://test.mosquitto.org:8081/mqtt", "wss://mqtt.eclipseprojects.io/mqtt"];
+// (broker.emqx.io no sirve: deja pasar unos 10 mensajes y después los frena. mqtt.eclipseprojects.io, el único que
+// atiende en el puerto de las páginas comunes, no responde: dic-2026. Se ven en la prueba de la sala del CI.)
+const SERVERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://test.mosquitto.org:8081/mqtt"];
 const ALIVE_EVERY = 30000;
 const MAX_PACKET = 100000;
 const HISTORY = 300; // los últimos mensajes, para el servidor que termina de conectar después
@@ -150,6 +150,11 @@ export class Bridge {
       if (this.history.length > HISTORY) this.history.shift();
       for (const l of this.links) l.publish(box);
     });
+  }
+
+  // Por dónde pasan los mensajes, para el registro: «✓ servidor» si los dos jugadores están ahí
+  route() {
+    return this.links.map((l) => `${l.met ? "✓" : "✗"} ${new URL(l.url).host}`).join(" · ") || "ningún servidor";
   }
 
   close() {

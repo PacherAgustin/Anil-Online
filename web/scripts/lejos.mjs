@@ -2,8 +2,9 @@
 // Una crea la sala y la otra entra (Chrome, o el Safari de una Mac, que es el motor del iPhone). En el CI son dos trabajos
 // que corren a la vez.
 // Uso: node scripts/lejos.mjs dist crea|entra chrome|safari <número de pareja>
-// (el código de la sala sale del número de corrida y el de pareja; para probarlo en una sola máquina: CODIGO, SALAS y PUENTE
-// como en sala.mjs, PUERTO distinto para cada uno y CHROME con la ruta del navegador)
+// (el código de la sala sale del número de corrida y el de pareja; MINUTOS es cuánto juegan seguido. Para probarlo en una
+// sola máquina: CODIGO y SALAS como en sala.mjs, PUENTE para ir solo por esos servidores, PUERTO distinto para cada uno y
+// CHROME con la ruta del navegador)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -11,10 +12,11 @@ import { servir } from "./servir.mjs";
 
 const [dist, role, name, pair] = process.argv.slice(2);
 const host = role === "crea";
-const { SALAS, PUENTE, CODIGO, CHROME, CHROMEWEBDRIVER = "", PUERTO = 8125, GITHUB_RUN_ID = "", GITHUB_RUN_ATTEMPT = "" } = process.env;
+const { SALAS, PUENTE, CODIGO, CHROME, CHROMEWEBDRIVER = "", PUERTO = 8125, MINUTOS = 1, GITHUB_RUN_ID = "", GITHUB_RUN_ATTEMPT = "" } = process.env;
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // las de room.js
 const CODE = CODIGO || [...createHash("sha256").update(`${GITHUB_RUN_ID} ${GITHUB_RUN_ATTEMPT} ${pair}`).digest().subarray(0, 5)].map((n) => LETTERS[n % 32]).join("");
 const LINES = 150;
+const EACH = 125; // ms entre líneas en el rato largo: más o menos lo que se manda corriendo sin parar
 const OTHER_ARRIVES = 900; // s: la otra máquina puede tardar en estar disponible
 
 const results = [];
@@ -28,7 +30,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 async function browser() {
   const port = Number(PUERTO) + 1000;
   const chrome = name === "chrome";
-  const driver = chrome ? spawn(join(CHROMEWEBDRIVER, "chromedriver"), [`--port=${port}`]) : spawn("safaridriver", ["--port", port]);
+  const driver = chrome ? spawn(join(CHROMEWEBDRIVER, "chromedriver"), [`--port=${port}`]) : spawn("safaridriver", ["--port", String(port)]);
   driver.on("error", (e) => console.log("driver:", e.message));
   const call = async (method, path, body) => {
     const r = await fetch(`http://localhost:${port}/session${path}`, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
@@ -92,14 +94,56 @@ async function start(page, url) {
     let was = connected;
     window.__got = [];
     window.__cuts = 0;
-    window.__room.onLine = (line) => (line.startsWith("prueba ") ? window.__got.push(Number(line.split(" ")[1])) : onLine(line));
+    const long = (window.__long = { got: 0, silence: 0, pings: [], servers: {} });
+    let at = 0;
+    window.__room.onLine = (line) => {
+      if (line.startsWith("prueba ")) return window.__got.push(Number(line.split(" ")[1]));
+      if (!line.startsWith("larga ")) return onLine(line);
+      const now = performance.now();
+      if (long.got++) long.silence = Math.max(long.silence, now - at);
+      at = now;
+    };
     window.__room.onState = (s) => {
       if (was && !s.connected) window.__cuts++;
       was = s.connected;
+      if (s.ping) long.pings.push(s.ping);
       onState(s);
     };
   });
   return seconds;
+}
+
+// Un rato largo jugando seguido: si algún servidor frena o corta después de un tiempo, se ve acá
+async function play(page, minutes) {
+  const total = Math.round((minutes * 60000) / EACH);
+  await page.run(
+    ([n, each]) => {
+      let i = 0;
+      const timer = setInterval(() => (i++ < n ? window.__room.sendLine(`larga ${"relleno ".repeat(6)}`) : clearInterval(timer)), each);
+      // Por el puente, cuántos paquetes trae cada servidor (lo repetido se descarta después)
+      const { conn } = window.__room;
+      const { incoming } = conn;
+      const { servers } = window.__long;
+      if (conn.links) {
+        conn.incoming = (link, box) => {
+          const { host } = new URL(link.url);
+          servers[host] = (servers[host] || 0) + 1;
+          incoming.call(conn, link, box);
+        };
+      }
+    },
+    [total, EACH],
+  );
+  await pause(minutes * 60000);
+  await page.until((n) => window.__long.got >= n, 45, total);
+  const r = await page.run(() => {
+    const cuts = window.__cuts;
+    window.__cuts = 0;
+    return { ...window.__long, cuts };
+  });
+  const pings = r.pings.sort((a, b) => a - b);
+  const servers = Object.entries(r.servers).map(([host, n]) => ` · ${host}: ${n}`);
+  report(r.got === total && !r.cuts, `${minutes} minuto(s) seguidos: llegaron ${r.got} de ${total} líneas · cortes: ${r.cuts} · la pausa más larga, ${(r.silence / 1000).toFixed(1)} s · demora entre ${pings[0]} y ${pings.at(-1)} ms (la del medio, ${pings[pings.length >> 1]})${servers.join("")}`);
 }
 
 async function panel(page) {
@@ -119,7 +163,7 @@ async function log(page) {
 const server = await servir(dist, Number(PUERTO));
 const page = await browser();
 try {
-  let url = `http://localhost:${PUERTO}/play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}${PUENTE ? "&puente=" + PUENTE : ""}`;
+  let url = `http://localhost:${PUERTO}/play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}${PUENTE ? "&directo=0&puente=" + PUENTE : ""}`;
   await page.go(url);
   report(null, `${role}: ${await page.run(() => navigator.userAgent.replace(/^.*\) /, ""))} · sala ${CODE}`);
   // Safari no tiene disco privado en las ventanas que maneja un programa: ahí el juego va en la memoria
@@ -149,6 +193,7 @@ try {
   report(all !== null && got.sorted, `llegaron ${got.n} de ${LINES} líneas del otro${got.sorted ? "" : ", desordenadas"}`);
   const delays = await page.run(() => window.__onlineMeasure(false, 10));
   report(delays?.length === 10, `mensajes entre la página y el juego: ${delays?.length ? `${delays.length} de 10, ${Math.max(...delays)} ms el peor` : "no contesta"}`);
+  await play(page, Number(MINUTOS));
   (await log(page)).forEach((l) => console.log("   " + l.slice(0, 260)));
 
   if (host) {

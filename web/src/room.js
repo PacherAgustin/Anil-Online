@@ -42,10 +42,10 @@ const ERRORS = {
 const NO_SERVER = ["network", "server-error", "socket-error", "socket-closed"];
 
 export class Room {
-  // onState({ role, code, connected, bridged, ping, message }) · onLine(texto) · log(texto)
+  // onState({ role, code, connected, bridged, ping, message }) · onLine(texto) · log(texto) · me: quién es este jugador
   // Para las pruebas: server (opciones de PeerJS) y bridges (servidores del puente)
-  constructor({ onState, onLine, log, server, bridges }) {
-    Object.assign(this, { onState, onLine, log, server, bridges });
+  constructor({ onState, onLine, log, me, server, bridges }) {
+    Object.assign(this, { onState, onLine, log, me, server, bridges });
     this.indirect = false; // la última vez no se pudo directo
     this.reset();
     this.timer = 0;
@@ -71,6 +71,7 @@ export class Room {
     this.retryAt = 0;
     this.meeting = null; // el otro lugar donde encontrarse
     this.down = false; // no se llega al servidor de encuentro
+    this.friend = undefined; // el `me` del que entró
     this.aloneAt = Date.now();
   }
 
@@ -130,13 +131,16 @@ export class Room {
       this.down = false;
       if (this.conn instanceof Bridge) return; // (mientras tanto se encontraron en el otro lado)
       if (this.role === "host") this.emit("Esperando a tu amigo…");
-      else this.attach(peer.connect(PREFIX + this.code, { reliable: true, serialization: "raw", metadata: newBridge() }));
+      else this.attach(peer.connect(PREFIX + this.code, { reliable: true, serialization: "raw", metadata: this.keys() }));
     }));
     peer.on("connection", (conn) => {
       if (peer !== this.peer || this.role !== "host") return conn.close();
+      const { me } = conn.metadata || {};
+      // El mismo amigo que vuelve (recargó la página, cambió de wifi a datos…) antes de que acá se note el corte
+      if (this.connected && me && me === this.friend) this.lost("el otro jugador volvió a entrar");
       if (this.connected) {
-        // Ya hay dos jugadores. (Si es el mismo amigo que volvió, la conexión vieja se da por cortada en unos segundos
-        // y su teléfono vuelve a intentar.)
+        // Ya hay dos jugadores. (Si es el amigo en otra pestaña, la conexión vieja se da por cortada en unos segundos y
+        // su teléfono vuelve a intentar.)
         this.log("se rechazó a otro jugador: la sala está completa");
         conn.on("open", () => {
           conn.send("F");
@@ -144,6 +148,7 @@ export class Room {
         });
         return this.ping();
       }
+      this.friend = me;
       this.attach(conn);
     });
     // Sin el servidor de encuentro la partida sigue; hace falta solo para volver a encontrarse
@@ -156,10 +161,16 @@ export class Room {
     }));
   }
 
+  // Lo que viaja con el pedido de conexión del que entra
+  keys() {
+    return { ...newBridge(), me: this.me };
+  }
+
   attach(conn) {
     const old = this.conn;
     this.conn = conn;
     if (old !== conn) old?.close();
+    this.retryAt = 0;
     this.openedAt = Date.now();
     const mine = (fn) => (...a) => conn === this.conn && fn(...a);
     conn.on("open", mine(() => {
@@ -205,13 +216,13 @@ export class Room {
     const cross = (metadata) => {
       if (m !== this.meeting || !isBridge(metadata) || this.conn instanceof Bridge) return;
       this.log("apareció en los servidores del puente");
-      this.retryAt = 0;
+      this.friend = metadata.me;
       this.attach(new Bridge(metadata, role === "host", this.bridges));
       this.emit("Conectando a través de un servidor…");
     };
     m.on("open", () => {
       if (role === "host") return;
-      const metadata = newBridge();
+      const metadata = this.keys();
       m.send(JSON.stringify(metadata));
       cross(metadata);
     });
@@ -235,11 +246,13 @@ export class Room {
     this.aloneAt = Date.now();
   }
 
-  // Anota si la conexión es directa o pasa por un servidor (para entender demoras)
+  // Anota si la conexión es directa o pasa por servidores, y por cuáles (para entender demoras)
   async route(conn) {
-    if (conn instanceof Bridge) return this.log("conexión por el puente, a través de servidores (la red no permite la directa)");
+    const bridged = conn instanceof Bridge;
     try {
-      await new Promise((r) => setTimeout(r, 1500));
+      await new Promise((r) => setTimeout(r, bridged ? 10000 : 1500)); // (algún servidor tarda en atender)
+      if (conn !== this.conn) return;
+      if (bridged) return this.log(`conexión por el puente (la red no permite la directa): ${conn.route()}`);
       const stats = await conn.peerConnection.getStats();
       const all = [...stats.values()];
       const pair = all.find((s) => s.type === "candidate-pair" && s.state === "succeeded" && (s.nominated || s.selected));

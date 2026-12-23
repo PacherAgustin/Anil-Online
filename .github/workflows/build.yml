@@ -9,6 +9,10 @@ on:
     # main publica en GitHub Pages; las ramas claude/** solo compilan y corren la prueba automática.
     branches: [main, "claude/**"]
   workflow_dispatch:
+    inputs:
+      minutos:
+        description: Minutos que juegan seguido en la prueba a distancia
+        default: "1"
 
 permissions:
   contents: read
@@ -392,9 +396,11 @@ jobs:
           - { maquina: Chrome que crea, os: ubuntu-latest, papel: crea, navegador: chrome, sala: 1 }
           - { maquina: Chrome que entra, os: ubuntu-latest, papel: entra, navegador: chrome, sala: 1 }
           - { maquina: Chrome que crea para Safari, os: ubuntu-latest, papel: crea, navegador: chrome, sala: 2 }
-          - { maquina: Safari que entra, os: macos-26-intel, papel: entra, navegador: safari, sala: 2 }
+          - { maquina: Safari que entra, os: macos-15-intel, papel: entra, navegador: safari, sala: 2 }
+          - { maquina: Chrome que crea para Safari 2, os: ubuntu-latest, papel: crea, navegador: chrome, sala: 3 }
+          - { maquina: Safari que entra 2, os: macos-latest, papel: entra, navegador: safari, sala: 3 }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -416,6 +422,8 @@ jobs:
 
       - name: Jugar de a dos con la otra máquina
         working-directory: web
+        env:
+          MINUTOS: ${{ inputs.minutos || '1' }}
         run: |
           mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
           node scripts/lejos.mjs dist ${{ matrix.papel }} ${{ matrix.navegador }} ${{ matrix.sala }}

@@ -15,6 +15,7 @@ export const CODE_LENGTH = 5;
 export const cleanCode = (t) => t.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
 export const FRIEND_CODE = onlineKey("sala-amigo"); // la última sala a la que se entró
 export const ACTIVE_ROOM = onlineKey("sala-activa"); // [papel, código, hora]: al abrir el juego se entra sin tocar nada
+export const WHO = onlineKey("quien"); // al azar, de esta pestaña (sessionStorage: sigue igual al recargar)
 export const invitation = (code) => new URL(`./#sala=${code}`, location.href).href;
 export function invitedTo(hash) {
   const code = cleanCode(/^#sala=(\w+)$/.exec(hash)?.[1] || "");

@@ -1,6 +1,6 @@
 // Prueba de la sala de a dos con los servicios REALES, los que usan los jugadores. Corre en el CI: la red de las sesiones
 // no deja pasar WebSocket. Dos páginas entran a la misma sala, se rechaza a un tercero y cada una vuelve sola después de
-// recargar. Después, con una red que no permite la conexión directa: por el puente (bridge.js) y por cada servidor suyo. Y
+// recargar o de un corte que el otro no nota. Después, con una red que no permite la conexión directa: por el puente (bridge.js) y por cada servidor suyo. Y
 // sin llegar al servidor de encuentro de PeerJS, los dos o uno solo.
 // Uso: node scripts/sala.mjs dist   (requiere el paquete "playwright" y sus navegadores; con SALAS=9000 y PUENTE=9001,9002
 // usa un PeerServer y servidores MQTT de esta máquina)
@@ -60,6 +60,18 @@ async function connect(host, guest) {
   return { code, seconds, ping: /Demora: (\d+) ms/.exec(await state(guest))?.[1] };
 }
 
+// Como cuando el teléfono del que entró pasa de wifi a datos: su conexión queda muda, sin que el otro se entere, y vuelve
+// enseguida. El que creó la sala tiene que reconocerlo, en vez de rechazarlo por estar completa
+async function comeBack(guest, limit, indent = "") {
+  await guest.evaluate(() => {
+    const room = window.__room;
+    room.conn.close = room.conn.send = () => {};
+    room.lost("prueba");
+  });
+  const seconds = await until(guest, /Conectado/, 60);
+  report(seconds !== null && seconds < limit ? "✅" : "❌", `${indent}al que entró se le corta sin aviso y vuelve${seconds === null ? `: ${await state(guest)}` : ` en ${seconds.toFixed(1)} s`}`);
+}
+
 // Los dos se mandan `n` líneas al ritmo del juego (unas 15 por segundo). Devuelve cuántas llegaron a cada uno, y si en orden
 async function traffic(pages, n = 150) {
   for (const p of pages) await p.evaluate(() => (window.__room.onLine = (line) => (window.__got ??= []).push(line)));
@@ -106,6 +118,7 @@ await pair("Chromium con Chromium", chrome, chrome, async (host, guest, code) =>
   report(refused !== null && still ? "✅" : "❌", `un tercero no entra${refused === null ? `: ${await state(third)}` : ""}${still ? "" : " · y se cortó a los que estaban"}`);
   await third.context().close();
 
+  await comeBack(guest, 7);
   for (const [name, page] of [["el que entró", guest], ["el que creó la sala", host]]) {
     await page.reload();
     const back = await until(page, /Conectado/, 60);
@@ -138,6 +151,7 @@ async function throughBridge(title, hostBrowser, guestBrowser, servers) {
       const list = got.every((n) => n === "150") ? await links() : [];
       report(list.length ? "✅" : "❌", `   llegaron ${got.join(" y ")} de 150 líneas${list.map(([url, met]) => ` · ${met ? "✓" : "✗"} ${url}`).join("")}`);
       used = list.map(([url]) => url);
+      await comeBack(guest, 15, "   ");
       await host.reload(); // (el otro se tiene que enterar enseguida)
       const seconds = await until(guest, /^(?!✅)/, 15);
       report(seconds !== null && seconds < 5 ? "✅" : "❌", `   si uno se va, el otro se entera en ${seconds?.toFixed(1) ?? "más de 15"} s`);
