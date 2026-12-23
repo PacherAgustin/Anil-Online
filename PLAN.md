@@ -45,8 +45,8 @@
 > run 51325223452), que **la partida no pueda quedar cortada** (abajo), el **tercer servidor del puente**, que además vuelve a
 > entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730), y la **décima tanda** (combates amistosos, chat,
 > «Controles», dinero, y pelear juntos en modo aleatorio; `cee468b`, run 51401444585), y enseguida el arreglo de pelear juntos
-> en nuzlocke (`zz-anil-web.rb` v15). **Falta que prueben la décima tanda el usuario y su amigo**: los dos tienen que recargar
-> la página (protocolo 4).
+> en nuzlocke (`zz-anil-web.rb` v15; `0ccd6af`, run 51410171905). **Falta que prueben la décima tanda el usuario y su
+> amigo**: los dos tienen que recargar la página (protocolo 4).
 > - **Primera partida de los dos** (23-dic-2026, `61f7660`, iPhone + PC con mando, 32 minutos, con el log de cada uno): conexión
 >   directa sin un solo corte, 10–65 ms, sin errores ni trabas. Los dos juegan en **modo aleatorio**, y ahí los combates
 >   juntos estaban apagados. Después de jugar pidieron la **décima tanda** (abajo): combates amistosos, chat, «Controles» y más
@@ -302,14 +302,16 @@
 >   megaevolucionado volvía con algún punto de vida (el juego recalcula sus características) y el combate se corregía en cada
 >   turno. Al corregir, las muertes y las vidas se recuentan (`load_snapshot`). Si ganan pero a uno se le murió el equipo entero,
 >   pasa lo del juego: sigue con los de la PC o pierde el desafío (`start_again`). Un Pokémon muerto no se puede intercambiar.
+>   Ojo: con «permalocke» el juego descuenta dos vidas por cada caído, una al caer y otra al final del combate
+>   (`permalocke_remove_fainted`); es así también jugando solo.
 > - **Probado**: sin pantalla, con los scripts de Añil, más de 200 amistosos y 60 combates juntos en modo aleatorio, con cortes y
 >   modos distintos, sin una diferencia entre los dos. En el motor real, con dos páginas: amistosos individual y doble de punta a
 >   punta (los equipos quedaron igual), combates juntos con los dos en modo aleatorio, y el mando, las teclas cambiadas y el chat
 >   encima del juego. La prueba de la sala del CI manda mensajes con cortes y recorre «Controles» en Chrome y en WebKit (como un
 >   iPhone parado y acostado). Juntos en nuzlocke: 138 combates sin pantalla (uno o los dos con muerte permanente, con y sin
->   «permalocke», con cortes y desajustes a propósito, y con uno que pierde el equipo entero) y 7 en el motor real, con las
->   muertes y las vidas iguales en los dos; en uno, el que perdió el equipo entero sacó otro de la PC y la escena siguió. Y un
->   amistoso con el nuzlocke puesto: equipo, vidas y muertos quedaron igual.
+>   «permalocke», con cortes y desajustes a propósito, y con uno que pierde el equipo entero) y 17 en el motor real (10 de
+>   ellos también en modo aleatorio), con las muertes y las vidas iguales en los dos; en uno, el que perdió el equipo entero
+>   sacó otro de la PC y la escena siguió. Y un amistoso con el nuzlocke puesto: equipo, vidas y muertos quedaron igual.
 >
 > **Cómo se prueba el modo de a dos en una sesión, sin teléfonos** (las herramientas no están acá: usan los datos del juego que
 > mandó el usuario —`Data.zip`, `PBS.zip`, `Game.ini`, `mkxp.json`—; si hacen falta, pedírselos):
