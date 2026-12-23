@@ -304,7 +304,10 @@
 > - **Probado**: sin pantalla, con los scripts de Añil, más de 200 amistosos y 60 combates juntos en modo aleatorio, con cortes y
 >   modos distintos, sin una diferencia entre los dos. En el motor real, con dos páginas: amistosos individual y doble de punta a
 >   punta (los equipos quedaron igual), combates juntos con los dos en modo aleatorio, y el mando, las teclas cambiadas y el chat
->   encima del juego. La prueba de la sala del CI manda mensajes con cortes.
+>   encima del juego. La prueba de la sala del CI manda mensajes con cortes y recorre «Controles» en Chrome y en WebKit (como un
+>   iPhone parado y acostado). Juntos en nuzlocke: 138 combates sin pantalla (uno o los dos con muerte permanente, con y sin
+>   «permalocke», con cortes y desajustes a propósito, y con uno que pierde el equipo entero) y 6 en el motor real, con las
+>   muertes y las vidas iguales en los dos.
 >
 > **Cómo se prueba el modo de a dos en una sesión, sin teléfonos** (las herramientas no están acá: usan los datos del juego que
 > mandó el usuario —`Data.zip`, `PBS.zip`, `Game.ini`, `mkxp.json`—; si hacen falta, pedírselos):

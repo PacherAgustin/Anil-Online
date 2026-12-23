@@ -19,6 +19,17 @@ const report = (mark, text) => {
   results.push(`${mark} ${text}`);
 };
 
+// Una página que deja de contestar no puede trabar la prueba entera: pasado ese tiempo se anota en qué quedó y se sigue
+async function within(seconds, title, work) {
+  const at = { step: "" };
+  let timer;
+  const late = new Promise((done) => {
+    timer = setTimeout(() => done(report("❌", `${title}: sin terminar a los ${seconds} s${at.step && ` (lo último: ${at.step})`}`)), seconds * 1000);
+  });
+  await Promise.race([work(at), late]);
+  clearTimeout(timer);
+}
+
 const state = (page) => page.evaluate(() => document.getElementById("roomstate").textContent.replace(/\n/g, " / "));
 
 async function openPanel(page) {
@@ -143,108 +154,114 @@ async function chat(host, guest, indent = "") {
 
 // «Emulador → Controles», sin sala ni juego: cambiar una tecla y un botón del mando (de mentira), el tamaño de los botones de
 // la pantalla y esconderlos. Todo tiene que quedar guardado al recargar y poder volver a lo de siempre
-async function controls(title, browser, options) {
-  const wrong = [];
-  const check = (what, ok) => ok || wrong.push(what);
-  const context = await browser.newContext(options);
-  await context.addInitScript(() => {
-    const pads = [];
-    navigator.getGamepads = () => pads;
-    window.__pad = () => {
-      const pad = { id: "Xbox 360 Controller (STANDARD GAMEPAD)", index: 0, connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-      pads[0] = pad;
-      const event = new Event("gamepadconnected");
-      event.gamepad = pad;
-      window.dispatchEvent(event);
-      return pad;
+const controls = (title, browser, options) =>
+  within(120, `«Controles» en ${title}`, async (at) => {
+    const wrong = [];
+    const check = (what, ok) => {
+      at.step = what;
+      ok || wrong.push(what);
     };
+    const context = await browser.newContext(options);
+    await context.addInitScript(() => {
+      const pads = [];
+      navigator.getGamepads = () => pads;
+      window.__pad = () => {
+        const pad = { id: "Xbox 360 Controller (STANDARD GAMEPAD)", index: 0, connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+        pads[0] = pad;
+        const event = new Event("gamepadconnected");
+        event.gamepad = pad;
+        window.dispatchEvent(event);
+        return pad;
+      };
+    });
+    try {
+      const page = await context.newPage();
+      page.on("pageerror", (e) => /Wake Lock/i.test(e.message) || wrong.push(e.message));
+      await page.goto(PAGE);
+      const open = async (view) => {
+        await page.click("#emubtn");
+        await page.click("#emuctrl");
+        if (view) await page.click(view);
+      };
+      const row = (name) => page.locator(".ctrlrow").filter({ hasText: name }).first();
+      const chip = (name, text) => row(name).getByRole("button", { name: text, exact: true });
+      const text = (name) => row(name).locator(".ctrlchips").textContent();
+      const again = async (view) => {
+        await page.reload();
+        await open(view);
+      };
+
+      await open("#ctrlkeys");
+      await chip("Aceptar", "C").click();
+      await page.keyboard.press("KeyJ");
+      check("cambiar una tecla", (await text("Aceptar")).startsWith("JEnter"));
+      await again("#ctrlkeys");
+      check("la tecla queda guardada", (await text("Aceptar")).startsWith("JEnter"));
+      await page.click("#ctrlreset");
+      check("volver a las teclas de siempre", (await text("Aceptar")).startsWith("CEnter"));
+      await page.click("#ctrlback");
+
+      await page.click("#ctrlpad");
+      await page.evaluate(() => (window.pad = window.__pad()));
+      await chip("Aceptar", "B").click();
+      await page.evaluate(() => (window.pad.buttons[0] = { pressed: true, value: 1 }));
+      await page.waitForTimeout(300);
+      await page.evaluate(() => (window.pad.buttons[0] = { pressed: false, value: 0 }));
+      check(`cambiar un botón del mando (${await text("Aceptar")})`, (await text("Aceptar")).startsWith("A"));
+      await again("#ctrlpad");
+      check("el botón del mando queda guardado", (await text("Aceptar")).startsWith("A"));
+      await page.click("#ctrlreset");
+      await page.click("#ctrlback");
+
+      const box = (id) => page.evaluate((i) => (({ left, top, right, bottom, width }) => ({ left, top, right, bottom, width }))(document.getElementById(i).getBoundingClientRect()), id);
+      const size = (id, value) => page.locator(`[data-size=${id}]`).fill(String(value));
+      const { width, height } = page.viewportSize();
+      const inside = (b) => b.left >= -1 && b.top >= -1 && b.right <= width + 1 && b.bottom <= height + 1;
+      await page.click("#ctrlsize");
+      const before = await box("dpad");
+      await size("dpad", 130);
+      await size("actions", 130);
+      const after = await box("dpad");
+      check(`agrandar la cruceta (${before.width} → ${after.width})`, Math.abs(after.width / before.width - 1.3) < 0.03);
+      check("los botones agrandados entran en la pantalla", [after, await box("actions"), await box("keys")].every(inside));
+      await again("#ctrlsize");
+      check("el tamaño queda guardado", Math.abs((await box("dpad")).width - after.width) < 1);
+      await page.click("#ctrlsizereset");
+      check("volver al tamaño de siempre", Math.abs((await box("dpad")).width - before.width) < 1);
+      await page.click("#ctrlback");
+
+      await page.click("#ctrlhide");
+      await again();
+      check("esconder los botones", /Mostrar/.test(await page.textContent("#ctrlhide")));
+      await page.click("#ctrlhide");
+      await again();
+      check("volver a mostrarlos", /Esconder/.test(await page.textContent("#ctrlhide")));
+    } catch (e) {
+      wrong.push(String(e.message || e).split("\n")[0]);
+    }
+    await context.close();
+    report(wrong.length ? "❌" : "✅", `«Controles» en ${title}: ${wrong.length ? wrong.join(" · ") : "teclas, mando, tamaños y esconder los botones"}`);
   });
-  try {
-    const page = await context.newPage();
-    page.on("pageerror", (e) => /Wake Lock/i.test(e.message) || wrong.push(e.message));
-    await page.goto(PAGE);
-    const open = async (view) => {
-      await page.click("#emubtn");
-      await page.click("#emuctrl");
-      if (view) await page.click(view);
-    };
-    const row = (name) => page.locator(".ctrlrow").filter({ hasText: name }).first();
-    const chip = (name, text) => row(name).getByRole("button", { name: text, exact: true });
-    const text = (name) => row(name).locator(".ctrlchips").textContent();
-    const again = async (view) => {
-      await page.reload();
-      await open(view);
-    };
-
-    await open("#ctrlkeys");
-    await chip("Aceptar", "C").click();
-    await page.keyboard.press("KeyJ");
-    check("cambiar una tecla", (await text("Aceptar")).startsWith("JEnter"));
-    await again("#ctrlkeys");
-    check("la tecla queda guardada", (await text("Aceptar")).startsWith("JEnter"));
-    await page.click("#ctrlreset");
-    check("volver a las teclas de siempre", (await text("Aceptar")).startsWith("CEnter"));
-    await page.click("#ctrlback");
-
-    await page.click("#ctrlpad");
-    await page.evaluate(() => (window.pad = window.__pad()));
-    await chip("Aceptar", "B").click();
-    await page.evaluate(() => (window.pad.buttons[0] = { pressed: true, value: 1 }));
-    await page.waitForTimeout(300);
-    await page.evaluate(() => (window.pad.buttons[0] = { pressed: false, value: 0 }));
-    check(`cambiar un botón del mando (${await text("Aceptar")})`, (await text("Aceptar")).startsWith("A"));
-    await again("#ctrlpad");
-    check("el botón del mando queda guardado", (await text("Aceptar")).startsWith("A"));
-    await page.click("#ctrlreset");
-    await page.click("#ctrlback");
-
-    const box = (id) => page.evaluate((i) => (({ left, top, right, bottom, width }) => ({ left, top, right, bottom, width }))(document.getElementById(i).getBoundingClientRect()), id);
-    const size = (id, value) => page.locator(`[data-size=${id}]`).fill(String(value));
-    const { width, height } = page.viewportSize();
-    const inside = (b) => b.left >= -1 && b.top >= -1 && b.right <= width + 1 && b.bottom <= height + 1;
-    await page.click("#ctrlsize");
-    const before = await box("dpad");
-    await size("dpad", 130);
-    await size("actions", 130);
-    const after = await box("dpad");
-    check(`agrandar la cruceta (${before.width} → ${after.width})`, Math.abs(after.width / before.width - 1.3) < 0.03);
-    check("los botones agrandados entran en la pantalla", [after, await box("actions"), await box("keys")].every(inside));
-    await again("#ctrlsize");
-    check("el tamaño queda guardado", Math.abs((await box("dpad")).width - after.width) < 1);
-    await page.click("#ctrlsizereset");
-    check("volver al tamaño de siempre", Math.abs((await box("dpad")).width - before.width) < 1);
-    await page.click("#ctrlback");
-
-    await page.click("#ctrlhide");
-    await again();
-    check("esconder los botones", /Mostrar/.test(await page.textContent("#ctrlhide")));
-    await page.click("#ctrlhide");
-    await again();
-    check("volver a mostrarlos", /Esconder/.test(await page.textContent("#ctrlhide")));
-  } catch (e) {
-    wrong.push(String(e.message || e).split("\n")[0]);
-  }
-  await context.close();
-  report(wrong.length ? "❌" : "✅", `«Controles» en ${title}: ${wrong.length ? wrong.join(" · ") : "teclas, mando, tamaños y esconder los botones"}`);
-}
 
 // `query`: para los dos, o [el que crea, el que entra]
 const pair = async (title, hostBrowser, guestBrowser, more, query, before) => {
   const [forHost, forGuest] = [query].flat().length === 2 ? query : [query, query];
   console.log(`\n==================== ${title} ====================`);
-  try {
-    const host = await newPlayer(hostBrowser, "crea", forHost);
-    const guest = await newPlayer(guestBrowser, "entra", forGuest);
-    await before?.(host, guest);
-    const c = await connect(host, guest);
-    if (c.error) return report("❌", `${title}: ${c.error}`);
-    report("✅", `${title}: conectados en ${c.seconds.toFixed(1)} s · demora ${c.ping} ms`);
-    await more?.(host, guest, c.code);
-    await host.context().close();
-    await guest.context().close();
-  } catch (e) {
-    report("❌", `${title}: ${String(e.message || e).split("\n")[0]}`);
-  }
+  await within(240, title, async () => {
+    try {
+      const host = await newPlayer(hostBrowser, "crea", forHost);
+      const guest = await newPlayer(guestBrowser, "entra", forGuest);
+      await before?.(host, guest);
+      const c = await connect(host, guest);
+      if (c.error) return report("❌", `${title}: ${c.error}`);
+      report("✅", `${title}: conectados en ${c.seconds.toFixed(1)} s · demora ${c.ping} ms`);
+      await more?.(host, guest, c.code);
+      await host.context().close();
+      await guest.context().close();
+    } catch (e) {
+      report("❌", `${title}: ${String(e.message || e).split("\n")[0]}`);
+    }
+  });
 };
 
 // Sin esta opción Chromium esconde la dirección local y dos páginas de la misma máquina pueden no encontrarse
@@ -316,17 +333,19 @@ for (const [who, query] of [["ninguno de los dos llega", NO_MEETING], ["no llega
 const safari = await webkit.launch().catch((e) => console.log("WebKit no arrancó:", e.message.split("\n")[0]));
 if (safari) {
   for (const [title, device] of [["parado", "iPhone 14 Plus"], ["acostado", "iPhone 14 Plus landscape"]]) await controls(`WebKit, en un iPhone ${title}`, safari, phone(devices[device]));
-  const probe = await (await safari.newContext()).newPage();
-  await probe.goto(PAGE);
-  if ((await probe.evaluate(() => typeof RTCPeerConnection)) === "undefined") {
+  let rtc;
+  await within(60, "WebKit: abrir la página", async () => {
+    const probe = await (await safari.newContext()).newPage();
+    await probe.goto(PAGE);
+    rtc = await probe.evaluate(() => typeof RTCPeerConnection);
+  });
+  if (rtc === "undefined") {
     report("➖", "WebKit con Chromium: el WebKit de estas pruebas no trae WebRTC (el Safari del iPhone sí), no se puede probar acá");
   } else {
     await pair("WebKit (crea) con Chromium (entra)", safari, chrome);
     await pair("Chromium (crea) con WebKit (entra)", chrome, safari);
     await throughBridge("Sin conexión directa, por el puente, WebKit (crea) con Chromium (entra)", safari, chrome);
   }
-  await safari.close();
 }
-await chrome.close();
-server.close();
 console.log("\n==================== RESUMEN ====================\n" + results.join("\n"));
+process.exit(0); // (cierra los navegadores y el servidor, contesten o no)
