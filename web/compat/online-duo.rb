@@ -9,7 +9,7 @@
 # si algún turno no quedó igual en los dos (se compara un resumen en cada turno y, si difiere, manda el combate entero).
 #
 # Mensajes: D <tipo> <id> …  (el id lo pone el que empieza)
-#   ask <id> <mapa> <modo> <clave del entrenador> <nombre del entrenador>      ¿venís?
+#   ask <id> <mapa> <clave del entrenador> <nombre del entrenador>             ¿venís?
 #   no  <id> <motivo>                                                           no puede
 #   x   <id> <número> <parte> <partes> <texto>    una anotación (datos de online-state.rb), numerada y en orden
 #   r   <id> <última recibida>                    después de un corte: «seguí desde acá»
@@ -23,6 +23,7 @@ module AnilOnline
     NEAR = 3 # casillas: «al lado»
     SCREEN = [8, 6].freeze # casillas que se ven a cada lado y hacia arriba o abajo
     ALONE = /\A(LIDER|ALTOMANDO|CAMPEON)/ # tipos de entrenador que se pelean de a uno (pedido del usuario)
+    FLAT = 149 # interruptor del juego: modo «sin grindeo» (los puntos de esfuerzo no cuentan)
     PART = 3000 # letras por mensaje
     PARTS = 60
     SHOW_AFTER = 0.3 # s esperando al otro antes de avisar
@@ -32,7 +33,7 @@ module AnilOnline
     PLAIN = %w[pbTrainerIntro pbNoticePlayer pbNoticePlayer2 pbTrainerEnd setBattleRule get_self].freeze
     ORDERS = %i[UseMove UseItem SwitchOut Shift Call None Run].freeze
 
-    Asked = Struct.new(:id, :at, :mode, :key, :label)
+    Asked = Struct.new(:id, :at, :key, :label)
 
     @link = nil # el combate (o la invitación) en curso
     @old = [] # los anteriores: el otro puede pedir que se le repita el final
@@ -129,15 +130,8 @@ module AnilOnline
       # Se repite cada tanto mientras el otro espera. Queda anotada hasta que este jugador esté libre y a su lado.
       def asked(id, rest)
         return if !AnilOnline.compatible? || !AnilOnline.in_game? # (recién conectados: todavía no se saludaron)
-        no = refusal(rest[1] == "1")
-        return tell("no", id, no) if no
-        @asked = Asked.new(id, AnilWeb.wall, rest[1] == "1", rest[2].to_s, rest[3].to_s.delete("\\\\<>")[0, 40])
-      end
-
-      def refusal(mode)
-        return "mode" if mode != self.mode
-        return "random" if random?
-        "tired" if $player.able_pokemon_count == 0
+        return tell("no", id, "tired") if $player.able_pokemon_count == 0
+        @asked = Asked.new(id, AnilWeb.wall, rest[1].to_s, rest[2].to_s.delete("\\\\<>")[0, 40])
       end
 
       # La invitación, si sigue en pie
@@ -213,12 +207,8 @@ module AnilOnline
         1
       end
 
-      def mode
-        $game_switches[149] ? true : false # MODO_SIN_GRINDEO: cambia las estadísticas
-      end
-
-      def random?
-        defined?(RandomizedChallenge) && RandomizedChallenge.respond_to?(:enabled?) && RandomizedChallenge.enabled? ? true : false
+      def flat?
+        $game_switches[FLAT] ? true : false
       end
 
       # Dónde está el otro, contado desde acá (también en un mapa pegado a este): [a la derecha, hacia abajo], o nil
@@ -243,7 +233,7 @@ module AnilOnline
       # ¿Este combate es para los dos? nil: no, va solo · Link: sí, con el otro · número: ya se peleó en el del otro
       def offer(args, keys)
         return nil if @link || !AnilOnline.compatible? || !AnilOnline.figures[:player] || AnilOnline.friend[:id] == 0
-        return nil if $PokemonGlobal.partner || random? || $player.able_pokemon_count == 0
+        return nil if $PokemonGlobal.partner || $player.able_pokemon_count == 0
         size = $game_temp.battle_rules["size"]
         return nil if size && !%w[double 2v2].include?(size)
         foes, _items, party, = TrainerBattle.generate_foes(*args)
@@ -279,7 +269,7 @@ module AnilOnline
           next l.refused.to_sym if l.refused
           if l.got == 0 && AnilWeb.wall - sent > ASK_EVERY
             sent = AnilWeb.wall
-            tell("ask", l.id, $game_map.map_id, mode ? 1 : 0, label(keys), names)
+            tell("ask", l.id, $game_map.map_id, label(keys), names)
           end
           l.first && l.shift
         end
@@ -287,7 +277,7 @@ module AnilOnline
         l.leave
         close
         return crossed(keys) if r == :crossed
-        why(r, name)
+        AnilOnline.say("#{name} no tiene Pokémon en condiciones de pelear.") if r == :tired
         nil
       rescue Code::Bad => e
         AnilOnline.log("⚠️ combate: el equipo de #{name} no se entiende (#{e.message})")
@@ -303,16 +293,6 @@ module AnilOnline
         @cut = AnilOnline.connected? ? nil : @cut || AnilWeb.wall
         return AnilWeb.wall - @cut > GONE_AFTER if @cut
         AnilOnline.friend && !AnilOnline.compatible?
-      end
-
-      def why(r, name)
-        case r
-        when :tired then AnilOnline.say("#{name} no tiene Pokémon en condiciones de pelear.")
-        when :mode, :random
-          return if @told == r
-          @told = r
-          AnilOnline.say("No pueden pelear juntos: #{r == :mode ? 'uno juega con el modo «sin grindeo» y el otro no' : "#{name} juega en modo aleatorio"}.")
-        end
       end
 
       # Llegó el equipo del otro
@@ -428,8 +408,7 @@ module AnilOnline
       def on_map
         return unless (a = asked!) && near?
         @asked = nil
-        no = refusal(a.mode)
-        no ? tell("no", a.id, no) : join(a)
+        $player.able_pokemon_count == 0 ? tell("no", a.id, "tired") : join(a)
       end
 
       def join(a)

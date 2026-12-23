@@ -22,7 +22,7 @@
 #   D …                                                                 combate juntos (online-duo.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
-  PROTO = 3 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
+  PROTO = 4 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
   READ = 65_536 # tamaño que reconoce el buzón del motor: no cambiar sin cambiar el parche
   HEARTBEAT = 2.0 # s: cada cuánto se repite la posición aunque no cambie
   IDLE_EVERY = 15 # sin conexión, el buzón se mira cada tantos cuadros

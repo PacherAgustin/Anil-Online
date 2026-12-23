@@ -165,7 +165,7 @@ module AnilOnline
     # De un Pokémon: lo que es de la historia de cada uno
     POKEMON_NOT = %i[
       @mail @fused @owner @moves @first_moves @legacy_data @last_update_time @obtain_text @ribbons @markings @perma_faint
-      @anil_friend
+      @anil_friend @anil_own
     ].freeze
     # De un Pokémon se compara lo que pesa en el combate (el resto puede tener diferencias sin importancia)
     POKEMON_SAME = %i[@species @form @level @hp @totalhp @attack @defense @spatk @spdef @speed @status @statusCount @item].freeze
@@ -173,6 +173,24 @@ module AnilOnline
     POKEMON_MINE = %i[@hp @status @statusCount @item @form @forced_form].freeze
     KINDS = { :@species => :Species, :@item => :Item, :@ability => :Ability, :@nature => :Nature, :@nature_for_stats => :Nature,
               :@status => :Status, :@poke_ball => :Item }.freeze
+
+    # Un Pokémon que llegó de la partida del otro. En el modo aleatorio cada partida sortea sus habilidades y sus tipos, y
+    # en el modo «sin grindeo» no cuentan los puntos de esfuerzo: en eso vale lo que diga la partida de su dueño (@anil_own).
+    module Guest
+      def types
+        @anil_own[:types]&.clone || species_data.types.clone
+      end
+
+      def ability_id
+        return @anil_own[:fixed] if @anil_own[:fixed]
+        return @forced_ability if @forced_ability
+        @ability ||= @anil_own[:forms][form_simple] || @anil_own[:ability]
+      end
+
+      def calc_stats
+        State.with_mode(@anil_own[:flat]) { super }
+      end
+    end
 
     class << self
       # --- Valores sueltos ---------------------------------------------------------------------------------------
@@ -226,9 +244,61 @@ module AnilOnline
         pk
       end
 
+      # Lo que en este Pokémon depende de la partida de su dueño (ver Guest)
+      def own(pk)
+        return pk.instance_variable_get(:@anil_own) if pk.is_a?(Guest)
+        o = { flat: Duo.flat? }
+        o[:fixed] = pk.ability_id if pk.respond_to?(:has_been_randomized_by_capsule?) && pk.has_been_randomized_by_capsule?
+        o[:types] = pk.types if defined?(RandomizedChallenge) && RandomizedChallenge.types_on? && pk.randomized?
+        # (con otra forma —al megaevolucionar, por ejemplo— el juego le vuelve a buscar la habilidad)
+        x = pk.clone
+        ability = lambda do |form|
+          { :@forced_form => nil, :@form => form, :@ability => nil, :@forced_ability => nil }.each { |k, v| x.instance_variable_set(k, v) }
+          x.ability_id
+        end
+        o[:ability] = ability.(0)
+        o[:forms] = forms(pk.species).to_h { |f| [f, ability.(f)] }.reject { |_, a| a == o[:ability] }
+        o
+      end
+
+      def forms(species)
+        (@forms ||= {})[species] ||= [].tap { |a| GameData::Species.each { |s| a << s.form if s.species == species && s.form > 0 } }
+      end
+
+      def check_own(o)
+        real = ->(data, v) { v.is_a?(Symbol) && GameData.const_get(data).exists?(v) ? v : nil }
+        raise Code::Bad, "partida" unless o.is_a?(Hash) && o[:forms].is_a?(Hash) && real.(:Ability, o[:ability])
+        types = o[:types].is_a?(Array) ? o[:types].filter_map { |t| real.(:Type, t) }.first(3) : []
+        { flat: o[:flat] == true, fixed: real.(:Ability, o[:fixed]), types: types.empty? ? nil : types, ability: o[:ability],
+          forms: o[:forms].select { |f, a| f.is_a?(Integer) && real.(:Ability, a) } }
+      end
+
+      # Con el «sin grindeo» del dueño del Pokémon
+      def with_mode(flat)
+        data = $game_switches.instance_variable_get(:@data)
+        was = data[Duo::FLAT]
+        return yield if (was ? true : false) == flat
+        data[Duo::FLAT] = flat
+        begin
+          yield
+        ensure
+          data[Duo::FLAT] = was
+        end
+      end
+
+      # El modo aleatorio cambia a cualquier Pokémon que se crea: acá se quiere justo el que se pide
+      def as_told
+        random = defined?(RandomizedChallenge) && RandomizedChallenge.enabled?
+        RandomizedChallenge.pause if random
+        yield
+      ensure
+        RandomizedChallenge.resume if random
+      end
+
       def pokemon(pk)
         settle(pk)
         h = vars(pk, nil, POKEMON_NOT)
+        h[:own] = own(pk)
         o = pk.owner
         h[:owner] = [o.id, o.name, o.gender, o.language]
         h[:moves] = pk.moves.map { |m| [m.id, m.pp, m.ppup] }
@@ -248,16 +318,18 @@ module AnilOnline
       def new_pokemon(h)
         check(h)
         o = h[:owner]
-        pk = Pokemon.new(h[:@species], h[:@level].to_i.clamp(1, 100), Pokemon::Owner.new(o[0].to_i, o[1].to_s[0, 16], o[2].to_i, o[3].to_i),
-                         false, false)
+        o = Pokemon::Owner.new(o[0].to_i, o[1].to_s[0, 16], o[2].to_i, o[3].to_i)
+        pk = as_told { Pokemon.new(h[:@species], h[:@level].to_i.clamp(1, 100), o, false, false) }
         pk.instance_variable_set(:@anil_friend, true)
-        fill_pokemon(pk, h)
+        pk.instance_variable_set(:@anil_own, check_own(h[:own]))
+        fill_pokemon(pk.extend(Guest), h)
       end
 
       def fill_pokemon(pk, h, only: nil)
         check(h)
         h = h.select { |k, _| only.include?(k) || k == :moves } if only
         fill(pk, h, nil, POKEMON_NOT)
+        pk.instance_variable_set(:@anil_own, check_own(h[:own])) if h[:own] && pk.is_a?(Guest)
         fill_moves(pk, h[:moves], only)
         pk.instance_variable_set(:@first_moves, h[:first].grep(Symbol)) if h[:first].is_a?(Array)
         pk
