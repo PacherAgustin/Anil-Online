@@ -3,35 +3,17 @@
 // dibuje la pantalla del juego de prueba. Imprime el log completo para depurar sin el iPhone.
 // Uso: node scripts/smoke.mjs dist [juego-para-subir.zip]   (requiere el paquete "playwright" y sus navegadores)
 // Con el .zip, prueba también "Elegir el .zip del juego" (descompresión a OPFS y arranque desde la carpeta).
-import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { chromium, webkit } from "playwright";
+import { servir } from "./servir.mjs";
 
 const root = process.argv[2] || "dist";
 const UPLOAD_ZIP = process.argv[3] || "";
 const BIG_ZIP = process.argv[4] || ""; // el mismo juego con 26 000 archivos de relleno (como Añil)
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".wasm": "application/wasm", ".webmanifest": "application/manifest+json", ".png": "image/png" };
-const server = createServer(async (req, res) => {
-  let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
-  if (p.endsWith("/")) p += "index.html";
-  try {
-    const body = await readFile(join(root, p));
-    res.writeHead(200, {
-      "content-type": TYPES[extname(p)] || "application/octet-stream",
-      "cross-origin-opener-policy": "same-origin",
-      "cross-origin-embedder-policy": "require-corp",
-    });
-    res.end(body);
-  } catch {
-    res.writeHead(404);
-    res.end();
-  }
-});
-await new Promise((r) => server.listen(8123, r));
+const server = await servir(root, 8123);
 
 // Decodificador PNG mínimo (RGBA/RGB 8 bits) para contar colores de la captura.
 function decodePng(buf) {

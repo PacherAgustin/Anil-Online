@@ -347,6 +347,36 @@ jobs:
           npx playwright install --with-deps chromium webkit
           node scripts/smoke.mjs dist "$RUNNER_TEMP/anil-prueba-subir.zip" "$RUNNER_TEMP/anil-prueba-grande.zip"
 
+  sala:
+    # La sala de a dos con el servicio real que usan los jugadores (la red de las sesiones no deja probarlo).
+    # Tampoco demora la publicación; el resultado se lee en el log.
+    name: Prueba de la sala de a dos
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Descargar el sitio armado
+        uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: pages-artifact
+
+      - name: Conectar dos jugadores en Chromium y WebKit
+        working-directory: web
+        run: |
+          mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
+          npm install --no-save playwright@1.66.1
+          npx playwright install --with-deps chromium webkit
+          node scripts/sala.mjs dist
+
   deploy:
     name: Publicar en GitHub Pages
     needs: site
