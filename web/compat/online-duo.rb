@@ -28,6 +28,8 @@ module AnilOnline
     SHOW_AFTER = 0.3 # s esperando al otro antes de avisar
     ASK_EVERY = 1.5 # s entre una invitación y su repetición
     GONE_AFTER = 15 # s sin conexión antes de darlo por perdido (antes de empezar; peleando se espera lo que haga falta)
+    # Lo que hace en su evento un entrenador común, además de hablar y pelear
+    PLAIN = %w[pbTrainerIntro pbNoticePlayer pbNoticePlayer2 pbTrainerEnd setBattleRule get_self].freeze
     ORDERS = %i[UseMove UseItem SwitchOut Shift Call None Run].freeze
 
     Asked = Struct.new(:id, :at, :mode, :key, :label)
@@ -156,7 +158,7 @@ module AnilOnline
       # TrainerBattle.start_core: el bloque hace el combate del juego. Devuelve cómo terminó.
       def battle(args)
         keys = keys_for(args)
-        done = keys.map { |k| beaten.delete(k.join(":")) ? true : false }
+        done = keys.map { |k| beaten.delete(mark(k)) ? true : false }
         return already(keys) if done.any? && done.all?
         # Desafiaron dos a la vez (el último de args es el que esperaba) y a uno ya le ganaron: se pelea con el otro
         args = done[0] ? args.last(1) : args[0..-2] if done.any?
@@ -189,9 +191,17 @@ module AnilOnline
         [a[0].to_s, a[1].to_s]
       end
 
+      # Los que venció junto al otro y todavía no lo desafiaron acá
       def beaten
         h = AnilOnline.saved["beaten"]
-        h.is_a?(Hash) ? h : AnilOnline.saved["beaten"] = {}
+        h = AnilOnline.saved["beaten"] = {} unless h.is_a?(Hash)
+        h.transform_keys! { |k| k.sub(/\A(\d+):\d+:/, '\1:') } # (antes se anotaba también el evento)
+      end
+
+      # Cómo se anota: mapa, tipo y nombre. El evento no: algunas escenas de la historia se disparan desde varias casillas,
+      # cada una con el suyo (y en ningún mapa hay dos entrenadores distintos con el mismo tipo y nombre).
+      def mark(k)
+        [k[0], *k[2..3]].join(":")
       end
 
       # Al otro lo desafió antes, y ganaron los dos
@@ -243,7 +253,7 @@ module AnilOnline
         invite(keys, foes.map(&:full_name).join(" y "), double)
       end
 
-      # (evento, tipo y nombre: para saber si a los dos los desafió el mismo)
+      # (evento, tipo y nombre)
       def label(keys)
         (keys[0] || [])[1..-1].to_a.join(":")
       end
@@ -324,8 +334,8 @@ module AnilOnline
         r = join(a)
         return :again unless r
         return r if r != 1
-        same = a.key == label(keys)
-        beaten.delete(keys[0].join(":")) if same
+        same = a.key.to_s.sub(/\A\d+:/, "") == keys[0].to_a[2..3].to_a.join(":") # (el evento puede ser otro: ver mark)
+        beaten.delete(mark(keys[0])) if same
         same ? r : :again
       end
 
@@ -512,11 +522,39 @@ module AnilOnline
         AnilOnline.say("Gracias a #{AnilOnline.friend_name}, #{pk.name} vuelve a estar en pie.") if pk.able?
       end
 
+      # Ganaron los dos el combate del otro: a este jugador, ese entrenador ya no tiene que pelearle
       def won(keys)
         keys.to_a.first(2).each do |k|
           next unless k.is_a?(Array) && k.size == 4
-          beaten[k.join(":")] = true unless $game_self_switches[[k[0], k[1], "A"]] # (ya le había ganado antes)
+          own = [k[0], k[1], "A"]
+          next if $game_self_switches[own] # (ya le había ganado antes)
+          if common?(k)
+            $game_self_switches[own] = true
+            $game_map.need_refresh = true
+          else
+            beaten[mark(k)] = true
+          end
         end
+      end
+
+      # Entrenador común: su evento solo habla, pelea y queda vencido, así que acá queda vencido y listo. Si hace algo más
+      # (una escena, un premio), que lo haga cuando lo desafíe a este jugador: ahí no hay pelea (ver already).
+      def common?(k)
+        list = k[0] == $game_map.map_id ? $game_map.events[k[1]]&.list : nil
+        return false unless list
+        script = +""
+        fight = done = false
+        list.each do |c|
+          text = c.parameters[c.code == 111 ? 1 : 0].to_s.dup.force_encoding("UTF-8").scrub
+          case c.code
+          when 0, 101, 401, 106, 108, 408, 411, 412 then next # (mensajes, esperas y comentarios)
+          when 111 then fight ||= [k[2], k[3]].all? { |s| text.include?(s.to_s) } && text.include?("TrainerBattle.start")
+          when 123 then c.parameters == ["A", 0] ? done = true : (return false)
+          when 355, 655 then script << text << "\n"
+          else return false
+          end
+        end
+        fight && done && (script.gsub(/"[^"]*"|:\w+/, "").scan(/[$@a-zA-Z_][\w.]*/) - PLAIN).empty?
       end
 
       # --- Enganches ---------------------------------------------------------------------------------------------

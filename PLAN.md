@@ -197,9 +197,12 @@
 >   el combate entero, el otro lo copia y elige de nuevo.
 > - **Cortes**: lo que se dicen va numerado; al volver la conexión se sigue desde donde quedó. Si el otro no vuelve, el botón
 >   B pregunta si seguir sin él y sus Pokémon los maneja la IA.
-> - **Ganar vale para los dos**: cada uno cobra, gana su experiencia y evoluciona en su partida. El que se sumó, cuando
->   después lo desafía ese entrenador, ya lo tiene vencido y ve sus escenas (`saved["beaten"]`: mapa, evento, tipo y
->   nombre). Si pierden, cada uno vuelve a su Centro Pokémon.
+> - **Ganar vale para los dos**: cada uno cobra, gana su experiencia y evoluciona en su partida. Al que se sumó, ese
+>   entrenador le queda vencido en el momento si es de los comunes (su evento solo habla, pelea y queda vencido: 239 de 319,
+>   `Duo.common?`). Si hace algo más —una escena de la historia, un premio—, se anota en la partida (`saved["beaten"]`: mapa,
+>   tipo y nombre) y cuando lo desafía ve la escena y recibe lo suyo sin pelear. Se anota sin el evento porque 17 combates de
+>   la historia se disparan desde varias casillas, cada una con el suyo (Menio en el puente de Ciudad Celeste, los rivales).
+>   Si pierden, cada uno vuelve a su Centro Pokémon.
 > - **No se pelean juntos** si uno juega «sin grindeo» y el otro no, o en modo aleatorio.
 > - **Lecciones**: `Zlib::Inflate#inflate` con bloque traba el motor WASM (usar `<<`). `Pokemon#level` puede estar sin
 >   calcular justo después de cambiar la experiencia. El orden del segundo entrenador de cada lado lo calcula mal la IA
@@ -239,6 +242,8 @@
 >    y apretando botones, con cortes de conexión; y el camino de verdad: título, partida nueva, introducción, guardar, recargar
 >    y continuar, siempre con la sala conectada. La introducción no cuenta como partida abierta (`AnilOnline.in_game?`): sus
 >    mapas hacen de menú y los dos están parados en la misma casilla.
+>    Dos robots que siguen la historia juntos: del Bosque Verde a la Medalla Roca (Brock, cada uno el suyo), Ruta 3, Monte Moon,
+>    el rival y el puente de Ciudad Celeste, y la escena de Misty en la Ruta 21, sin correcciones ni errores.
 >
 > ---
 > **Todo lo que sigue es la historia heredada del laboratorio y del original**: donde dice «este repositorio», «lab»,
