@@ -43,7 +43,7 @@
 #      y primero en una copia («Partida 1.rxdata.copia»), que se usa si la otra quedó por la mitad.
 
 module AnilWeb
-  VERSION = "13"
+  VERSION = "14"
   @logged = {}
 
   def self.log(msg)
@@ -1653,7 +1653,7 @@ module AnilWeb
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
-                   long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_rand lab_dex
+                   long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_spawn lab_rand lab_dex
                    lab_species lab_paths lab_bag whole_saves].freeze
 
   def self.adjust_game
@@ -3021,12 +3021,13 @@ module AnilWeb
                  st[:a_miss], st[:a_miss] > 0 ? st[:a_t_miss] * 1000 / st[:a_miss] : 0, @tiles_park[:a].size))
       %i[a_hit a_miss a_t_hit a_t_miss].each { |k| st.delete(k) }
     end
-    return if (st[:x_hit] + st[:x_miss]).zero?
-    log(format("laboratorio tiles=%d: tiles de eventos (rocas, árboles…) copiados %d (%.1f ms c/u) · sacados del tileset %d " \
-               "(%.1f ms c/u, contando leerlo) · tileset guardado devuelto al caché de imágenes %d · guardados %d",
-               TILES_KEEP, st[:x_hit], st[:x_hit] > 0 ? st[:x_t_hit] * 1000 / st[:x_hit] : 0,
-               st[:x_miss], st[:x_miss] > 0 ? st[:x_t_miss] * 1000 / st[:x_miss] : 0, st[:t_recache], @tilex.size))
-    %i[x_hit x_miss x_t_hit x_t_miss t_recache].each { |k| st.delete(k) }
+    return if (st[:x_hit] + st[:x_cut] + st[:x_miss]).zero?
+    each_ms = ->(k) { st[:"x_#{k}"] > 0 ? st[:"x_t_#{k}"] * 1000 / st[:"x_#{k}"] : 0 }
+    log(format("laboratorio tiles=%d: tiles de eventos (rocas, árboles…) copiados %d (%.1f ms c/u) · recortados del mapa %d " \
+               "(%.1f ms c/u) · leyendo el tileset %d (%.1f ms c/u) · tileset guardado devuelto al caché de imágenes %d · " \
+               "guardados %d", TILES_KEEP, st[:x_hit], each_ms.(:hit), st[:x_cut], each_ms.(:cut), st[:x_miss],
+               each_ms.(:miss), st[:t_recache], @tilex.size))
+    %i[x_hit x_cut x_miss x_t_hit x_t_cut x_t_miss t_recache].each { |k| st.delete(k) }
   end
 
   # Clave con la que Essentials guarda el tileset en RPG::Cache (pbGetTileset → AnimatedBitmap → load_bitmap)
@@ -3101,6 +3102,45 @@ module AnilWeb
     log_once("tilex_store:#{e.class}", "laboratorio tiles: no se pudo guardar un tile de evento (#{e.class}: #{e.message})")
   end
 
+  # El tileset ya está en la memoria (es el que dibuja el mapa, o el guardado al cambiar de mapa): devuelve ese
+  # Bitmap y si está partido en columnas, o nil si no hay ninguno.
+  def self.tilex_sheet(file)
+    r = $scene.respond_to?(:map_renderer) ? $scene.map_renderer : nil
+    set = r && !r.disposed? ? r.tilesets : nil
+    if set.instance_of?(TilemapRenderer::TilesetBitmaps) && (b = set[file]) && !b.disposed?
+      return [b, set.instance_variable_get(:@bitmap_wraps)[file]]
+    end
+    e = @tiles_park[:t][file]
+    e && !e[0].disposed? ? [e[0], e[1]] : nil
+  end
+
+  # Un tile que todavía no se recortó nunca: se saca de ese Bitmap en vez de leer otra vez el tileset entero del
+  # archivo. (La primera vez que se entraba al laboratorio del profesor se leía seis veces seguidas, una por cada
+  # tile distinto: 0,5-0,7 s de tirón en el iPhone y en la PC.) Un tileset más alto que la textura más grande está
+  # partido en columnas (TilesetWrapper): el tile se busca en la suya, como en TilesetBitmaps#set_src_rect. Son
+  # copias exactas del mismo archivo; si el tile cae entre dos columnas o fuera del dibujo, va por el original.
+  def self.tilex_cut(key)
+    file, id, hue, w, h = key
+    return nil if id < 384
+    bmp, wraps = tilex_sheet(file)
+    return nil unless bmp
+    x = ((id - 384) % 8) * 32
+    y = (((id - 384) / 8) - h + 1) * 32
+    return nil if y < 0 || x + 32 * w > 256
+    if wraps
+      col = y / bmp.height
+      return nil if (y + 32 * h - 1) / bmp.height != col || (col + 1) * 256 > bmp.width
+      x += col * 256
+      y -= col * bmp.height
+    elsif bmp.width != 256 || y + 32 * h > bmp.height
+      return nil
+    end
+    ret = BitmapWrapper.new(32 * w, 32 * h)
+    IMG_BLT.bind_call(ret, 0, 0, bmp, Rect.new(x, y, 32 * w, 32 * h))
+    ret.hue_change(hue) if hue != 0
+    ret
+  end
+
   def self.tilex_note(how, dt)
     @tiles_st[:"x_#{how}"] += 1
     @tiles_st[:"x_t_#{how}"] += dt
@@ -3121,12 +3161,20 @@ module AnilWeb
         AnilWeb.tilex_note(:hit, AnilWeb.wall - t)
         next ret
       end
+      ret = (AnilWeb.tilex_cut(key) rescue nil)
+      if ret
+        setKey(key, ret)
+        AnilWeb.tilex_store(key, ret)
+        AnilWeb.tilex_note(:cut, AnilWeb.wall - t)
+        next ret
+      end
       ret = __send__(orig, *args, &blk)
       AnilWeb.tilex_store(key, ret)
       AnilWeb.tilex_note(:miss, AnilWeb.wall - t)
       ret
     end
-    log("laboratorio tiles=#{TILES_KEEP}: los tiles de eventos se copian de los ya recortados (sin volver a leer el tileset)")
+    log("laboratorio tiles=#{TILES_KEEP}: los tiles de eventos se copian de los ya recortados o del tileset del mapa " \
+        "(sin volver a leer el archivo)")
   end
 
   # TilemapRenderer::TilesetBitmaps y AutotileBitmaps (los tilesets reacomodados y los autotiles expandidos del
@@ -3563,6 +3611,36 @@ module AnilWeb
     end
     log("laboratorio eventos=1: atajos con el mismo resultado #{done.empty? ? 'ninguno' : done.join(', ')}" \
         "#{skip.empty? ? '' : " · quedan como estaban: #{skip.join(', ')}"}")
+  end
+
+  # Salvajes visibles (Visible Overworld Wild Encounters): después de recibir el inicial, en cada cuadro se sortea
+  # una casilla cerca del jugador y pbTileIsPossible dice si ahí puede aparecer un Pokémon. El original recorre dos
+  # veces todos los eventos del mapa y recién al final mira si en esa casilla hay hierba, agua o cueva; casi nunca
+  # la hay. Acá esa última pregunta va primero (no cambia nada ni usa el azar) y, si la casilla no sirve, ya está: la
+  # respuesta es «no» igual. Si sirve, decide el original. Solo con el código de Añil (huella).
+  SPAWN_PRINTS = {
+    "Object#pbTileIsPossible" => %w[9babb64b],
+    "PokemonEncounters#encounter_possible_here_on_tile?" => %w[d22c397b]
+  }.freeze
+  def self.lab_spawn
+    return if !EV_ON || @adjusted[:lab_spawn]
+    return unless Object.private_method_defined?(:pbTileIsPossible) && defined?(::PokemonEncounters)
+    @adjusted[:lab_spawn] = true
+    bad = SPAWN_PRINTS.filter_map do |d, ok|
+      c, m = d.split("#")
+      pr = code_print(Object.const_get(c), m.to_sym)
+      ok.include?(pr) ? nil : "#{d} distinto: #{pr}"
+    end
+    unless bad.empty?
+      log("laboratorio eventos=1: los salvajes visibles quedan como estaban (#{bad.join(', ')})")
+      return
+    end
+    wrap(Object, :pbTileIsPossible, "lab") do |orig, args, blk|
+      x, y = args
+      next false if $game_map.valid?(x, y) && !$PokemonEncounters.encounter_possible_here_on_tile?(x, y)
+      __send__(orig, *args, &blk)
+    end
+    log("laboratorio eventos=1: salvajes visibles: primero se mira el terreno y después los eventos (misma respuesta)")
   end
 
   # --- g) aleatorio: movimientos al azar del randomizer ---

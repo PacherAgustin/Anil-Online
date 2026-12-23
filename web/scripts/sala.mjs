@@ -104,6 +104,43 @@ async function traffic(pages, n = 150) {
   return Promise.all(pages.map((p) => p.evaluate(count)));
 }
 
+// Chat: lo que escribe uno le aparece al otro sobre el juego y queda en el historial de los dos. Y lo que se escribe durante un
+// corte llega cuando vuelve la conexión, una sola vez
+async function chat(host, guest, indent = "") {
+  const say = async (page, text) => {
+    await page.click("#chatbtn");
+    await page.fill("#chattext", text);
+    await page.click("#chatsend");
+    await page.click("#chatclose");
+  };
+  const pops = (page, text) => page.waitForFunction((t) => document.getElementById("chatpops").textContent.includes(t), text, { timeout: 30000 }).then(() => true, () => false);
+  const history = async (page) => {
+    await page.click("#chatbtn");
+    const list = await page.evaluate(() => [...document.querySelectorAll("#chatlist > div")].map((d) => `${d.className}: ${d.querySelector("span").textContent}${/⏳/.test(d.textContent) ? " (sin entregar)" : ""}`));
+    await page.click("#chatclose");
+    return list.join(" | ");
+  };
+  await guest.evaluate(() => document.getElementById("roompanel").hidden || document.getElementById("roomclose").click());
+  await host.evaluate(() => document.getElementById("roompanel").hidden || document.getElementById("roomclose").click());
+  await say(host, "¿Vamos al Bosque Verde? ñandú 🙂");
+  const first = await pops(guest, "¿Vamos al Bosque Verde? ñandú 🙂");
+  await say(guest, "Dale");
+  const second = await pops(host, "Dale");
+  await guest.evaluate(() => {
+    const room = window.__room;
+    room.conn.close = room.conn.send = () => {};
+    room.lost("prueba");
+  });
+  await say(guest, "se me cortó");
+  const third = await pops(host, "se me cortó");
+  await host.waitForTimeout(1500); // (las confirmaciones)
+  const lists = [await history(host), await history(guest)];
+  const texts = ["¿Vamos al Bosque Verde? ñandú 🙂", "Dale", "se me cortó"];
+  const want = [["mine", "theirs", "theirs"], ["theirs", "mine", "mine"]].map((who) => texts.map((t, i) => `${who[i]}: ${t}`).join(" | "));
+  const ok = first && second && third && lists[0] === want[0] && lists[1] === want[1];
+  report(ok ? "✅" : "❌", `${indent}chat: ${ok ? "ida y vuelta, y lo escrito durante un corte llegó una vez" : `${[first, second, third]} · ${lists.join(" ‖ ")}`}`);
+}
+
 // `query`: para los dos, o [el que crea, el que entra]
 const pair = async (title, hostBrowser, guestBrowser, more, query, before) => {
   const [forHost, forGuest] = [query].flat().length === 2 ? query : [query, query];
@@ -134,6 +171,7 @@ await pair("Chromium con Chromium", chrome, chrome, async (host, guest, code) =>
   report(refused !== null && still ? "✅" : "❌", `un tercero no entra${refused === null ? `: ${await state(third)}` : ""}${still ? "" : " · y se cortó a los que estaban"}`);
   await third.context().close();
 
+  await chat(host, guest);
   await comeBack(guest, 7);
   await hostComesBack(host, 25);
   for (const [name, page] of [["el que entró", guest], ["el que creó la sala", host]]) {
@@ -168,6 +206,7 @@ async function throughBridge(title, hostBrowser, guestBrowser, servers) {
       const list = got.every((n) => n === "150") ? await links() : [];
       report(list.length ? "✅" : "❌", `   llegaron ${got.join(" y ")} de 150 líneas${list.map(([url, met]) => ` · ${met ? "✓" : "✗"} ${url}`).join("")}`);
       used = list.map(([url]) => url);
+      if (!servers) await chat(host, guest, "   ");
       await comeBack(guest, 15, "   ");
       await host.reload(); // (el otro se tiene que enterar enseguida)
       const seconds = await until(guest, /^(?!✅)/, 15);

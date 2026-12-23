@@ -43,8 +43,17 @@
 > escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587), que **la pantalla no se apague** mientras la sala
 > está abierta (`4159ff5`, run 51308034912), que **se vuelvan a encontrar rápido** cuando a uno le cambia la red (`76b156e`,
 > run 51325223452), que **la partida no pueda quedar cortada** (abajo), el **tercer servidor del puente**, que además vuelve a
-> entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730). **Falta que prueben todo esto el usuario y su
-> amigo** (iPhone + Android o PC): van a mandar el log de cada uno.
+> entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730).
+> - **Primera partida de los dos** (23-dic-2026, `61f7660`, iPhone + PC con mando, 32 minutos, con el log de cada uno): conexión
+>   directa sin un solo corte, 10–65 ms, sin errores ni trabas. Los dos juegan en **modo aleatorio**, y ahí los combates
+>   juntos estaban apagados. Después de jugar pidieron la **décima tanda** (abajo): combates amistosos, chat, «Controles» y más
+>   dinero de los entrenadores.
+> - **Lo que mostraron esos logs** (arreglado en la décima tanda, `zz-anil-web.rb` v14): la primera vez que se entra al
+>   laboratorio del profesor, el juego leía del archivo el mismo tileset seis veces seguidas, una por cada tile distinto que usan
+>   los eventos (0,7 s en el iPhone, 0,9 s en la PC); ahora se recortan del que ya dibuja el mapa (`tilex_cut`, 67 de 67 tiles
+>   idénticos). Y después de recibir el inicial, buscar en cada cuadro dónde podría aparecer un salvaje recorría dos veces todos
+>   los eventos del mapa antes de mirar si ahí hay hierba (`lab_spawn`, misma respuesta). El iPhone va de a poco más lento
+>   aunque no se haga nada: todas las partes suben por igual y la memoria no, así que es el teléfono que se calienta.
 > - **La partida no puede quedar cortada** (punto 17 de `zz-anil-web.rb`). La encontró la maratón de intercambios recargando
 >   la página en los peores momentos; también pasaba jugando solo. Essentials vacía el archivo de la partida y lo escribe de a
 >   ~1 KB: si la página se cierra ahí, queda por la mitad y el juego no abre más (EOFError, y Añil espera un
@@ -112,7 +121,7 @@
 >   las teclas de Añil en PC, que son las que trae mkxp-z para RGSS1: C/Enter/Espacio = USE, X/Esc/0 del numérico =
 >   BACK (en el mapa abre el menú), Z/Shift izq. = ACTION (mantenida corre), Q o Alt = turbo, A S D W = las de Añil.
 >   Lo hace `web/src/keyboard.js`: toma las teclas físicas y aprieta los botones de la página; al motor no le llega
->   ninguna directa. En «Emulador», «⌨️ Jugar con teclado» esconde los botones de la pantalla (se recuerda). F8
+>   ninguna directa. En «Emulador» → «🎮 Controles» se cambian y se esconden los botones de la pantalla (se recuerda). F8
 >   (captura de pantalla en PC) no hace nada en la web. Probado también dentro del juego, con teclas de verdad: caminar,
 >   correr, abrir y cerrar el menú y el turbo.
 >
@@ -224,7 +233,7 @@
 > - En Añil no hay mapas unidos por el borde (`map_connections.dat` está vacío): siempre se pasa por una entrada. No hay que
 >   probar colisión entre mapas.
 >
-> **Cómo está hecha la O4** (`online-state.rb`: copiar y comparar el estado; `online-duo.rb`: el combate; protocolo 3):
+> **Cómo está hecha la O4** (`online-state.rb`: copiar y comparar el estado; `online-duo.rb`: el combate; protocolo 4):
 > - **Cuándo se pelea de a dos**: el entrenador tiene 2 o más Pokémon y el amigo está al lado (3 casillas o menos). Si no está
 >   al lado pero **se lo ve en la pantalla**, el entrenador lo espera, y a él le sale un cartel arriba («¡X te espera para
 >   pelear! Ponte a su lado.»). Los de 1 Pokémon, los salvajes, los líderes y la Liga son individuales. En los que el juego ya
@@ -245,7 +254,12 @@
 >   tipo y nombre) y cuando lo desafía ve la escena y recibe lo suyo sin pelear. Se anota sin el evento porque 17 combates de
 >   la historia se disparan desde varias casillas, cada una con el suyo (Menio en el puente de Ciudad Celeste, los rivales).
 >   Si pierden, cada uno vuelve a su Centro Pokémon.
-> - **No se pelean juntos** si uno juega «sin grindeo» y el otro no, o en modo aleatorio.
+> - **Modos distintos** (protocolo 4): también se pelea de a dos en modo aleatorio, y aunque uno juegue «sin grindeo» y el otro
+>   no. En modo aleatorio las habilidades, los tipos y los movimientos salen de los sorteos de cada partida: cada Pokémon viaja
+>   con los suyos ya puestos, y los del rival son los de quien fue desafiado. Lo que cada uno aprende o evoluciona se decide en
+>   su partida y al otro le llega el resultado.
+> - Si un combate de entrenador va solo, el log dice por qué («combate: va solo (…)»), y también cuándo se espera o se llama al
+>   otro.
 > - **Lecciones**: `Zlib::Inflate#inflate` con bloque traba el motor WASM (usar `<<`). `Pokemon#level` puede estar sin
 >   calcular justo después de cambiar la experiencia. El orden del segundo entrenador de cada lado lo calcula mal la IA
 >   avanzada del juego: se rehace en `pbSetUpSides`.
@@ -258,6 +272,32 @@
 >     apuntaba al viejo y los PP se descontaban solo en el teléfono del dueño. Ahora `pbGainExp` vuelve a enlazar la orden.
 >   - Si a uno le terminaba el combate un turno antes, el otro tiraba ese aviso por viejo y esperaba para siempre (hasta B).
 >   - Una orden imposible del otro teléfono (objetivo u objeto que no corresponde) se rechaza al llegar.
+>
+> **Cómo está hecha la décima tanda** (pedidos del usuario del 23-dic-2026):
+> - **Combates amistosos** (`online-duel.rb`): mirando al amigo, A → «Combate amistoso»: individual o doble, con los niveles de
+>   cada uno o todos al 50, y el otro acepta o no. Lo pidió para jugar nuzlocke sin perder nada: pelean **copias** curadas de los
+>   dos equipos, armadas en los dos teléfonos, y el combate no es de los «de verdad» (`internalBattle = false`), así que los
+>   Pokémon, la experiencia, los objetos y el dinero quedan como estaban. El modo desafío (nuzlocke) se apaga mientras dura y
+>   después se repone todo: vidas, puntos y contadores.
+>   Cada teléfono lo corre **desde su lado** (cada uno se ve abajo) con el mismo dado y el mismo orden interno: al que se suma, la
+>   lista de luchadores (`Mirror`) y el resumen de cada turno (`State.flip`) se le dan vuelta. Rendirse es la pregunta del
+>   juego. Si se corta y el otro no vuelve, termina sin resultado.
+> - **Chat** (`chat.js`): el botón 💬 de arriba (tecla T en la compu) abre el historial, para leer y escribir. Lo que llega con el
+>   chat cerrado sale un rato sobre el juego en letra chica, y los toques lo atraviesan. Va por la sala, sin pasar por el
+>   juego: funciona también en la pantalla de título. Lo escrito sin conexión llega cuando vuelve, una sola vez. El historial (200
+>   mensajes) queda en `online-chat` de cada uno; al log solo va que llegó un mensaje, no lo que dice.
+> - **«Emulador» → «🎮 Controles»** (`controls.js`): cambiar las teclas (`online-teclas`), los botones del mando
+>   (`online-mando`), el tamaño de los botones de la pantalla (`online-tamanos`, uno para el teléfono parado y otro acostado) y
+>   esconderlos o mostrarlos (`online-teclado`). Dar una tecla que ya usaba otra acción las intercambia. **El mando ya no lo lee
+>   el motor** sino la página (`gamepad.js`), para poder cambiarle los botones; de paso, Start y el gatillo derecho abren el menú
+>   del juego.
+> - **Dinero** (`online.rb`, `RICHER`): los entrenadores pagan el doble con menos de tres medallas y la mitad más con tres o más.
+>   Con eso el premio típico del principio pasa de unos $600–1000 a unos $1300–2000 (una Poké Ball cuesta $200 y una Super Ball
+>   $600). Es para el que gana, también jugando solo; no toca lo que se pierde.
+> - **Probado**: sin pantalla, con los scripts de Añil, más de 200 amistosos y 60 combates juntos en modo aleatorio, con cortes y
+>   modos distintos, sin una diferencia entre los dos. En el motor real, con dos páginas: amistosos individual y doble de punta a
+>   punta (los equipos quedaron igual), combates juntos con los dos en modo aleatorio, y el mando, las teclas cambiadas y el chat
+>   encima del juego. La prueba de la sala del CI manda mensajes con cortes.
 >
 > **Cómo se prueba el modo de a dos en una sesión, sin teléfonos** (las herramientas no están acá: usan los datos del juego que
 > mandó el usuario —`Data.zip`, `PBS.zip`, `Game.ini`, `mkxp.json`—; si hacen falta, pedírselos):

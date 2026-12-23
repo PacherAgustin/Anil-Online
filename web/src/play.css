@@ -145,6 +145,7 @@ body.ctrl-sizes #pad * { pointer-events: none !important; }
 #chatpanel.short .emubox { position: relative; padding: 6px; gap: 5px; }
 #chatpanel.short .chathead { position: absolute; z-index: 1; top: 6px; right: 6px; }
 #chatpanel.short .emutitle { display: none; }
+#chatpanel.short #chatlist { padding-right: 76px; }
 #chatpanel.short #chattext, #chatpanel.short #chatsend { padding-top: 5px; padding-bottom: 5px; }
 #chatlist { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; }
 #chatlist > :first-child { margin-top: auto; }

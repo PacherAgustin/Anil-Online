@@ -138,6 +138,7 @@ module AnilOnline
       def asked(id, rest)
         return if !AnilOnline.compatible? || !AnilOnline.in_game? # (recién conectados: todavía no se saludaron)
         return tell("no", id, "tired") if $player.able_pokemon_count == 0
+        AnilOnline.log("combate: el otro jugador me espera (#{rest[1]})") if @asked&.id != id
         @asked = Asked.new(id, AnilWeb.wall, rest[1].to_s, rest[2].to_s.delete("\\\\<>")[0, 40])
       end
 
@@ -239,15 +240,29 @@ module AnilOnline
 
       # ¿Este combate es para los dos? nil: no, va solo · Link: sí, con el otro · número: ya se peleó en el del otro
       def offer(args, keys)
-        return nil if @link || !AnilOnline.compatible? || !AnilOnline.figures[:player] || AnilOnline.friend[:id] == 0
-        return nil if $PokemonGlobal.partner || $player.able_pokemon_count == 0
+        return nil unless AnilOnline.friend # (jugando sin sala)
+        why, double, names = alone(args)
+        return invite(keys, names, double) unless why
+        AnilOnline.log("combate: va solo (#{why})")
+        nil
+      end
+
+      # Por qué va solo; si es para los dos: [nil, si es doble, contra quiénes]
+      def alone(args)
+        return "ya estaba en uno de a dos" if @link
+        return "sin conexión, o con otra versión" if !AnilOnline.compatible? || AnilOnline.friend[:id] == 0
+        return "el otro no está en el juego" unless AnilOnline.figures[:player]
+        return "con un compañero de la historia" if $PokemonGlobal.partner
+        return "sin Pokémon en condiciones" if $player.able_pokemon_count == 0
         size = $game_temp.battle_rules["size"]
-        return nil if size && !%w[double 2v2].include?(size)
+        return "el juego lo pide #{size}" if size && !%w[double 2v2].include?(size)
         foes, _items, party, = TrainerBattle.generate_foes(*args)
-        return nil if foes.size > 2 || party.count { |pk| pk && pk.able? } < 2 || foes.any? { |t| ALONE.match?(t.trainer_type.to_s) }
+        return "son #{foes.size} rivales" if foes.size > 2
+        return "tiene un solo Pokémon" if party.count { |pk| pk && pk.able? } < 2
+        return "#{foes[0].trainer_type} es individual" if foes.any? { |t| ALONE.match?(t.trainer_type.to_s) }
         double = size || foes.size == 2
-        return nil unless double || in_sight?
-        invite(keys, foes.map(&:full_name).join(" y "), double)
+        return "el otro no está cerca" unless double || in_sight?
+        [nil, double, foes.map(&:full_name).join(" y ")]
       end
 
       # (evento, tipo y nombre)
@@ -259,6 +274,7 @@ module AnilOnline
         l = open(true)
         l.keys = keys
         AnilOnline.doing = BUSY
+        AnilOnline.log("combate: espero al otro jugador (#{label(keys)})")
         name = AnilOnline.friend_name
         sent = 0
         text = lambda do
@@ -283,6 +299,7 @@ module AnilOnline
         return take(l, r) if r.is_a?(Array) && r[0] == :team
         l.leave
         close
+        AnilOnline.log("combate: ya no lo espero (#{r.is_a?(Array) ? r[0] : r})")
         return crossed(keys) if r == :crossed
         AnilOnline.say("#{name} no tiene Pokémon en condiciones de pelear.") if r == :tired
         nil
