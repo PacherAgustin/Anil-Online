@@ -43,7 +43,7 @@
 #      y primero en una copia («Partida 1.rxdata.copia»), que se usa si la otra quedó por la mitad.
 
 module AnilWeb
-  VERSION = "14"
+  VERSION = "15"
   @logged = {}
 
   def self.log(msg)

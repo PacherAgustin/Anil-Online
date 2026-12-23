@@ -519,10 +519,34 @@ module AnilOnline
       # Ganaron, pero a este jugador no le quedó ninguno en pie: el primero se recupera un poco
       def after(outcome)
         return if outcome != 1 || $player.able_pokemon_count > 0
-        pk = $player.party.find { |p| p && !p.egg? && !(p.respond_to?(:perma_faint) && p.perma_faint) }
-        return unless pk
+        start_again if $player.party.none? { |pk| alive?(pk) }
+        pk = $player.party.find { |x| alive?(x) }
+        return if pk.nil? || pk.able?
         pk.hp = 1
         AnilOnline.say("Gracias a #{AnilOnline.friend_name}, #{pk.name} vuelve a estar en pie.") if pk.able?
+      end
+
+      def alive?(pk)
+        pk && !pk.egg? && !(pk.respond_to?(:perma_faint) && pk.perma_faint) ? true : false
+      end
+
+      # En un modo de muerte permanente se le murió el equipo entero, aunque el otro ganó. Se hace lo que hace el juego al
+      # perder (pbStartOver), menos ir al Centro Pokémon, porque acá la escena sigue: continuar con los de la PC o, si no le
+      # quedan o sus reglas no lo dejan, perder el desafío (y los Pokémon vuelven).
+      def start_again
+        more = false
+        pbEachPokemon { |pk, _box| more ||= alive?(pk) && !pk.fainted? }
+        if more && !ChallengeModes.on?(:GAME_OVER_WHITEOUT) && !ChallengeModes.on?(:PERMALOCKE)
+          AnilOnline.log("combate: perdió el equipo entero; sigue con los de la PC")
+          while $player.able_pokemon_count == 0
+            AnilOnline.say("Todos tus Pokémon se han desmayado. Pero aún tienes Pokémon en tu PC con los que puedes continuar el desafío.")
+            pbFadeOutIn { PokemonStorageScreen.new(PokemonStorageScene.new, $PokemonStorage).pbStartScreen(0) }
+          end
+        else
+          AnilOnline.log("combate: perdió el equipo entero, y con eso el desafío")
+          AnilOnline.say("Todos tus Pokémon se han desmayado. ¡Has perdido el desafío! Todos los modificadores de desafío estarán desactivados.")
+          ChallengeModes.set_loss
+        end
       end
 
       # Ganaron los dos el combate del otro: a este jugador, ese entrenador ya no tiene que pelearle

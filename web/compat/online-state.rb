@@ -184,8 +184,10 @@ module AnilOnline
     KINDS = { :@species => :Species, :@item => :Item, :@ability => :Ability, :@nature => :Nature, :@nature_for_stats => :Nature,
               :@status => :Status, :@poke_ball => :Item }.freeze
 
-    # Un Pokémon que llegó de la partida del otro. En el modo aleatorio cada partida sortea sus habilidades y sus tipos, y
-    # en el modo «sin grindeo» no cuentan los puntos de esfuerzo: en eso vale lo que diga la partida de su dueño (@anil_own).
+    # Un Pokémon que llegó de la partida del otro. En el modo aleatorio cada partida sortea sus habilidades y sus tipos, en
+    # el modo «sin grindeo» no cuentan los puntos de esfuerzo, y con muerte permanente al que se debilita ya nada le devuelve
+    # puntos de vida (ni recalcularlos, al volver de una megaevolución): en eso vale lo que diga la partida de su dueño
+    # (@anil_own).
     module Guest
       def types
         @anil_own[:types]&.clone || species_data.types.clone
@@ -199,6 +201,15 @@ module AnilOnline
 
       def calc_stats
         State.with_mode(@anil_own[:flat]) { super }
+      end
+
+      def perma_faint
+        @anil_own[:mortal] && @perma_faint ? true : false
+      end
+
+      def hp=(val)
+        @perma_faint = true if @anil_own[:mortal] && val <= 0
+        super(perma_faint ? 0 : val)
       end
     end
 
@@ -257,7 +268,7 @@ module AnilOnline
       # Lo que en este Pokémon depende de la partida de su dueño (ver Guest)
       def own(pk)
         return pk.instance_variable_get(:@anil_own) if pk.is_a?(Guest)
-        o = { flat: Duo.flat? }
+        o = { flat: Duo.flat?, mortal: mortal?(pk) }
         o[:fixed] = pk.ability_id if pk.respond_to?(:has_been_randomized_by_capsule?) && pk.has_been_randomized_by_capsule?
         o[:types] = pk.types if defined?(RandomizedChallenge) && RandomizedChallenge.types_on? && pk.randomized?
         # (con otra forma —al megaevolucionar, por ejemplo— el juego le vuelve a buscar la habilidad)
@@ -279,8 +290,19 @@ module AnilOnline
         real = ->(data, v) { v.is_a?(Symbol) && GameData.const_get(data).exists?(v) ? v : nil }
         raise Code::Bad, "partida" unless o.is_a?(Hash) && o[:forms].is_a?(Hash) && real.(:Ability, o[:ability])
         types = o[:types].is_a?(Array) ? o[:types].filter_map { |t| real.(:Type, t) }.first(3) : []
-        { flat: o[:flat] == true, fixed: real.(:Ability, o[:fixed]), types: types.empty? ? nil : types, ability: o[:ability],
+        { flat: o[:flat] == true, mortal: o[:mortal] == true, fixed: real.(:Ability, o[:fixed]), types: types.empty? ? nil : types, ability: o[:ability],
           forms: o[:forms].select { |f, a| f.is_a?(Integer) && real.(:Ability, a) } }
+      end
+
+      # ¿Su dueño juega con muerte permanente? (los de un entrenador del juego, no)
+      def mortal?(pk)
+        return pk.instance_variable_get(:@anil_own)[:mortal] if pk.is_a?(Guest)
+        defined?(ChallengeModes) && !pk.instance_variable_get(:@anil_friend) && ChallengeModes.on?(:PERMAFAINT) ? true : false
+      end
+
+      # Al copiar, los puntos de vida se anotan directo, sin pasar por el juego: con muerte permanente, sin puntos es muerto
+      def bury(pk)
+        pk.instance_variable_set(:@perma_faint, pk.instance_variable_get(:@hp).to_i <= 0) if mortal?(pk) && !pk.egg?
       end
 
       # Con el «sin grindeo» del dueño del Pokémon
@@ -342,6 +364,7 @@ module AnilOnline
         pk.instance_variable_set(:@anil_own, check_own(h[:own])) if h[:own] && pk.is_a?(Guest)
         fill_moves(pk, h[:moves], only)
         pk.instance_variable_set(:@first_moves, h[:first].grep(Symbol)) if h[:first].is_a?(Array)
+        bury(pk)
         pk
       end
 
@@ -408,6 +431,7 @@ module AnilOnline
 
       # mine: los Pokémon que son de verdad de este jugador
       def load_snapshot(b, h, mine)
+        dead = mine.count { |pk| pk.instance_variable_get(:@perma_faint) }
         fill_rules(b, h)
         [0, 1].each do |side|
           b.pbParty(side).each_with_index do |pk, i|
@@ -418,6 +442,9 @@ module AnilOnline
         b.positions.each_with_index { |x, i| fill(x, h[:positions][i], b, []) if x && h[:positions][i] }
         b.successStates.each_with_index { |x, i| fill(x, h[:success][i], b, []) if x && h[:success][i] }
         b.battlers.each_index { |i| fill_battler(b.battlers[i], h[:battlers][i], b) if b.battlers[i] && h[:battlers][i] }
+        # (con las vidas contadas, cada uno de los míos que murió ya gastó la suya)
+        lives = $PokemonGlobal.challenge_lives if mine.any? && mortal?(mine[0])
+        permalocke_set_shields(lives + dead - mine.count { |pk| pk.instance_variable_get(:@perma_faint) }) if lives && lives >= 0
       end
 
       def battler(x, b)

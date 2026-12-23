@@ -193,6 +193,8 @@ module AnilOnline
           i = CableClub.choose_pokemon
           return nil if !i || i < 0
           pk = $player.party[i]
+          # (muerte permanente: al otro no le serviría de nada, o volvería a la vida si no juega con esa regla)
+          next AnilOnline.say("#{clean(pk.name)} murió en tu desafío. No se puede intercambiar.") if pk.respond_to?(:perma_faint) && pk.perma_faint
           return pk unless pk.cannot_trade || pk.shadowPokemon?
           AnilOnline.say("Ese Pokémon no se puede intercambiar.")
         end
@@ -399,6 +401,8 @@ module AnilOnline
         pk.calc_stats
         pk.status = status if GameData::Status.exists?(status)
         pk.statusCount = count
+        # (debilitado en una partida sin muerte permanente: en una con esa regla llegaría muerto)
+        hp = 1 if hp <= 0 && !dead && defined?(ChallengeModes) && ChallengeModes.on?(:PERMAFAINT)
         pk.hp = hp.clamp(0, pk.totalhp)
         pk.perma_faint = true if dead && pk.respond_to?(:perma_faint=)
         pk

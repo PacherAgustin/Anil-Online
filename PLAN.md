@@ -43,7 +43,9 @@
 > escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587), que **la pantalla no se apague** mientras la sala
 > está abierta (`4159ff5`, run 51308034912), que **se vuelvan a encontrar rápido** cuando a uno le cambia la red (`76b156e`,
 > run 51325223452), que **la partida no pueda quedar cortada** (abajo), el **tercer servidor del puente**, que además vuelve a
-> entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730).
+> entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730), y la **décima tanda** (combates amistosos, chat,
+> «Controles», dinero, y pelear juntos en modo aleatorio; `cee468b`, run 51401444585). **Falta que prueben la décima tanda el
+> usuario y su amigo**: los dos tienen que recargar la página (protocolo 4).
 > - **Primera partida de los dos** (23-dic-2026, `61f7660`, iPhone + PC con mando, 32 minutos, con el log de cada uno): conexión
 >   directa sin un solo corte, 10–65 ms, sin errores ni trabas. Los dos juegan en **modo aleatorio**, y ahí los combates
 >   juntos estaban apagados. Después de jugar pidieron la **décima tanda** (abajo): combates amistosos, chat, «Controles» y más
@@ -294,6 +296,11 @@
 > - **Dinero** (`online.rb`, `RICHER`): los entrenadores pagan el doble con menos de tres medallas y la mitad más con tres o más.
 >   Con eso el premio típico del principio pasa de unos $600–1000 a unos $1300–2000 (una Poké Ball cuesta $200 y una Super Ball
 >   $600). Es para el que gana, también jugando solo; no toca lo que se pierde.
+> - **Combates juntos en nuzlocke** (`State::Guest`, `Duo.after`): la muerte permanente es de la partida de cada uno
+>   (`@anil_own[:mortal]`), y cada uno gasta vidas solo por los suyos. Antes, en el teléfono del otro, un Pokémon que se debilitaba
+>   megaevolucionado volvía con algún punto de vida (el juego recalcula sus características) y el combate se corregía en cada
+>   turno. Al corregir, las muertes y las vidas se recuentan (`load_snapshot`). Si ganan pero a uno se le murió el equipo entero,
+>   pasa lo del juego: sigue con los de la PC o pierde el desafío (`start_again`). Un Pokémon muerto no se puede intercambiar.
 > - **Probado**: sin pantalla, con los scripts de Añil, más de 200 amistosos y 60 combates juntos en modo aleatorio, con cortes y
 >   modos distintos, sin una diferencia entre los dos. En el motor real, con dos páginas: amistosos individual y doble de punta a
 >   punta (los equipos quedaron igual), combates juntos con los dos en modo aleatorio, y el mando, las teclas cambiadas y el chat

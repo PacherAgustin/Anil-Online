@@ -135,7 +135,9 @@ module AnilOnline
             c.level = level if level > 0
             c.calc_stats
             c.heal
-            State.pokemon(c)
+            h = State.pokemon(c)
+            h[:own][:mortal] = false # (ni siquiera dentro del combate: acá nadie muere para siempre)
+            h
           end
         end
       end
