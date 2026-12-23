@@ -41,10 +41,10 @@
 > invitación** con el **segundo lugar de encuentro** (`53dae77`), que los entrenadores **esperen al amigo que se ve en la
 > pantalla** (`220891a`), que los comunes **no vuelvan a parar al que ayudó** (`3b53a03`), que al amigo se lo vea **subir
 > escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587), que **la pantalla no se apague** mientras la sala
-> está abierta (`4159ff5`, run 51308034912) y que **se vuelvan a encontrar rápido** cuando a uno le cambia la red (`76b156e`,
-> run 51325223452). Con esta nota se publica: **la partida no puede quedar cortada** (abajo), el **tercer servidor del puente**,
-> que ahora vuelve a entrar solo, y **«📤 Mandar log»**. **Falta que prueben todo esto el usuario y su amigo** (iPhone +
-> Android o PC): van a mandar el log de cada uno.
+> está abierta (`4159ff5`, run 51308034912), que **se vuelvan a encontrar rápido** cuando a uno le cambia la red (`76b156e`,
+> run 51325223452), que **la partida no pueda quedar cortada** (abajo), el **tercer servidor del puente**, que además vuelve a
+> entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730). **Falta que prueben todo esto el usuario y su
+> amigo** (iPhone + Android o PC): van a mandar el log de cada uno.
 > - **La partida no puede quedar cortada** (punto 17 de `zz-anil-web.rb`). La encontró la maratón de intercambios recargando
 >   la página en los peores momentos; también pasaba jugando solo. Essentials vacía el archivo de la partida y lo escribe de a
 >   ~1 KB: si la página se cierra ahí, queda por la mitad y el juego no abre más (EOFError, y Añil espera un
@@ -57,6 +57,9 @@
 >   desalineada y el motor se cae en la siguiente función propia (`b.stack_ptr % WASMSTACKALIGN == 0`). De 25 errores
 >   distintos, pasa solo con ese. No pasa si el error sale por un cierre hecho en C (`File.open` o `StringIO.open` con
 >   bloque): por eso el punto 9 lee así.
+> - **Otro para tener en cuenta**: `zz-anil-web.rb` corre de arriba a abajo mientras se carga, y la revisión de los scripts
+>   (punto 6) ya usa `Marshal.load`. Lo que use tiene que estar definido antes; si no, el log dice «scripts del juego: 0
+>   secciones» y se apagan los tiles rápidos. La prueba del motor lo detecta.
 > - **El log** (`log.js`): «📋 Log» → «📤 Mandar log» lo manda como archivo de texto (hoja de compartir del teléfono, o se
 >   descarga). Empieza con las últimas 300 líneas de la sesión anterior, por si la página se recargó o el teléfono la cerró, y
 >   de lo que descarta del medio conserva las líneas importantes. Con la sala abierta anota la demora una vez por minuto.
