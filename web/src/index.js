@@ -3,6 +3,7 @@ import { getBuildInfo, short } from "./build-info.js";
 import { isStandalone, IS_APPLE, BROWSER } from "./app-mode.js";
 import { buildBackup, shareOrDownload, rememberBackup } from "./backup.js";
 import { APP_LABEL } from "./version.js";
+import { invitedTo, FRIEND_CODE, ACTIVE_ROOM } from "./online.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -40,6 +41,22 @@ async function setupInstall() {
     }
   };
 }
+
+// Vino con el enlace de «📤 Mandar el código»: al abrir el juego entra solo en esa sala
+function invited() {
+  const code = invitedTo(location.hash);
+  if (!code) return;
+  $("invited").hidden = false;
+  $("invitedcode").textContent = code;
+  try {
+    localStorage.setItem(FRIEND_CODE, code);
+    localStorage.setItem(ACTIVE_ROOM, JSON.stringify(["guest", code, Date.now()]));
+  } catch {
+    /* sin localStorage: hay que escribir el código */
+  }
+}
+addEventListener("hashchange", invited);
+invited();
 
 const info = await getBuildInfo();
 document.getElementById("info").textContent = info

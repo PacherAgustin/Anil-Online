@@ -9,10 +9,10 @@
 // cambiar de app) los dos vuelven a intentar solos hasta que se toca «Salir».
 import { Peer } from "peerjs";
 import { Bridge, isBridge, newBridge } from "./bridge.js";
+import { CODE_LENGTH } from "./online.js";
 
 const PREFIX = "anil-online-1-";
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin I, O, 0 ni 1, que se confunden
-export const CODE_LENGTH = 5;
 const PING_EVERY = 2000;
 const DEAD_AFTER = 9000; // ms sin noticias del otro → se da por cortada
 const RETRY_AFTER = 3000;
@@ -26,8 +26,6 @@ export function newCode() {
   const r = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
   return [...r].map((n) => LETTERS[n % LETTERS.length]).join("");
 }
-
-export const cleanCode = (t) => t.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
 
 const ERRORS = {
   "peer-unavailable": "No hay ninguna sala abierta con ese código. Tu amigo la tiene que tener abierta.",

@@ -111,6 +111,11 @@ await pair("Chromium con Chromium", chrome, chrome, async (host, guest, code) =>
   await guest.waitForTimeout(3000);
   const out = await guest.evaluate(() => !document.getElementById("roomsetup").hidden);
   report(out ? "✅" : "❌", "si sale de la sala y recarga, no vuelve a entrar");
+  await guest.goto(`http://localhost:${PORT}/index.html#sala=${code}`);
+  await guest.waitForSelector("#invited", { state: "visible", timeout: 10000 });
+  await guest.goto(PAGE);
+  const came = await until(guest, /Conectado/, 30);
+  report(came !== null ? "✅" : "❌", `con el enlace de la invitación entra sin escribir nada${came === null ? `: ${await state(guest)}` : ` en ${came.toFixed(1)} s`}`);
 });
 
 // Por el puente. `servers`: solo por esos, para saber cómo anda cada uno. Devuelve los que usó

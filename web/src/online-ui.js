@@ -1,14 +1,12 @@
 // AÑIL ONLINE: «👥 Jugar de a dos» (en el menú «Emulador») y el paso de mensajes entre el juego y la sala.
 import { Mailbox } from "./mailbox.js";
-import { Room, newCode, cleanCode, CODE_LENGTH } from "./room.js";
-import { onlineKey } from "./online.js";
+import { Room, newCode } from "./room.js";
+import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM } from "./online.js";
 import { tone } from "./tone.js";
 
 const $ = (id) => document.getElementById(id);
 const log = (t) => console.log("[online] " + t);
 const MY_CODE = onlineKey("sala-propia"); // el que crea la sala usa siempre el mismo código
-const FRIEND_CODE = onlineKey("sala-amigo");
-const ACTIVE = onlineKey("sala-activa"); // [papel, código, hora]: para volver solo si la página se recarga
 const BACK_WITHIN = 15 * 60000;
 const GOOD_MS = 80; // hasta acá la demora se ve en verde
 const BAD_MS = 300; // desde acá, en rojo
@@ -145,16 +143,16 @@ function render() {
 }
 
 function remember() {
-  if (last.role) store.set(ACTIVE, JSON.stringify([last.role, last.code, Date.now()]));
+  if (last.role) store.set(ACTIVE_ROOM, JSON.stringify([last.role, last.code, Date.now()]));
 }
 setInterval(remember, 20000);
 
-// La página se recargó (o el teléfono la cerró) con la sala abierta: se vuelve a entrar sin tener que tocar nada
+// La página se recargó (o el teléfono la cerró) con la sala abierta, o se vino desde una invitación: se entra sin tocar nada
 function comeBack() {
   try {
-    const [role, code, at] = JSON.parse(store.get(ACTIVE) || "[]");
+    const [role, code, at] = JSON.parse(store.get(ACTIVE_ROOM) || "[]");
     if (!role || cleanCode(code) !== code || Date.now() - at > BACK_WITHIN) return;
-    log("la página se recargó: se vuelve a la sala");
+    log("se vuelve a la sala");
     role === "host" ? room.host(code) : room.join(code);
   } catch {
     /* no era nuestro formato */
@@ -225,10 +223,10 @@ export function setupOnline(params) {
   };
   $("roomleave").onclick = () => {
     room.leave();
-    store.set(ACTIVE, "");
+    store.set(ACTIVE_ROOM, "");
   };
   $("roomshare").onclick = async () => {
-    const text = `Entrá a mi sala de Añil Online con el código ${last.code}: ${new URL("./", location.href).href}`;
+    const text = `Entrá a mi sala de Añil Online con el código ${last.code}: ${invitation(last.code)}`;
     try {
       if (navigator.share) await navigator.share({ text });
       else {

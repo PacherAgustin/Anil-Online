@@ -10,6 +10,17 @@
 export const ONLINE_DIR = "online";
 export const onlineKey = (name) => `online-${name}`;
 
+// Código de una sala de a dos, y la invitación: un enlace al Inicio que ya lo lleva (…/Anil-Online/#sala=ABCDE)
+export const CODE_LENGTH = 5;
+export const cleanCode = (t) => t.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
+export const FRIEND_CODE = onlineKey("sala-amigo"); // la última sala a la que se entró
+export const ACTIVE_ROOM = onlineKey("sala-activa"); // [papel, código, hora]: al abrir el juego se entra sin tocar nada
+export const invitation = (code) => new URL(`./#sala=${code}`, location.href).href;
+export function invitedTo(hash) {
+  const code = cleanCode(/^#sala=(\w+)$/.exec(hash)?.[1] || "");
+  return code.length === CODE_LENGTH ? code : "";
+}
+
 // Carpeta online/ de OPFS (se crea si no existe).
 export async function onlineRoot() {
   const root = await navigator.storage.getDirectory();
