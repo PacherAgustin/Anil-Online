@@ -3,12 +3,13 @@
 // Para encontrarse usan el servidor público y gratuito de PeerJS (0.peerjs.com): solo ve el código de la sala y los
 // datos para conectar (entre ellos, la IP de cada uno). Lo que pasa en el juego va directo de un teléfono al otro,
 // cifrado. Si la red no lo permite (algunos datos móviles), pasa por servidores públicos, también cifrado: bridge.js.
+// Si pasa un rato y no se encuentran (el de PeerJS está caído, o alguna red lo bloquea), se buscan además en esos.
 // (Los servidores de reenvío que trae PeerJS, eu-0 y us-0.turn.peerjs.com, no existen más: dic-2026.)
 //
 // Máximo 2 jugadores: el que crea la sala acepta a uno solo y rechaza a los demás. Si se corta (en el iPhone pasa al
 // cambiar de app) los dos vuelven a intentar solos hasta que se toca «Salir».
 import { Peer } from "peerjs";
-import { Bridge, isBridge, newBridge } from "./bridge.js";
+import { Bridge, isBridge, newBridge, bridgeFor } from "./bridge.js";
 import { CODE_LENGTH } from "./online.js";
 
 const PREFIX = "anil-online-1-";
@@ -19,6 +20,7 @@ const RETRY_AFTER = 3000;
 const OPEN_TIMEOUT = 15000;
 const DIRECT_TIMEOUT = 8000; // si no conectan directo en este tiempo, van por el puente
 const DIRECT_AGAIN = 4000; // lo mismo, cuando la vez anterior ya hizo falta
+const MEET_AFTER = 15000; // solo este tiempo → se lo busca también en los servidores del puente
 const ICE = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }] };
 const MAX_LINE = 8192;
 
@@ -36,6 +38,8 @@ const ERRORS = {
   "unavailable-id": "Esa sala figura abierta en otro lado.",
   "browser-incompatible": "Este navegador no puede conectar a dos jugadores.",
 };
+
+const NO_SERVER = ["network", "server-error", "socket-error", "socket-closed"];
 
 export class Room {
   // onState({ role, code, connected, bridged, ping, message }) · onLine(texto) · log(texto)
@@ -65,6 +69,9 @@ export class Room {
     this.pingMs = null;
     this.message = "";
     this.retryAt = 0;
+    this.meeting = null; // el otro lugar donde encontrarse
+    this.down = false; // no se llega al servidor de encuentro
+    this.aloneAt = Date.now();
   }
 
   host(code) {
@@ -87,9 +94,9 @@ export class Room {
   leave() {
     clearInterval(this.timer);
     if (this.role) this.log(`sala ${this.code}: salir`);
-    const conn = this.conn;
-    const peer = this.peer;
+    const { conn, peer, meeting } = this;
     if (this.connected) this.raw("Q");
+    meeting?.close();
     this.reset();
     this.emit("");
     // (un momento para que salga el aviso de despedida)
@@ -101,8 +108,10 @@ export class Room {
 
   emit(message) {
     if (message !== undefined) this.message = message;
-    const { role, code, connected, pingMs } = this;
-    this.onState({ role, code, connected, bridged: this.conn instanceof Bridge, ping: pingMs, message: this.message });
+    const { role, code, connected, pingMs, down, meeting } = this;
+    const bridged = this.conn instanceof Bridge;
+    const elsewhere = down && meeting && !bridged && "El servidor que conecta a los jugadores no responde. Buscando a tu amigo por otro…";
+    this.onState({ role, code, connected, bridged, ping: pingMs, message: elsewhere || this.message });
   }
 
   open() {
@@ -118,6 +127,8 @@ export class Room {
     this.peer = peer;
     const mine = (fn) => (...a) => peer === this.peer && fn(...a);
     peer.on("open", mine(() => {
+      this.down = false;
+      if (this.conn instanceof Bridge) return; // (mientras tanto se encontraron en el otro lado)
       if (this.role === "host") this.emit("Esperando a tu amigo…");
       else this.attach(peer.connect(PREFIX + this.code, { reliable: true, serialization: "raw", metadata: newBridge() }));
     }));
@@ -140,6 +151,7 @@ export class Room {
     peer.on("disconnected", mine(() => !met() && this.retry()));
     peer.on("error", mine((e) => {
       this.log(`error de conexión: ${e.type || e.name}: ${e.message}`);
+      this.down ||= NO_SERVER.includes(e.type);
       if (!met()) this.retry(ERRORS[e.type] || "No se pudo conectar.");
     }));
   }
@@ -152,6 +164,7 @@ export class Room {
     const mine = (fn) => (...a) => conn === this.conn && fn(...a);
     conn.on("open", mine(() => {
       this.connected = true;
+      this.meeting?.close();
       this.indirect = conn instanceof Bridge;
       this.retryAt = 0;
       this.seenAt = Date.now();
@@ -179,6 +192,47 @@ export class Room {
     this.log("la red no deja conectar directo: se prueba por el puente");
     this.attach(new Bridge(metadata, this.role === "host", this.bridges));
     this.emit("La red no deja conectar directo. Probando a través de un servidor…");
+  }
+
+  // El que entra manda por acá con qué encontrarse en un canal nuevo (lo que normalmente viaja con el pedido de conexión)
+  async meet() {
+    const { code, role } = this;
+    this.aloneAt = Infinity;
+    const keys = await bridgeFor(code);
+    if (this.connected || this.role !== role || this.code !== code) return;
+    this.log("se busca al otro jugador también en los servidores del puente");
+    const m = (this.meeting = new Bridge(keys, role === "host", this.bridges));
+    const cross = (metadata) => {
+      if (m !== this.meeting || !isBridge(metadata) || this.conn instanceof Bridge) return;
+      this.log("apareció en los servidores del puente");
+      this.retryAt = 0;
+      this.attach(new Bridge(metadata, role === "host", this.bridges));
+      this.emit("Conectando a través de un servidor…");
+    };
+    m.on("open", () => {
+      if (role === "host") return;
+      const metadata = newBridge();
+      m.send(JSON.stringify(metadata));
+      cross(metadata);
+    });
+    m.on("data", (d) => {
+      try {
+        if (role === "host") cross(JSON.parse(d));
+      } catch {
+        /* no era nuestro formato */
+      }
+    });
+    m.on("close", () => {
+      if (m !== this.meeting) return;
+      this.meeting = null;
+      this.aloneAt = Date.now();
+    });
+  }
+
+  // Si hace falta, dentro de un rato se lo busca de nuevo
+  unmeet() {
+    this.meeting?.close();
+    this.aloneAt = Date.now();
   }
 
   // Anota si la conexión es directa o pasa por un servidor (para entender demoras)
@@ -238,6 +292,7 @@ export class Room {
     const conn = this.conn;
     this.conn = null;
     this.connected = false;
+    this.unmeet();
     this.pingMs = null;
     conn?.close();
     if (was) this.log("conexión cortada: " + why);
@@ -258,6 +313,7 @@ export class Room {
     const conn = this.conn;
     this.conn = null;
     conn?.close();
+    this.unmeet();
     this.open();
   }
 
@@ -269,7 +325,10 @@ export class Room {
         this.pingAt = now;
         this.ping();
       }
-    } else if (this.retryAt) {
+      return;
+    }
+    if (now - this.aloneAt > MEET_AFTER && !(this.conn instanceof Bridge)) this.meet();
+    if (this.retryAt) {
       if (now >= this.retryAt) this.open();
     } else if (this.conn) {
       const limit = this.conn instanceof Bridge ? OPEN_TIMEOUT : this.indirect ? DIRECT_AGAIN : DIRECT_TIMEOUT;

@@ -14,10 +14,18 @@ const HISTORY = 300; // los últimos mensajes, para el servidor que termina de c
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const hex = (size) => [...crypto.getRandomValues(new Uint8Array(size))].map((b) => b.toString(16).padStart(2, "0")).join("");
+const byte = (b) => b.toString(16).padStart(2, "0");
+const hex = (size) => [...crypto.getRandomValues(new Uint8Array(size))].map(byte).join("");
 
 // Lo que necesitan los dos para encontrarse: el nombre del canal y la clave
 export const newBridge = () => ({ t: hex(12), k: hex(16) });
+// Lo mismo, sacado del código de la sala: el canal donde se buscan los dos cuando no se encuentran en el otro servidor
+export async function bridgeFor(code) {
+  const base = await crypto.subtle.importKey("raw", encoder.encode(code), "PBKDF2", false, ["deriveBits"]);
+  const how = { name: "PBKDF2", hash: "SHA-256", salt: encoder.encode("anil-online"), iterations: 100000 };
+  const all = [...new Uint8Array(await crypto.subtle.deriveBits(how, base, 28 * 8))].map(byte).join("");
+  return { t: all.slice(0, 24), k: all.slice(24) };
+}
 export const isBridge = (b) => !!b && /^[0-9a-f]{24}$/.test(b.t) && /^[0-9a-f]{32}$/.test(b.k);
 
 function join(...parts) {

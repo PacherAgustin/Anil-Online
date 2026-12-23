@@ -133,7 +133,7 @@ function render() {
   const who = friend.name ? `«${friend.name}»` : "tu amigo";
   const where = friend.map ? ` · está en ${friend.map}` : "";
   const badges = mine.playing && friend.playing ? `\nMedallas: vos ${mine.badges}, ${who} ${friend.badges}` : "";
-  $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms${bridged ? " (por un servidor: la red no dejó conectar directo)" : ""}` : ""}${mailbox ? "" : "\nFalta empezar el juego acá."}${badges}${mismatch()}` : message || "";
+  $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms${bridged ? " (a través de un servidor: no se pudo directo)" : ""}` : ""}${mailbox ? "" : "\nFalta empezar el juego acá."}${badges}${mismatch()}` : message || "";
   const chip = $("roomchip");
   chip.hidden = !role;
   chip.textContent = !connected ? "👥 …" : calling ? `⚔️ ¡${friend.name || "Tu amigo"} te espera!` : `👥 ${ping ?? "…"} ms`;

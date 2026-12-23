@@ -1,6 +1,7 @@
 // Prueba de la sala de a dos con los servicios REALES, los que usan los jugadores. Corre en el CI: la red de las sesiones
 // no deja pasar WebSocket. Dos páginas entran a la misma sala, se rechaza a un tercero y cada una vuelve sola después de
-// recargar. Después, con una red que no permite la conexión directa: por el puente (bridge.js) y por cada servidor suyo.
+// recargar. Después, con una red que no permite la conexión directa: por el puente (bridge.js) y por cada servidor suyo. Y
+// sin llegar al servidor de encuentro de PeerJS, los dos o uno solo.
 // Uso: node scripts/sala.mjs dist   (requiere el paquete "playwright" y sus navegadores; con SALAS=9000 y PUENTE=9001,9002
 // usa un PeerServer y servidores MQTT de esta máquina)
 import { chromium, webkit } from "playwright";
@@ -9,7 +10,8 @@ import { servir } from "./servir.mjs";
 const PORT = 8124;
 const { SALAS, PUENTE } = process.env;
 const PAGE = `http://localhost:${PORT}/play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}${PUENTE ? "&puente=" + PUENTE : ""}`;
-const INDIRECT = "&directo=0"; // como en una red que no permite la conexión directa
+const INDIRECT = "directo=0"; // como en una red que no permite la conexión directa
+const NO_MEETING = "salas=1"; // no hay nadie en ese puerto: como si el servidor de encuentro estuviera caído
 const server = await servir(process.argv[2] || "dist", PORT);
 const results = [];
 const report = (mark, text) => {
@@ -29,7 +31,9 @@ async function newPlayer(browser, name, query = "") {
   const page = await context.newPage();
   page.on("console", (m) => /\[online\]/.test(m.text()) && console.log(`   ${name}: ${m.text()}`));
   page.on("pageerror", (e) => console.log(`   ${name}: ERROR ${e.message}`));
-  await page.goto(PAGE + query);
+  const url = new URL(PAGE);
+  new URLSearchParams(query).forEach((value, key) => url.searchParams.set(key, value));
+  await page.goto(url.href);
   await openPanel(page);
   return page;
 }
@@ -46,7 +50,7 @@ async function until(page, re, seconds = 45) {
 
 async function connect(host, guest) {
   await host.click("#roomcreate");
-  if ((await until(host, /Esperando a tu amigo/, 20)) === null) return { error: `la sala no se abrió: ${await state(host)}` };
+  if ((await until(host, /Esperando a tu amigo|No se pudo llegar|no responde/, 20)) === null) return { error: `la sala no se abrió: ${await state(host)}` };
   const code = await host.textContent("#roomcode");
   await guest.fill("#joincode", code);
   await guest.click("#roomjoin");
@@ -72,11 +76,13 @@ async function traffic(pages, n = 150) {
   return Promise.all(pages.map((p) => p.evaluate(count)));
 }
 
+// `query`: para los dos, o [el que crea, el que entra]
 const pair = async (title, hostBrowser, guestBrowser, more, query, before) => {
+  const [forHost, forGuest] = [query].flat().length === 2 ? query : [query, query];
   console.log(`\n==================== ${title} ====================`);
   try {
-    const host = await newPlayer(hostBrowser, "crea", query);
-    const guest = await newPlayer(guestBrowser, "entra", query);
+    const host = await newPlayer(hostBrowser, "crea", forHost);
+    const guest = await newPlayer(guestBrowser, "entra", forGuest);
     await before?.(host, guest);
     const c = await connect(host, guest);
     if (c.error) return report("❌", `${title}: ${c.error}`);
@@ -143,6 +149,9 @@ async function throughBridge(title, hostBrowser, guestBrowser, servers) {
 }
 const used = await throughBridge("Sin conexión directa, por el puente", chrome, chrome);
 for (const url of used) await throughBridge(`Sin conexión directa, solo por ${new URL(url).host}`, chrome, chrome, [url]);
+
+for (const [who, query] of [["ninguno de los dos llega", NO_MEETING], ["no llega el que crea", [NO_MEETING, ""]], ["no llega el que entra", ["", NO_MEETING]]])
+  await pair(`Sin el servidor de encuentro (${who})`, chrome, chrome, undefined, query);
 
 const safari = await webkit.launch().catch((e) => console.log("WebKit no arrancó:", e.message.split("\n")[0]));
 if (safari) {
