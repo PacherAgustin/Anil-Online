@@ -78,7 +78,6 @@ async function browser() {
 
 const state = () => document.getElementById("roomstate").textContent.replace(/\n/g, " / ");
 const connected = () => document.getElementById("roomstate").textContent.startsWith("✅");
-const alone = () => !document.getElementById("roomstate").textContent.startsWith("✅");
 
 // Arranca el juego de prueba. Devuelve cuánto tardó, o null
 async function start(page, url) {
@@ -86,11 +85,19 @@ async function start(page, url) {
   if ((await page.until(() => !document.getElementById("start").hidden, 120)) === null) return null;
   await page.click("#start");
   const seconds = await page.until(() => /\d fps/.test(document.getElementById("fps").textContent), 120);
-  // Las líneas de esta prueba se juntan aparte; las del juego siguen su camino
+  // Las líneas de esta prueba se juntan aparte, y se cuentan los cortes (volver a la sala lleva menos de lo que se tarda en
+  // mirar); lo demás sigue su camino
   await page.run(() => {
-    const { onLine } = window.__room;
+    const { onLine, onState, connected } = window.__room;
+    let was = connected;
     window.__got = [];
+    window.__cuts = 0;
     window.__room.onLine = (line) => (line.startsWith("prueba ") ? window.__got.push(Number(line.split(" ")[1])) : onLine(line));
+    window.__room.onState = (s) => {
+      if (was && !s.connected) window.__cuts++;
+      was = s.connected;
+      onState(s);
+    };
   });
   return seconds;
 }
@@ -145,7 +152,7 @@ try {
   (await log(page)).forEach((l) => console.log("   " + l.slice(0, 260)));
 
   if (host) {
-    const gone = await page.until(alone, 120);
+    const gone = await page.until(() => window.__cuts > 0, 120);
     report(gone !== null, "cuando el otro recarga la página se entera");
     const back = await page.until(connected, 180);
     report(back !== null, `y el otro vuelve solo a la sala${back === null ? `: ${await page.run(state)}` : ""}`);
