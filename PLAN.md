@@ -39,9 +39,9 @@
 > **O4** (batallas dobles juntos; `24abbbf`, run 51225830911), la **O5** (pulido) con el arreglo de la traba jugando
 > (`f4cda99`, run 51238944023), el **puente** y la vuelta sola a la sala (`328f851`, run 51273411788), el **enlace de la
 > invitación** con el **segundo lugar de encuentro** (`53dae77`), que los entrenadores **esperen al amigo que se ve en la
-> pantalla** (`220891a`) y que los comunes **no vuelvan a parar al que ayudó** (`3b53a03`, run 51295890098). Con esta nota se
-> publica que al amigo se lo vea **subir escaleras de costado, saltar y surfear**. **Falta que prueben todo esto el usuario y
-> su amigo** (iPhone + Android o PC).
+> pantalla** (`220891a`), que los comunes **no vuelvan a parar al que ayudó** (`3b53a03`) y que al amigo se lo vea **subir
+> escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587). Con esta nota se publica que **la pantalla no se
+> apague** mientras la sala está abierta. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
 > - **Traba jugando** (la página entera se congelaba de golpe, muy de vez en cuando; había que recargar), arreglada. No era
 >   del modo de a dos: apareció en las pruebas largas de combates, pero puede pasar jugando solo. Causa: Emscripten 4.0.8,
 >   `system/lib/pthread/proxying.c`, `emscripten_proxy_finish()`. El hilo del juego le pide algo a la página y espera (RetroArch
@@ -248,7 +248,11 @@
 >    mapas hacen de menú y los dos están parados en la misma casilla.
 >    Los 27 combates importantes de la historia (rivales, Atlas, Giovanni…), de a dos y con su guion, iguales en los dos juegos.
 >    Dos robots que siguen la historia juntos: del Bosque Verde a la Medalla Roca (Brock, cada uno el suyo), Ruta 3, Monte Moon,
->    el rival y el puente de Ciudad Celeste, y la escena de Misty en la Ruta 21, sin correcciones ni errores.
+>    el rival y el puente de Ciudad Celeste, la escena de Misty en la Ruta 21 y su gimnasio (cada uno su combate), sin
+>    correcciones ni errores.
+>    **La pantalla no se apaga** mientras la sala está abierta (`stay-awake.js`): esperando al otro se pasan ratos sin tocarla, y
+>    si el teléfono se bloquea se corta la conexión. El motor ya lo pedía, pero una sola vez, al arrancar: el navegador lo
+>    suelta al salir de la página, y Safari solo lo da en respuesta a un toque.
 >
 > ---
 > **Todo lo que sigue es la historia heredada del laboratorio y del original**: donde dice «este repositorio», «lab»,

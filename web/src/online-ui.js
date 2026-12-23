@@ -2,6 +2,7 @@
 import { Mailbox } from "./mailbox.js";
 import { Room, newCode } from "./room.js";
 import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM } from "./online.js";
+import { stayAwake } from "./stay-awake.js";
 import { tone } from "./tone.js";
 
 const $ = (id) => document.getElementById(id);
@@ -165,6 +166,7 @@ function onState(s) {
   if (was.role !== s.role || was.code !== s.code) remember();
   if (was.connected && !s.connected) friend = { ...friend, map: "" };
   if (!s.role) friend = NOBODY;
+  if (!was.role !== !s.role) stayAwake(!!s.role);
   if (was.connected !== s.connected) tellGame();
   render();
 }
