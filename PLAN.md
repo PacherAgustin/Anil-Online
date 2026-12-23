@@ -39,9 +39,10 @@
 > **O4** (batallas dobles juntos; `24abbbf`, run 51225830911), la **O5** (pulido) con el arreglo de la traba jugando
 > (`f4cda99`, run 51238944023), el **puente** y la vuelta sola a la sala (`328f851`, run 51273411788), el **enlace de la
 > invitación** con el **segundo lugar de encuentro** (`53dae77`), que los entrenadores **esperen al amigo que se ve en la
-> pantalla** (`220891a`), que los comunes **no vuelvan a parar al que ayudó** (`3b53a03`) y que al amigo se lo vea **subir
-> escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587). Con esta nota se publica que **la pantalla no se
-> apague** mientras la sala está abierta. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
+> pantalla** (`220891a`), que los comunes **no vuelvan a parar al que ayudó** (`3b53a03`), que al amigo se lo vea **subir
+> escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587) y que **la pantalla no se apague** mientras la sala
+> está abierta (`4159ff5`, run 51308034912). Con esta nota se publica que **se vuelvan a encontrar rápido** cuando a uno le
+> cambia la red. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
 > - **Traba jugando** (la página entera se congelaba de golpe, muy de vez en cuando; había que recargar), arreglada. No era
 >   del modo de a dos: apareció en las pruebas largas de combates, pero puede pasar jugando solo. Causa: Emscripten 4.0.8,
 >   `system/lib/pthread/proxying.c`, `emscripten_proxy_finish()`. El hilo del juego le pide algo a la página y espera (RetroArch
@@ -125,6 +126,11 @@
 > - **Si el servidor de PeerJS no responde** (o la red de uno lo bloquea), a los 15 s se buscan además por los servidores
 >   del puente, en un canal que sale del código de la sala (PBKDF2). Ahí el que entra manda un canal y una clave nuevos, al
 >   azar, y siguen por ese. Sin PeerJS la conexión tarda ~20 s.
+> - **Si a uno se le corta sin aviso** (pasa de wifi a datos, un túnel), los dos se dan cuenta a los 9 s y vuelven solos. El
+>   que entra manda con su pedido un nombre al azar de su pestaña (`online-quien`, sessionStorage): si vuelve antes de que el
+>   que creó la sala note el corte, este lo reconoce y cambia la conexión, en vez de rechazarlo por sala completa. El que creó
+>   la sala se anota otra vez en PeerJS con ese nombre como `token`: con otro, el servidor da la sala por ocupada hasta un
+>   minuto. Tardan 4 a 14 s con conexión directa y 9 a 19 s por el puente (antes, hasta 95 s).
 > - **El puente** (`web/src/bridge.js`), para cuando la red de alguno no permite la conexión directa (algunos datos móviles).
 >   Los servidores de reenvío (TURN) que trae PeerJS **ya no existen** (sus nombres no tienen dirección) y los gratis sin
 >   cuenta tampoco contestan: se comprobó en el CI el 23-dic-2026. Si en 8 s no conectan directo, los dos se hablan por
@@ -158,7 +164,12 @@
 >   sesiones no deja pasar WebSocket): Chromium y WebKit, un tercero rechazado, volver solo después de recargar y el puente,
 >   servidor por servidor. Al publicar corre además la **«Prueba de la página publicada»** (`web/scripts/publicada.mjs`): dos
 >   navegadores en la dirección real, con el juego de prueba andando. Quedan en verde aunque haya ❌: leer su RESUMEN.
->   **Sin probar**: teléfonos reales en dos redes distintas.
+> - En las ramas corre también la **«Prueba a distancia»** (`web/scripts/lejos.mjs`): dos máquinas de Actions, cada una en su
+>   red, juegan de a dos con los servicios de verdad. Entre ellas no hay conexión directa, así que prueban el puente. El
+>   23-dic-2026, 15 minutos seguidos: 7200 de 7200 líneas, sin cortes, 295 ms de demora (se elige cuánto con `minutos` al
+>   lanzar el workflow). Con `safari` marcado, otra pareja usa el Safari de una Mac: **todavía no se pudo correr**, ese día no
+>   hubo ninguna Mac libre.
+>   **Sin probar**: teléfonos reales, y Safari de verdad en el modo de a dos (sí su motor, WebKit, en Linux).
 > - Un push hecho desde la sesión no inicia Actions: hay que lanzar el workflow a mano (también para `main`).
 >
 > **Cómo están hechas la O2 y la O3**:
@@ -243,7 +254,7 @@
 >    la sala» y «Cerrar» siempre a la vista con el teléfono acostado. Traba jugando (arriba). Vuelta sola a la sala y puente.
 >    Probado en el motor real con los datos del juego: maratón de 58 combates juntos (637 turnos) sin una sola diferencia, 11
 >    con evoluciones en pleno combate y 10 por el puente con 500 ms de demora; dos parejas de robots recorriendo mapas al azar
->    y apretando botones, con cortes de conexión; y el camino de verdad: título, partida nueva, introducción, guardar, recargar
+>    y apretando botones, con cortes de conexión (también en medio de un combate: sigue donde estaba); y el camino de verdad: título, partida nueva, introducción, guardar, recargar
 >    y continuar, siempre con la sala conectada. La introducción no cuenta como partida abierta (`AnilOnline.in_game?`): sus
 >    mapas hacen de menú y los dos están parados en la misma casilla.
 >    Los 27 combates importantes de la historia (rivales, Atlas, Giovanni…), de a dos y con su guion, iguales en los dos juegos.

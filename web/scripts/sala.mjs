@@ -72,6 +72,22 @@ async function comeBack(guest, limit, indent = "") {
   report(seconds !== null && seconds < limit ? "✅" : "❌", `${indent}al que entró se le corta sin aviso y vuelve${seconds === null ? `: ${await state(guest)}` : ` en ${seconds.toFixed(1)} s`}`);
 }
 
+// Lo mismo con el que creó la sala: además se le corta la del servidor de encuentro, donde la sala sigue figurando abierta
+async function hostComesBack(host, limit) {
+  await host.evaluate(() => {
+    const { conn, peer } = window.__room;
+    conn.close = conn.send = () => {};
+    conn.removeAllListeners("data");
+    const ws = peer.socket._socket;
+    ws.close = () => {};
+    ws.onclose({});
+  });
+  const noticed = await until(host, /^(?!✅)/, 30);
+  const seconds = await until(host, /^✅/, 120);
+  const all = (noticed ?? 30) + (seconds ?? 120);
+  report(noticed !== null && all < limit ? "✅" : "❌", `al que creó la sala se le corta sin aviso y vuelve${seconds === null ? `: ${await state(host)}` : ` en ${all.toFixed(1)} s`}`);
+}
+
 // Los dos se mandan `n` líneas al ritmo del juego (unas 15 por segundo). Devuelve cuántas llegaron a cada uno, y si en orden
 async function traffic(pages, n = 150) {
   for (const p of pages) await p.evaluate(() => (window.__room.onLine = (line) => (window.__got ??= []).push(line)));
@@ -119,6 +135,7 @@ await pair("Chromium con Chromium", chrome, chrome, async (host, guest, code) =>
   await third.context().close();
 
   await comeBack(guest, 7);
+  await hostComesBack(host, 25);
   for (const [name, page] of [["el que entró", guest], ["el que creó la sala", host]]) {
     await page.reload();
     const back = await until(page, /Conectado/, 60);

@@ -123,7 +123,9 @@ export class Room {
     conn?.close();
     old?.destroy();
     this.emit(this.role === "host" ? "Abriendo la sala…" : "Buscando la sala…");
-    const opts = { debug: 0, config: ICE, ...this.server };
+    // Con el mismo `token` el servidor deja que esta pestaña retome su sala aunque no se haya enterado de que se le cortó.
+    // (Al retomarla no avisa: no llega "open", pero los pedidos de conexión sí)
+    const opts = { debug: 0, config: ICE, token: this.me, ...this.server };
     const peer = this.role === "host" ? new Peer(PREFIX + this.code, opts) : new Peer(opts);
     this.peer = peer;
     const mine = (fn) => (...a) => peer === this.peer && fn(...a);
@@ -214,7 +216,7 @@ export class Room {
     this.log("se busca al otro jugador también en los servidores del puente");
     const m = (this.meeting = new Bridge(keys, role === "host", this.bridges));
     const cross = (metadata) => {
-      if (m !== this.meeting || !isBridge(metadata) || this.conn instanceof Bridge) return;
+      if (m !== this.meeting || !isBridge(metadata) || this.connected) return;
       this.log("apareció en los servidores del puente");
       this.friend = metadata.me;
       this.attach(new Bridge(metadata, role === "host", this.bridges));
@@ -332,15 +334,19 @@ export class Room {
 
   check() {
     const now = Date.now();
+    if (this.connected && now - this.seenAt > DEAD_AFTER) {
+      this.lost("sin noticias del otro jugador");
+      if (this.role === "host") this.open(); // (quizás cambió la red de este lado: se anota de nuevo)
+      return;
+    }
     if (this.connected) {
-      if (now - this.seenAt > DEAD_AFTER) return this.lost("sin noticias del otro jugador");
       if (now - (this.pingAt || 0) >= PING_EVERY) {
         this.pingAt = now;
         this.ping();
       }
       return;
     }
-    if (now - this.aloneAt > MEET_AFTER && !(this.conn instanceof Bridge)) this.meet();
+    if (now - this.aloneAt > MEET_AFTER) this.meet();
     if (this.retryAt) {
       if (now >= this.retryAt) this.open();
     } else if (this.conn) {
