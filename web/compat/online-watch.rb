@@ -69,10 +69,11 @@ module AnilOnline
       pbNameEntry: "está escribiendo un nombre", pbShowPokedex: "está mirando la Pokédex", evolution: "ve evolucionar a su Pokémon"
     }.freeze
     PEOPLE = %w[player_1 player_2 player_3 trainer_1 trainer_2 trainer_3].freeze
+    BACKS = %w[terrain_bg trick_room_bg].freeze
     # Con esto alcanza para saber si algo de un Pokémon cambió (contarlo entero lleva mucho más)
     TELLTALE = %i[
       @species @form @forced_form @name @level @exp @hp @totalhp @attack @defense @spatk @spdef @speed @status @statusCount
-      @item @ability @ability_index @gender @shiny
+      @item @ability @ability_index @gender @shiny @happiness
     ].freeze
 
     Seen = Struct.new(:id, :big, :what, :at)
@@ -348,6 +349,7 @@ module AnilOnline
       end
 
       def before(kind, m, args)
+        @over = true if kind == :finish # (se borra la pantalla: ya no hay nada que mirar en ella)
         return if kind == :start || kind == :finish
         choosing = kind != :do
         @look = look if choosing # (los menús esconden todo: se anota cómo estaba)
@@ -434,6 +436,7 @@ module AnilOnline
         @asked = nil
         @sent = {}
         @cards = {}
+        @wholes = {}
         step(:all, { me: Duo.me, mates: @battle.player.drop(1).map { |t| State.trainer(t) }.compact,
                      foes: @battle.opponent&.map { |t| State.trainer(t) } })
         Watch.banner("#{AnilOnline.friend_name} está mirando tu combate.")
@@ -467,36 +470,46 @@ module AnilOnline
 
       # --- Qué cambió ----------------------------------------------------------------------------------------------
 
-      # Desde el paso anterior: { parte del combate => { variable => valor } }
+      # Desde el paso anterior: { parte del combate => { variable => valor } }. Se copia solo lo que cambió: copiar todo para
+      # después compararlo le costaba un cuadro entero a un teléfono.
       def changes
-        now = parts
-        news = {}
-        now.each do |k, h|
-          was = @sent[k]
-          next if was.equal?(h)
-          h = h.reject { |v, x| was.key?(v) && was[v] == x } if was
-          news[k] = h unless h.empty?
-        end
-        @sent = now
-        news
-      end
-
-      def parts
         b = @battle
-        h = { "x" => world, "v" => State::BATTLE.to_h { |k| [k, plain(b.instance_variable_get(k))] }, "f" => vars(b.field),
-              "s0" => vars(b.sides[0]), "s1" => vars(b.sides[1]) }
-        2.times { |side| b.pbParty(side).each_with_index { |pk, i| h["k#{side}.#{i}"] = card(pk) if pk } }
-        b.positions.each_with_index { |x, i| h["p#{i}"] = vars(x) if x }
-        b.battlers.each_index do |i|
-          next unless (x = b.battlers[i])
-          h["b#{i}"] = State.battler(x, b)
-          h["d#{i}"] = vars(x.damageState)
+        @news = {}
+        whole("x", world)
+        vary("v", b, State::BATTLE)
+        vary("f", b.field)
+        2.times do |side|
+          vary("s#{side}", b.sides[side])
+          b.pbParty(side).each_with_index { |pk, i| whole("k#{side}.#{i}", card(pk)) if pk }
         end
-        h
+        b.positions.each_with_index { |x, i| vary("p#{i}", x) if x }
+        b.battlers.each_with_index do |x, i|
+          next unless x
+          vary("b#{i}", x, x.instance_variables - State::BATTLER_NOT)
+          note("b#{i}", :moves, State.moves(x))
+          vary("d#{i}", x.damageState)
+        end
+        @news
       end
 
-      def vars(obj)
-        obj.instance_variables.to_h { |k| [k, plain(obj.instance_variable_get(k))] }
+      def vary(part, obj, names = obj.instance_variables)
+        names.each { |k| note(part, k, obj.instance_variable_get(k)) }
+      end
+
+      def whole(part, h)
+        return if @wholes[part].equal?(h)
+        @wholes[part] = h
+        h.each { |k, v| note(part, k, v) }
+      end
+
+      def note(part, k, v)
+        was = @sent[part] ||= {}
+        old = was[k]
+        return if old.nil? ? v.nil? && was.key?(k) : old == v
+        v = plain(v)
+        return if old == v && was.key?(k)
+        was[k] = v
+        (@news[part] ||= {})[k] = v
       end
 
       # Un Pokémon del equipo (el mismo dato de antes, si no le cambió nada)
@@ -515,18 +528,19 @@ module AnilOnline
       # Lo que no es del combate, pero se ve o se oye
       def world
         { song: Watch.song, speed: defined?(SPEEDUP_STAGES) ? SPEEDUP_STAGES[$GameSpeed.to_i].to_f : 1.0,
-          anims: @battle.showAnims ? true : false, boss: $game_switches[BOSS] ? true : false, look: @look || look }
+          anims: @battle.showAnims ? true : false, boss: $game_switches[BOSS] ? true : false, look: @over ? nil : @look || look }
       end
 
-      # Qué se ve: de cada luchador [su dibujo, si está bajo tierra o en el aire, su recuadro, si va a cambiar de forma]; las
-      # personas; y de qué lados están las Poké Balls de los equipos
+      # Qué se ve: de cada luchador [su dibujo, si está bajo tierra o en el aire, su recuadro, si va a cambiar de forma, su
+      # sombra]; las personas; de qué lados están las Poké Balls de los equipos; y los fondos del terreno y del Espacio Raro
       def look
         s = sprites
         mons = @battle.battlers.each_index.map do |i|
           x = s["pokemon_#{i}"]
-          x && [x.visible ? true : false, x.vanishMode.to_i, s["dataBox_#{i}"]&.visible ? true : false, x.prepare_mosaic ? true : false]
+          x && [x.visible, s["dataBox_#{i}"]&.visible, x.prepare_mosaic, s["shadow_#{i}"]&.visible].map { |v| v ? true : false }.insert(1, x.vanishMode.to_i)
         end
-        [mons, PEOPLE.select { |k| s[k]&.visible }, [0, 1].select { |side| s["partyBar_#{side}"]&.visible || lining_up?(side) }]
+        [mons, PEOPLE.select { |k| s[k]&.visible }, [0, 1].select { |side| s["partyBar_#{side}"]&.visible || lining_up?(side) },
+         BACKS.select { |k| s[k]&.visible && s[k].opacity > 0 }]
       end
 
       # (la animación con que aparecen las Poké Balls corre mientras se muestra lo que sigue)
@@ -545,6 +559,7 @@ module AnilOnline
           end
           State::UNKNOWN
         when Array then v.map { |e| plain(e) }
+        when String then v.dup
         when Pokemon, Battle::Battler, Hash then State.plain(v, @battle)
         else v.class.name.to_s.start_with?("GameData::") ? v.id : State.plain(v, @battle)
         end
@@ -749,7 +764,7 @@ module AnilOnline
           people&.each_with_index { |t, i| t.party = all[from[i].to_i...(from[i + 1] || all.size)] || [] }
         end
         news.each_key do |k|
-          b.battlers[$1.to_i] = Battle::Battler.new(b, $1.to_i) if k =~ /\Ab([0-5])\z/
+          (b.battlers[$1.to_i] = Battle::Battler.new(b, $1.to_i)) && b.pbClearChoice($1.to_i) if k =~ /\Ab([0-5])\z/
           b.positions[$1.to_i] = Battle::ActivePosition.new if k =~ /\Ap([0-5])\z/
         end
         learn(news)
@@ -916,29 +931,27 @@ module AnilOnline
 
       # El clima, el terreno, las trampas y el Espacio Raro
       def field
-        f = @battle.field
-        f.weather == :None ? @screen.pbStopContinuousWeather : @screen.pbStartContinuousWeather(f.weather)
+        w = @battle.field.weather
+        w == :None ? @screen.pbStopContinuousWeather : @screen.pbStartContinuousWeather(w)
         @screen.pbUpdateHazardSprites
-        @screen.pbSetFieldBackground if (f.terrain != :None) != on?("terrain_bg")
-        @screen.pbSetTrickRoomBackground if (f.effects[PBEffects::TrickRoom] > 0) != on?("trick_room_bg")
-      end
-
-      def on?(name)
-        x = @screen.sprites[name]
-        x && x.visible && x.opacity > 0 ? true : false
+        terrain, room = BACKS.map do |k|
+          x = @screen.sprites[k]
+          (x && x.visible && x.opacity > 0 ? true : false) != (@look ? @look[3].to_a.include?(k) : false)
+        end
+        @screen.pbSetFieldBackground if terrain
+        @screen.pbSetTrickRoomBackground if room
       end
 
       # Quiénes se ven y quiénes no. Repetir las animaciones ya lo deja igual: esto corrige lo que el juego cambia por afuera.
       def straighten
         s = @screen.sprites
         mons, people = @look
-        mons.to_a.each_with_index do |(shown, _vanish, box, mosaic), i|
+        mons.to_a.each_with_index do |(shown, _vanish, box, mosaic, shade), i|
           x = s["pokemon_#{i}"]
           next if !x || shown.nil?
-          turned = x.visible != shown
+          s["shadow_#{i}"].refresh(x) if shown && !x.visible
+          s["shadow_#{i}"].visible = shade
           x.visible = shown
-          shadow = s["shadow_#{i}"]
-          shown ? turned && shadow.refresh(x) : shadow.visible = false
           s["dataBox_#{i}"].visible = box if s["dataBox_#{i}"] && s["dataBox_#{i}"].visible != box
           x.prepare_mosaic = true if mosaic
         end

@@ -453,9 +453,11 @@ module AnilOnline
       end
 
       def battler(x, b)
-        h = vars(x, b, BATTLER_NOT)
-        h[:moves] = x.moves.map { |m| m && [m.id, m.pp, m.instance_variable_get(:@total_pp), x.pokemon&.moves&.index { |r| r.equal?(m.realMove) }] }
-        h
+        vars(x, b, BATTLER_NOT).merge(moves: moves(x))
+      end
+
+      def moves(x)
+        x.moves.map { |m| m && [m.id, m.pp, m.instance_variable_get(:@total_pp), x.pokemon&.moves&.index { |r| r.equal?(m.realMove) }] }
       end
 
       def fill_battler(x, h, b)

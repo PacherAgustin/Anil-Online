@@ -733,6 +733,7 @@ module AnilOnline
 
   class Notice
     LINE = 26
+    TOP = 32 # (con el teléfono acostado, más arriba lo tapan los botones de la página)
     attr_reader :text
 
     # (z: debajo de los mensajes, los menús y el nombre del mapa)
@@ -740,7 +741,7 @@ module AnilOnline
       @text = text
       lines = text.split("\n")
       w, h = Graphics.width, LINE * lines.size + 8
-      @viewport = Viewport.new(0, 0, w, h)
+      @viewport = Viewport.new(0, TOP, w, h)
       @viewport.z = z
       @sprite = Sprite.new(@viewport)
       b = @sprite.bitmap = Bitmap.new(w, h)
