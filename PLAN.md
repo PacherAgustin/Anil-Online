@@ -40,9 +40,26 @@
 > (`f4cda99`, run 51238944023), el **puente** y la vuelta sola a la sala (`328f851`, run 51273411788), el **enlace de la
 > invitación** con el **segundo lugar de encuentro** (`53dae77`), que los entrenadores **esperen al amigo que se ve en la
 > pantalla** (`220891a`), que los comunes **no vuelvan a parar al que ayudó** (`3b53a03`), que al amigo se lo vea **subir
-> escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587) y que **la pantalla no se apague** mientras la sala
-> está abierta (`4159ff5`, run 51308034912). Con esta nota se publica que **se vuelvan a encontrar rápido** cuando a uno le
-> cambia la red. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
+> escaleras de costado, saltar y surfear** (`29801e0`, run 51301795587), que **la pantalla no se apague** mientras la sala
+> está abierta (`4159ff5`, run 51308034912) y que **se vuelvan a encontrar rápido** cuando a uno le cambia la red (`76b156e`,
+> run 51325223452). Con esta nota se publica: **la partida no puede quedar cortada** (abajo), el **tercer servidor del puente**,
+> que ahora vuelve a entrar solo, y **«📤 Mandar log»**. **Falta que prueben todo esto el usuario y su amigo** (iPhone +
+> Android o PC): van a mandar el log de cada uno.
+> - **La partida no puede quedar cortada** (punto 17 de `zz-anil-web.rb`). La encontró la maratón de intercambios recargando
+>   la página en los peores momentos; también pasaba jugando solo. Essentials vacía el archivo de la partida y lo escribe de a
+>   ~1 KB: si la página se cierra ahí, queda por la mitad y el juego no abre más (EOFError, y Añil espera un
+>   `Marshal::RestoreError` que en Ruby no existe). Ahora se arma en memoria y se escribe de una vez, primero en
+>   `Partida 1.rxdata.copia` y después en su archivo: siempre hay una entera. Al leerla, si la copia empieza igual y es más
+>   larga, a la partida le falta el final y se usa la copia (una partida completa nunca es el comienzo de otra). De paso,
+>   guardar tarda la cuarta parte (237 → 61 ms con 254 KB). Probado en el motor real: 12 de 12 cortadas a propósito, y
+>   recargando en pleno guardado.
+> - **Límite de este motor, para no volver a tropezar**: si `Marshal.load` falla y el error se atrapa ahí mismo, la pila queda
+>   desalineada y el motor se cae en la siguiente función propia (`b.stack_ptr % WASMSTACKALIGN == 0`). De 25 errores
+>   distintos, pasa solo con ese. No pasa si el error sale por un cierre hecho en C (`File.open` o `StringIO.open` con
+>   bloque): por eso el punto 9 lee así.
+> - **El log** (`log.js`): «📋 Log» → «📤 Mandar log» lo manda como archivo de texto (hoja de compartir del teléfono, o se
+>   descarga). Empieza con las últimas 300 líneas de la sesión anterior, por si la página se recargó o el teléfono la cerró, y
+>   de lo que descarta del medio conserva las líneas importantes. Con la sala abierta anota la demora una vez por minuto.
 > - **Traba jugando** (la página entera se congelaba de golpe, muy de vez en cuando; había que recargar), arreglada. No era
 >   del modo de a dos: apareció en las pruebas largas de combates, pero puede pasar jugando solo. Causa: Emscripten 4.0.8,
 >   `system/lib/pthread/proxying.c`, `emscripten_proxy_finish()`. El hilo del juego le pide algo a la página y espera (RetroArch
@@ -134,12 +151,15 @@
 > - **El puente** (`web/src/bridge.js`), para cuando la red de alguno no permite la conexión directa (algunos datos móviles).
 >   Los servidores de reenvío (TURN) que trae PeerJS **ya no existen** (sus nombres no tienen dirección) y los gratis sin
 >   cuenta tampoco contestan: se comprobó en el CI el 23-dic-2026. Si en 8 s no conectan directo, los dos se hablan por
->   servidores públicos de mensajes (MQTT por WebSocket), **HiveMQ y Mosquitto a la vez**: cada mensaje va numerado por los
->   dos y el que recibe descarta el repetido, así que si uno falla la partida ni se entera. (EMQX no sirve: después de unos
->   10 mensajes frena el resto.) Esos servidores ven las IP y textos cifrados (AES-GCM); el canal y la clave son al azar en
->   cada intento y viajan con el pedido de conexión por el servidor de PeerJS. Tiene más demora (~300 ms medidos en el CI): la
->   sala lo dice. Son servidores para pruebas, sin garantía: si algún día fallan los dos, la salida es un TURN con cuenta
->   propia (gratis: ExpressTURN, Metered) en `ICE`, en `room.js`.
+>   servidores públicos de mensajes (MQTT por WebSocket): **HiveMQ, Mosquitto y shiftr.io**. Cada mensaje va numerado por dos
+>   a la vez (el otro queda de repuesto) y el que recibe descarta el repetido, así que si uno falla la partida ni se entera. Si
+>   un servidor corta, se vuelve a entrar y se repite lo que faltó; si un mensaje no llega, al segundo se pide de nuevo ese.
+>   shiftr.io va por el puerto 443, el de las páginas comunes, por si la red bloquea los otros, pero corta cada conexión a los
+>   5 minutos (su usuario y contraseña `public` son de todos: están en su documentación). EMQX no sirve: después de unos 10
+>   mensajes frena el resto; `mqtt.eclipseprojects.io` no responde. Esos servidores ven las IP y textos cifrados (AES-GCM); el
+>   canal y la clave son al azar en cada intento y viajan con el pedido de conexión por el servidor de PeerJS. Tiene más demora
+>   (~300 ms medidos en el CI): la sala lo dice. Son servidores para pruebas, sin garantía: si algún día fallan todos, la
+>   salida es un TURN con cuenta propia (gratis: ExpressTURN, Metered) en `ICE`, en `room.js`.
 > - Para las pruebas, solo en localhost: `?salas=9000` y `?puente=9001,9002` usan servidores de esta máquina, y `?directo=0`
 >   se porta como una red que no deja conectar directo.
 > - De la página a Ruby: **buzón** de 64 KB en la memoria del motor (`core-patches/mkxp-z-0003-…`, `web/src/mailbox.js`);
@@ -164,11 +184,11 @@
 >   sesiones no deja pasar WebSocket): Chromium y WebKit, un tercero rechazado, volver solo después de recargar y el puente,
 >   servidor por servidor. Al publicar corre además la **«Prueba de la página publicada»** (`web/scripts/publicada.mjs`): dos
 >   navegadores en la dirección real, con el juego de prueba andando. Quedan en verde aunque haya ❌: leer su RESUMEN.
-> - En las ramas corre también la **«Prueba a distancia»** (`web/scripts/lejos.mjs`): dos máquinas de Actions, cada una en su
->   red, juegan de a dos con los servicios de verdad. Entre ellas no hay conexión directa, así que prueban el puente. El
->   23-dic-2026, 15 minutos seguidos: 7200 de 7200 líneas, sin cortes, 295 ms de demora (se elige cuánto con `minutos` al
->   lanzar el workflow). Con `safari` marcado, otra pareja usa el Safari de una Mac: **todavía no se pudo correr**, ese día no
->   hubo ninguna Mac libre.
+> - En las ramas corre también la **«Prueba a distancia»** (`web/scripts/lejos.mjs`): dos parejas de máquinas de Actions, cada
+>   una en su red, juegan de a dos con los servicios de verdad: una como venga (directo si se puede) y otra solo por el puente.
+>   El 23-dic-2026, 10 minutos cada una: 4800 de 4800 líneas las dos, sin cortes, 30 ms directo y 274 ms por el puente (se
+>   elige cuánto con `minutos` al lanzar el workflow). Con `safari` marcado, otra pareja usa el Safari de una Mac: **todavía no
+>   se pudo correr**, ese día no hubo ninguna Mac libre.
 >   **Sin probar**: teléfonos reales, y Safari de verdad en el modo de a dos (sí su motor, WebKit, en Linux).
 > - Un push hecho desde la sesión no inicia Actions: hay que lanzar el workflow a mano (también para `main`).
 >
@@ -179,13 +199,17 @@
 > - **Colisión** (`online.rb`): la casilla del amigo está ocupada para el jugador. Si los dos quedan en la misma casilla
 >   (los dos entraron a la vez, o uno apareció ahí), se puede salir. No frena a los personajes del juego.
 > - **Hablarle**: mirando al amigo, el botón A abre «Intercambiar Pokémon».
-> - **Intercambio** (`online-trade.rb`): cada uno elige, los dos ven los dos Pokémon y confirman. No usa los archivos de
->   Cable Club (su `RecordWriter#escape!` rompe textos con comas): escritor propio (`pack`/`unpack`), y al recibir se arma un
->   Pokémon nuevo dato por dato (nunca `Marshal.load` de lo que manda el otro). Ida y vuelta idéntica en 1519 de 1519
->   especies y formas. **Para no perder ni duplicar** decide uno solo, el que invitó: con los dos «ok» hace su
->   parte, guarda la partida con el aviso «done» pendiente adentro y recién ahí avisa. Si el aviso no llega (corte, cierre de
->   golpe), lo repite cada vez que se encuentran hasta que el otro lo aplicó y pudo guardar («ack»). Probado con dos juegos sin pantalla, cortes, cierres de golpe y guardados que fallan en
->   momentos al azar; las tres fallas puestas a propósito se detectan.
+> - **Intercambio** (`online-trade.rb`): cada uno elige, los dos ven los dos Pokémon y confirman. No usa los archivos
+>   de Cable Club (su `RecordWriter#escape!` rompe textos con comas): escritor propio (`pack`/`unpack`), y al recibir
+>   se arma un Pokémon nuevo dato por dato (nunca `Marshal.load` de lo que manda el otro). Ida y vuelta idéntica en
+>   1519 de 1519 especies y formas. **Para no perder ni duplicar** decide uno solo, el que invitó: con los dos «ok»
+>   hace su parte, guarda la partida con el aviso «done» pendiente adentro y recién ahí avisa. Si el aviso no llega
+>   (corte, cierre de golpe), lo repite cada vez que se encuentran hasta que el otro lo aplicó y pudo guardar («ack»).
+>   Probado con dos juegos sin pantalla, cortes, cierres de golpe y guardados que fallan en momentos al azar; las tres
+>   fallas puestas a propósito se detectan. En el motor real, con las pantallas del juego, un robot apretando botones
+>   y la página recargándose o sin red en los peores momentos (casi dos horas entre todas las maratones): ningún
+>   Pokémon perdido ni repetido. «Ver el de X» muestra una copia: en esa pantalla se puede cambiar el orden de los
+>   movimientos, y lo que llega tiene que ser lo que salió.
 > - **Traba de gimnasios** (`online-gyms.rb`), solo en una partida que ya jugó de a dos: para desafiar un gimnasio, el otro
 >   tiene que haber ganado todos los anteriores y hay que estar conectados. Jugando solo se puede ganar únicamente un
 >   gimnasio que el otro ya ganó (el que quedó atrás lo alcanza cuando quiera). La Liga cuenta como un gimnasio más (pide
