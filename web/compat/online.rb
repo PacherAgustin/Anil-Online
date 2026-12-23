@@ -306,11 +306,17 @@ module AnilOnline
     end
 
     # Ventana de espera: sigue hasta que el bloque devuelve algo. Con B se cancela (devuelve :cancel).
-    def wait_for(text, cancel: "cancelar")
-      win = pbCreateMessageWindow
-      win.letterbyletter = false
+    # sure: [pregunta, seguir esperando, cancelar], para lo que no se puede cancelar sin querer (hay quien pasa los diálogos
+    # apretando B, y se le va un toque de más).
+    def wait_for(text, cancel: "cancelar", sure: nil)
+      win = nil
       n = 0
       loop do
+        unless win
+          win = pbCreateMessageWindow
+          win.letterbyletter = false
+          n = 0
+        end
         if n % 20 == 0
           win.text = (text.respond_to?(:call) ? text.call : text) + "." * (n / 20 % 3 + 1) + (cancel ? "\n(B: #{cancel})" : "")
         end
@@ -321,7 +327,11 @@ module AnilOnline
         pbUpdateSceneMap
         r = yield
         return r if r
-        return :cancel if cancel && Input.trigger?(Input::BACK)
+        next unless cancel && Input.trigger?(Input::BACK)
+        return :cancel unless sure
+        pbDisposeMessageWindow(win)
+        win = nil
+        return :cancel if pbMessage(sure[0], sure[1..2], 1) == 1
       end
     ensure
       pbDisposeMessageWindow(win) if win

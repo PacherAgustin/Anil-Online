@@ -246,7 +246,8 @@ module AnilOnline
           next "#{name} está en otro combate.\nEsperando" if AnilOnline.figures[:player]&.activity == BATTLE && l.got == 0
           "Esperando a #{name}"
         end
-        r = AnilOnline.wait_for(text, cancel: "pelear sin #{name}") do
+        sure = ["¿Pelear sin #{name}?", "Esperar a #{name}", "Pelear sin #{name}"]
+        r = AnilOnline.wait_for(text, cancel: "pelear sin #{name}", sure: sure) do
           next :gone if l.over || gone?
           # A los dos los desafiaron a la vez: empieza el del número más chico
           next :crossed if asked! && @asked.id < l.id && near?
