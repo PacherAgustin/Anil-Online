@@ -2,9 +2,9 @@
 // Una crea la sala y la otra entra (Chrome, o el Safari de una Mac, que es el motor del iPhone). En el CI son dos trabajos
 // que corren a la vez.
 // Uso: node scripts/lejos.mjs dist crea|entra chrome|safari <número de pareja>
-// (el código de la sala sale del número de corrida y el de pareja; MINUTOS es cuánto juegan seguido. Para probarlo en una
-// sola máquina: CODIGO y SALAS como en sala.mjs, PUENTE para ir solo por esos servidores, PUERTO distinto para cada uno y
-// CHROME con la ruta del navegador)
+// (el código de la sala sale del número de corrida y el de pareja; MINUTOS es cuánto juegan seguido; con DIRECTO=0 van por el
+// puente aunque la red deje conectar directo. Para probarlo en una sola máquina: CODIGO y SALAS como en sala.mjs, PUENTE para
+// ir solo por esos servidores, PUERTO distinto para cada uno y CHROME con la ruta del navegador)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { servir } from "./servir.mjs";
 
 const [dist, role, name, pair] = process.argv.slice(2);
 const host = role === "crea";
-const { SALAS, PUENTE, CODIGO, CHROME, CHROMEWEBDRIVER = "", PUERTO = 8125, MINUTOS = 1, GITHUB_RUN_ID = "", GITHUB_RUN_ATTEMPT = "" } = process.env;
+const { SALAS, PUENTE, DIRECTO = PUENTE ? "0" : "1", CODIGO, CHROME, CHROMEWEBDRIVER = "", PUERTO = 8125, MINUTOS = 1, GITHUB_RUN_ID = "", GITHUB_RUN_ATTEMPT = "" } = process.env;
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // las de room.js
 const CODE = CODIGO || [...createHash("sha256").update(`${GITHUB_RUN_ID} ${GITHUB_RUN_ATTEMPT} ${pair}`).digest().subarray(0, 5)].map((n) => LETTERS[n % 32]).join("");
 const LINES = 150;
@@ -126,8 +126,7 @@ async function play(page, minutes) {
       const { servers } = window.__long;
       if (conn.links) {
         conn.incoming = (link, box) => {
-          const { host } = new URL(link.url);
-          servers[host] = (servers[host] || 0) + 1;
+          servers[link.host] = (servers[link.host] || 0) + 1;
           incoming.call(conn, link, box);
         };
       }
@@ -163,7 +162,7 @@ async function log(page) {
 const server = await servir(dist, Number(PUERTO));
 const page = await browser();
 try {
-  let url = `http://localhost:${PUERTO}/play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}${PUENTE ? "&directo=0&puente=" + PUENTE : ""}`;
+  let url = `http://localhost:${PUERTO}/play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}${DIRECTO === "0" ? "&directo=0" : ""}${PUENTE ? "&puente=" + PUENTE : ""}`;
   await page.go(url);
   report(null, `${role}: ${await page.run(() => navigator.userAgent.replace(/^.*\) /, ""))} · sala ${CODE}`);
   // Safari no tiene disco privado en las ventanas que maneja un programa: ahí el juego va en la memoria

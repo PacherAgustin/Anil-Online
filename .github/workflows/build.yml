@@ -386,8 +386,8 @@ jobs:
           node scripts/sala.mjs dist
 
   lejos:
-    # Dos máquinas de verdad, cada una en su red. Corren a la vez y se encuentran por los servicios reales (entre máquinas de
-    # GitHub no hay conexión directa: juegan por el puente). El resultado se lee en el log de cada una.
+    # Dos máquinas de verdad, cada una en su red. Corren a la vez y se encuentran por los servicios reales: una pareja como
+    # le deje la red (a veces directo y a veces no) y la otra siempre por el puente. El resultado se lee en el log de cada una.
     name: Prueba a distancia (${{ matrix.maquina }})
     needs: site
     if: github.ref != 'refs/heads/main'
@@ -395,12 +395,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { maquina: Chrome que crea, papel: crea }
-          - { maquina: Chrome que entra, papel: entra }
+          - { maquina: Chrome que crea, jugador: crea chrome 1 }
+          - { maquina: Chrome que entra, jugador: entra chrome 1 }
+          - { maquina: "por el puente, Chrome que crea", jugador: crea chrome 3, directo: "0" }
+          - { maquina: "por el puente, Chrome que entra", jugador: entra chrome 3, directo: "0" }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      JUGADOR: ${{ matrix.papel }} chrome 1
+      JUGADOR: ${{ matrix.jugador }}
+      DIRECTO: ${{ matrix.directo || '1' }}
     steps: &jugar_a_distancia
       - name: Checkout
         uses: actions/checkout@v7
