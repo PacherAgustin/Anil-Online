@@ -2,6 +2,7 @@
 # AÑIL ONLINE — batallas dobles juntos (la página pega este archivo después de online-state.rb).
 #
 # Cuando un entrenador con 2 o más Pokémon desafía a uno y el otro está al lado, pelean los dos: cada uno maneja los suyos.
+# Si no está al lado pero se lo ve en la pantalla, se lo espera (con B se pelea sin él) y a él le sale un cartel.
 # Los líderes de gimnasio y la Liga no: cada uno pelea solo con ellos (de a dos les ganarían demasiado fácil).
 # Los dos teléfonos corren el mismo combate a la vez, con el mismo dado: por la conexión viajan solo las decisiones. El que
 # fue desafiado («el que empieza») manda: arma el combate, maneja al rival (la IA corre solo ahí) y tiene la última palabra
@@ -20,6 +21,7 @@
 module AnilOnline
   module Duo
     NEAR = 3 # casillas: «al lado»
+    SCREEN = [8, 6].freeze # casillas que se ven a cada lado y hacia arriba o abajo
     ALONE = /\A(LIDER|ALTOMANDO|CAMPEON)/ # tipos de entrenador que se pelean de a uno (pedido del usuario)
     PART = 3000 # letras por mensaje
     PARTS = 60
@@ -209,11 +211,23 @@ module AnilOnline
         defined?(RandomizedChallenge) && RandomizedChallenge.respond_to?(:enabled?) && RandomizedChallenge.enabled? ? true : false
       end
 
-      def near?
+      # Dónde está el otro, contado desde acá (también en un mapa pegado a este): [a la derecha, hacia abajo], o nil
+      def away
         fig = AnilOnline.figures[:player]
-        return false if !fig || fig.map_id != $game_map.map_id
-        x, y = fig.tile
-        (x - $game_player.x).abs + (y - $game_player.y).abs <= NEAR
+        return nil unless fig&.map_id
+        here = $game_map.map_id
+        return nil unless fig.map_id == here || $map_factory.areConnected?(here, fig.map_id)
+        $map_factory.getRelativePos(here, $game_player.x, $game_player.y, fig.map_id, *fig.tile)
+      end
+
+      def near?
+        x, y = away
+        x ? x.abs + y.abs <= NEAR : false
+      end
+
+      def in_sight?
+        x, y = away
+        x ? x.abs <= SCREEN[0] && y.abs <= SCREEN[1] : false
       end
 
       # ¿Este combate es para los dos? nil: no, va solo · Link: sí, con el otro · número: ya se peleó en el del otro
@@ -225,8 +239,8 @@ module AnilOnline
         foes, _items, party, = TrainerBattle.generate_foes(*args)
         return nil if foes.size > 2 || party.count { |pk| pk && pk.able? } < 2 || foes.any? { |t| ALONE.match?(t.trainer_type.to_s) }
         double = size || foes.size == 2
-        return nil unless near? || double
-        invite(keys, foes.map(&:full_name).join(" y "))
+        return nil unless double || in_sight?
+        invite(keys, foes.map(&:full_name).join(" y "), double)
       end
 
       # (evento, tipo y nombre: para saber si a los dos los desafió el mismo)
@@ -234,7 +248,7 @@ module AnilOnline
         (keys[0] || [])[1..-1].to_a.join(":")
       end
 
-      def invite(keys, names)
+      def invite(keys, names, double)
         l = @link = Link.new(format("%08x", rand(2**32)), true)
         l.keys = keys
         AnilOnline.doing = BUSY
@@ -242,15 +256,16 @@ module AnilOnline
         sent = 0
         text = lambda do
           next "Se cortó la conexión.\nEsperando a #{name}" unless AnilOnline.connected?
-          next "¡Es un combate doble!\n#{name} tiene que venir a tu lado" unless near? || l.got > 0
-          next "#{name} está en otro combate.\nEsperando" if AnilOnline.figures[:player]&.activity == BATTLE && l.got == 0
-          "Esperando a #{name}"
+          next "Esperando a #{name}" if l.got > 0
+          next "#{name} está en otro combate.\nEsperando" if AnilOnline.figures[:player]&.activity == BATTLE
+          next "Esperando a #{name}" if near?
+          "#{"¡Es un combate doble!\n" if double}#{name} tiene que venir a tu lado"
         end
         sure = ["¿Pelear sin #{name}?", "Esperar a #{name}", "Pelear sin #{name}"]
         r = AnilOnline.wait_for(text, cancel: "pelear sin #{name}", sure: sure) do
           next :gone if l.over || gone?
-          # A los dos los desafiaron a la vez: empieza el del número más chico
-          next :crossed if asked! && @asked.id < l.id && near?
+          # A los dos los desafiaron a la vez (ninguno puede caminar hasta el otro): empieza el del número más chico
+          next :crossed if asked! && @asked.id < l.id
           next l.refused.to_sym if l.refused
           if l.got == 0 && AnilWeb.wall - sent > ASK_EVERY
             sent = AnilWeb.wall
@@ -390,6 +405,14 @@ module AnilOnline
       end
 
       # --- El que se suma ----------------------------------------------------------------------------------------
+
+      # Cartel para el que esperan y todavía no está al lado: [invitación, texto], o nil
+      def notice
+        return nil if @link || !(a = asked!) || near?
+        map = AnilOnline.figures[:player]&.map_id
+        where = away ? "Ponte a su lado." : map ? "Está en #{pbGetMapNameFromId(map)}." : ""
+        [a.id, "¡#{AnilOnline.friend_name} te espera para pelear!\n#{where}"]
+      end
 
       # En el mapa, con el jugador libre
       def on_map

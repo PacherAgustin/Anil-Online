@@ -36,9 +36,10 @@
 >
 > **Estado (23-dic-2026)**: publicadas en `main` la versión base (`4a419a2`), la **O1** (sala y verse) con el teclado
 > (`bdf0823`), la **O2** (colisión e intercambios), la **O3** (traba de gimnasios), el arreglo de la traba al arrancar y la
-> **O4** (batallas dobles juntos; `24abbbf`, run 51225830911), y la **O5** (pulido) con el arreglo de la traba jugando
-> (`f4cda99`, run 51238944023). Con esta nota se publican el **puente** (para cuando la red no deja conectar directo) y tres
-> arreglos de las batallas. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
+> **O4** (batallas dobles juntos; `24abbbf`, run 51225830911), la **O5** (pulido) con el arreglo de la traba jugando
+> (`f4cda99`, run 51238944023), el **puente** y la vuelta sola a la sala (`328f851`, run 51273411788), y el **enlace de la
+> invitación** con el **segundo lugar de encuentro** (`53dae77`). Con esta nota se publica que los entrenadores **esperen al
+> amigo que se ve en la pantalla**. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
 > - **Traba jugando** (la página entera se congelaba de golpe, muy de vez en cuando; había que recargar), arreglada. No era
 >   del modo de a dos: apareció en las pruebas largas de combates, pero puede pasar jugando solo. Causa: Emscripten 4.0.8,
 >   `system/lib/pthread/proxying.c`, `emscripten_proxy_finish()`. El hilo del juego le pide algo a la página y espera (RetroArch
@@ -89,7 +90,8 @@
 >   BACK (en el mapa abre el menú), Z/Shift izq. = ACTION (mantenida corre), Q o Alt = turbo, A S D W = las de Añil.
 >   Lo hace `web/src/keyboard.js`: toma las teclas físicas y aprieta los botones de la página; al motor no le llega
 >   ninguna directa. En «Emulador», «⌨️ Jugar con teclado» esconde los botones de la pantalla (se recuerda). F8
->   (captura de pantalla en PC) no hace nada en la web. Probado en Chromium sin el motor; falta en el juego.
+>   (captura de pantalla en PC) no hace nada en la web. Probado también dentro del juego, con teclas de verdad: caminar,
+>   correr, abrir y cerrar el menú y el turbo.
 >
 > Revisado en los archivos del juego que pasó el usuario (solo en la sesión, nunca en el repositorio):
 > - El .zip dice versión **4.1.1** (`Settings::GAME_VERSION`); en este plan figuraba como 4.14. 450 secciones, 52 plugins.
@@ -116,6 +118,11 @@
 >   a dos».
 > - Con la sala abierta, si la página se recarga (o el teléfono la cierra y se vuelve a abrir antes de 15 min) **vuelve sola a
 >   la sala**: `online-sala-activa` en localStorage, que se borra con «Salir de la sala».
+> - **Invitación**: «📤 Mandar el código» manda el enlace del Inicio con `#sala=CÓDIGO`. El Inicio muestra «Te invitaron a
+>   jugar de a dos» y, al abrir el juego, entra solo a esa sala (también si lo abre desde el ícono).
+> - **Si el servidor de PeerJS no responde** (o la red de uno lo bloquea), a los 15 s se buscan además por los servidores
+>   del puente, en un canal que sale del código de la sala (PBKDF2). Ahí el que entra manda un canal y una clave nuevos, al
+>   azar, y siguen por ese. Sin PeerJS la conexión tarda ~20 s.
 > - **El puente** (`web/src/bridge.js`), para cuando la red de alguno no permite la conexión directa (algunos datos móviles).
 >   Los servidores de reenvío (TURN) que trae PeerJS **ya no existen** (sus nombres no tienen dirección) y los gratis sin
 >   cuenta tampoco contestan: se comprobó en el CI el 23-dic-2026. Si en 8 s no conectan directo, los dos se hablan por
@@ -176,10 +183,12 @@
 >   probar colisión entre mapas.
 >
 > **Cómo está hecha la O4** (`online-state.rb`: copiar y comparar el estado; `online-duo.rb`: el combate; protocolo 3):
-> - **Cuándo se pelea de a dos**: el amigo está a 3 casillas o menos en el mismo mapa y el entrenador tiene 2 o más Pokémon.
->   Los de 1 Pokémon, los salvajes, los líderes y la Liga son individuales. En los que el juego ya hace dobles se espera a que
->   el amigo venga. Siempre se puede elegir «pelear sin X». Si a los dos los desafían a la vez, se pelea primero el del
->   número más chico; si era el mismo entrenador, no se repite.
+> - **Cuándo se pelea de a dos**: el entrenador tiene 2 o más Pokémon y el amigo está al lado (3 casillas o menos). Si no está
+>   al lado pero **se lo ve en la pantalla**, el entrenador lo espera, y a él le sale un cartel arriba («¡X te espera para
+>   pelear! Ponte a su lado.»). Los de 1 Pokémon, los salvajes, los líderes y la Liga son individuales. En los que el juego ya
+>   hace dobles se lo espera esté donde esté. Con B se puede pelear sin él (pregunta antes, por si fue un toque de más). Si a
+>   los dos los desafían a la vez, se pelea primero el del número más chico, estén o no al lado (ninguno puede caminar); si
+>   era el mismo entrenador, no se repite.
 > - Los dos teléfonos corren **el mismo combate**, desde el mismo lado y con el mismo dado (se renueva en cada turno). Viajan
 >   solo las decisiones: órdenes, quién entra, a quién se revive y, después de la experiencia, cómo quedaron los de cada
 >   uno. La IA de los rivales corre solo en el teléfono del desafiado. El combate lo arma el juego (`TrainerBattle.start_core`);

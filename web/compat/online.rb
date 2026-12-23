@@ -36,6 +36,7 @@ module AnilOnline
   @friend = nil
   @figures = {}
   @sprites = {}
+  @notice = nil
 
   class << self
     attr_reader :friend, :figures, :session
@@ -309,16 +310,27 @@ module AnilOnline
     # sure: [pregunta, seguir esperando, cancelar], para lo que no se puede cancelar sin querer (hay quien pasa los diálogos
     # apretando B, y se le va un toque de más).
     def wait_for(text, cancel: "cancelar", sure: nil)
-      win = nil
+      win = shown = two = nil
       n = 0
+      hint = cancel ? "\n(B: #{cancel})" : ""
       loop do
         unless win
           win = pbCreateMessageWindow
           win.letterbyletter = false
+          two = win.height
           n = 0
+          shown = nil
         end
         if n % 20 == 0
-          win.text = (text.respond_to?(:call) ? text.call : text) + "." * (n / 20 % 3 + 1) + (cancel ? "\n(B: #{cancel})" : "")
+          now = text.respond_to?(:call) ? text.call : text
+          # La ventana del juego muestra dos renglones: si hacen falta más, crece
+          if now != shown
+            shown = now
+            win.resizeHeightToFit("#{now}...#{hint}", win.width)
+            win.height = [win.height, two].max
+            win.y = Graphics.height - win.height
+          end
+          win.text = now + "." * (n / 20 % 3 + 1) + hint
         end
         n += 1
         Graphics.update
@@ -380,14 +392,37 @@ module AnilOnline
         spr = (@sprites[key] ||= FigureSprite.new(Spriteset_Map.viewport, fig))
         spr.update
       end
+      notice(*Duo.notice)
     rescue StandardError => e
       AnilWeb.log_once("online:draw:#{e.class}:#{e.message}", "online (dibujo): #{e.class}: #{e.message} (#{(e.backtrace || [])[0]})")
       dispose_sprites
     end
 
+    # Cartel arriba de la pantalla, sin cortar el juego. Si es por algo nuevo (id), además el «!» con su sonido.
+    def notice(id = nil, text = nil)
+      return if @notice&.text == text
+      @notice&.dispose
+      @notice = nil
+      return unless text
+      @notice = Notice.new(text)
+      return if @noticed == id
+      @noticed = id
+      $scene.spriteset&.addUserAnimation(Settings::EXCLAMATION_ANIMATION_ID, $game_player.x, $game_player.y, false, 2)
+    end
+
+    # Letra chica del juego, en blanco (el color se copia: guardar b.font.color y volver a ponerlo no sirve)
+    def small_font(bitmap, size)
+      f = bitmap.font
+      f.name = MessageConfig.pbGetSmallFontName if defined?(MessageConfig) && MessageConfig.respond_to?(:pbGetSmallFontName)
+      f.size = size
+      f.color = Color.new(255, 255, 255)
+    end
+
     def dispose_sprites
       @sprites.each_value(&:dispose)
       @sprites.clear
+      @notice&.dispose
+      @notice = nil
     end
 
     # Se llama cada tanto (con los ajustes de la sección 10) hasta que el juego definió sus clases
@@ -535,6 +570,30 @@ module AnilOnline
     end
   end
 
+  class Notice
+    LINE = 26
+    attr_reader :text
+
+    def initialize(text)
+      @text = text
+      lines = text.split("\n")
+      w, h = Graphics.width, LINE * lines.size + 8
+      @viewport = Viewport.new(0, 0, w, h)
+      @viewport.z = 99_000 # (debajo de los mensajes, los menús y el nombre del mapa)
+      @sprite = Sprite.new(@viewport)
+      b = @sprite.bitmap = Bitmap.new(w, h)
+      b.fill_rect(0, 0, w, h, Color.new(20, 24, 48, 200))
+      AnilOnline.small_font(b, 24)
+      lines.each_with_index { |l, i| b.draw_text(0, 4 + i * LINE, w, LINE, l, 1) }
+    end
+
+    def dispose
+      @sprite.bitmap.dispose
+      @sprite.dispose
+      @viewport.dispose
+    end
+  end
+
   class FigureSprite
     LABEL_W = 160
     LABEL_H = 22
@@ -643,8 +702,7 @@ module AnilOnline
       b = @label.bitmap
       b.clear
       return if text.empty?
-      b.font.name = MessageConfig.pbGetSmallFontName if defined?(MessageConfig) && MessageConfig.respond_to?(:pbGetSmallFontName)
-      b.font.size = 20
+      AnilOnline.small_font(b, 20)
       b.font.color = Color.new(20, 24, 48)
       [[-1, 0], [1, 0], [0, -1], [0, 1]].each { |dx, dy| b.draw_text(dx, dy, LABEL_W, LABEL_H, text, 1) }
       b.font.color = Color.new(255, 255, 255)
