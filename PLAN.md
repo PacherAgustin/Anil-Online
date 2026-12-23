@@ -37,9 +37,11 @@
 > **Estado (23-dic-2026)**: publicadas en `main` la versión base (`4a419a2`), la **O1** (sala y verse) con el teclado
 > (`bdf0823`), la **O2** (colisión e intercambios), la **O3** (traba de gimnasios), el arreglo de la traba al arrancar y la
 > **O4** (batallas dobles juntos; `24abbbf`, run 51225830911), la **O5** (pulido) con el arreglo de la traba jugando
-> (`f4cda99`, run 51238944023), el **puente** y la vuelta sola a la sala (`328f851`, run 51273411788), y el **enlace de la
-> invitación** con el **segundo lugar de encuentro** (`53dae77`). Con esta nota se publica que los entrenadores **esperen al
-> amigo que se ve en la pantalla**. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
+> (`f4cda99`, run 51238944023), el **puente** y la vuelta sola a la sala (`328f851`, run 51273411788), el **enlace de la
+> invitación** con el **segundo lugar de encuentro** (`53dae77`), que los entrenadores **esperen al amigo que se ve en la
+> pantalla** (`220891a`) y que los comunes **no vuelvan a parar al que ayudó** (`3b53a03`, run 51295890098). Con esta nota se
+> publica que al amigo se lo vea **subir escaleras de costado, saltar y surfear**. **Falta que prueben todo esto el usuario y
+> su amigo** (iPhone + Android o PC).
 > - **Traba jugando** (la página entera se congelaba de golpe, muy de vez en cuando; había que recargar), arreglada. No era
 >   del modo de a dos: apareció en las pruebas largas de combates, pero puede pasar jugando solo. Causa: Emscripten 4.0.8,
 >   `system/lib/pthread/proxying.c`, `emscripten_proxy_finish()`. El hilo del juego le pide algo a la página y espera (RetroArch
@@ -138,7 +140,9 @@
 >   Ruby lo lee con `$stdin.sysread`. Ojo: el motor usa WASI **p2** (`stream_read_impl`), no `fd_read` de preview1.
 >   De Ruby a la página: líneas `»o` del log, que la página no muestra.
 > - `web/compat/online.rb`: manda la posición y dibuja al otro con su acompañante y su nombre. Lo que llega del otro
->   se valida siempre.
+>   se valida siempre. Lo que viaja es la casilla; lo que el juego dibuja corrido de ella (las escaleras de costado del plugin
+>   «Marin Side Stairs», que son 748 en 38 mapas, los saltos y la montura al surfear) va en un campo al final del mensaje,
+>   solo cuando hace falta. Una página de una versión anterior lo ignora: por eso no cambió `PROTO`.
 > - Al compilar el motor en una sesión: hace falta wasm-opt nuevo (el de emsdk; el de Ubuntu 24.04 no conoce
 >   `--no-inline` y falla sin avisar) y un archivo de swap de ~20 GB para el enlace con LTO (pide ~14 GB). Varias
 >   bibliotecas vienen de sitios bloqueados: están con el mismo hash en tarballs.nixos.org y en los releases de
@@ -242,6 +246,7 @@
 >    y apretando botones, con cortes de conexión; y el camino de verdad: título, partida nueva, introducción, guardar, recargar
 >    y continuar, siempre con la sala conectada. La introducción no cuenta como partida abierta (`AnilOnline.in_game?`): sus
 >    mapas hacen de menú y los dos están parados en la misma casilla.
+>    Los 27 combates importantes de la historia (rivales, Atlas, Giovanni…), de a dos y con su guion, iguales en los dos juegos.
 >    Dos robots que siguen la historia juntos: del Bosque Verde a la Medalla Roca (Brock, cada uno el suyo), Ruta 3, Monte Moon,
 >    el rival y el puente de Ciudad Celeste, y la escena de Misty en la Ruta 21, sin correcciones ni errores.
 >

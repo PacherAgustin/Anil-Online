@@ -16,6 +16,7 @@
 #     si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida)
 #   P <mapa> <x> <y> <dirección> <gráfico> <tono> <ms por cuadro> <oculto> <actividad>
 #     <mapa> <x> <y> <dirección> <gráfico> <tono>                       lo mismo del Pokémon que sigue (o nada)
+#     <escalera>;<salto>;<montura>;<escalera>;<salto>                   cómo se los dibuja (o nada): ver AnilOnline#look
 #   M <nombre del mapa>
 #   T …                                                                 intercambio (online-trade.rb)
 #   D …                                                                 combate juntos (online-duo.rb)
@@ -121,8 +122,9 @@ module AnilOnline
       when "T" then Trade.receive(a)
       when "D" then Duo.receive(a)
       when "P"
-        place(:player, a[0, 9])
-        a.size >= 15 ? place(:follower, a[9, 6] + [a[6], "0", "0"]) : @figures.delete(:follower)
+        look = a.size == 10 || a.size == 16 ? a.pop.split(";") : []
+        place(:player, a[0, 9], look[0, 3])
+        a.size >= 15 ? place(:follower, a[9, 6] + [a[6], "0", "0"], look[3, 2]) : @figures.delete(:follower)
       end
     end
 
@@ -187,17 +189,47 @@ module AnilOnline
     end
 
     def body(c)
-      [c.map.map_id, c.x, c.y, c.direction, c.character_name, c.character_hue.to_i]
+      [c.map.map_id, c.x, row(c)[0], c.direction, c.character_name, c.character_hue.to_i]
+    end
+
+    # Fila en la que está un personaje, y cuántos píxeles más abajo se lo dibuja. En las escaleras de costado (Marin Side
+    # Stairs) el juego lo deja en la fila de la que salió y solo corre el dibujo, en línea recta desde la mitad de la primera
+    # casilla hasta la mitad de la última; recién ahí le cambia la fila (acá, en cuanto va a esa casilla).
+    def row(c)
+      return [c.y, 0] unless c.respond_to?(:on_stair?) && c.on_stair?
+      down = c.stair_end_y - c.stair_start_y
+      steps = (c.stair_end_x - c.stair_start_x).abs
+      done = (c.x - c.stair_start_x) * (c.stair_end_x <=> c.stair_start_x)
+      return [c.y, 0] if done <= 0
+      return [c.y + down, 0] if done >= steps
+      [c.y, down * Game_Map::TILE_HEIGHT * (2 * done - 1) / (2 * steps - 2)]
     end
 
     # Pokémon que sigue al jugador (Following Pokemon EX), si se ve
-    def follower_body
+    def follower
       return nil unless defined?(FollowingPkmn) && FollowingPkmn.respond_to?(:get_event) && FollowingPkmn.active?
       ev = FollowingPkmn.get_event
-      return nil if !ev || ev.transparent || ev.character_name.to_s.empty? || !ev.map
-      body(ev)
+      !ev || ev.transparent || ev.character_name.to_s.empty? || !ev.map ? nil : ev
     rescue StandardError
       nil
+    end
+
+    # Lo que se dibuja distinto de «en su casilla»: «escalera;salto;montura;escalera y salto del Pokémon que lo sigue». Va en
+    # un campo al final (las páginas de una versión anterior no lo miran), y solo cuando hay algo de eso.
+    def look(c, pet)
+      l = [row(c)[1], hop(c), mount, pet ? row(pet)[1] : 0, pet ? hop(pet) : 0]
+      l.all?(0) ? [] : [l.join(";")]
+    end
+
+    # Altura del salto que está dando (los escalones, subirse al agua…), en píxeles
+    def hop(c)
+      c.jumping? ? c.instance_variable_get(:@jump_peak).to_i : 0
+    end
+
+    # Va surfeando (o buceando): cuál de las monturas (FigureSprite::MOUNTS). Mientras se sube o se baja, ninguna.
+    def mount
+      return 0 if $game_temp.surf_base_coords
+      $PokemonGlobal.surfing ? 1 : $PokemonGlobal.diving ? 2 : 0
     end
 
     def send_state
@@ -205,8 +237,9 @@ module AnilOnline
       # Se vuelve a saludar cuando cambia algo: abrió otra partida, eligió el nombre o ganó una medalla
       return hello(true) if (@said.nil? || @n % 30 == 0) && me != @said
       c = $game_player
-      ms = ((c.instance_variable_get(:@move_time) || 0.25) * 1000).round
-      st = body(c) + [ms, c.transparent || c.opacity.to_i == 0 ? 1 : 0, activity] + (follower_body || [])
+      ms = ((c.instance_variable_get(c.jumping? ? :@jump_time : :@move_time) || 0.25) * 1000).round
+      pet = follower
+      st = body(c) + [ms, c.transparent || c.opacity.to_i == 0 ? 1 : 0, activity] + (pet ? body(pet) : []) + look(c, pet)
       now = AnilWeb.wall
       return if st == @last && now - @last_at < HEARTBEAT
       @last = st
@@ -223,7 +256,7 @@ module AnilOnline
       range.cover?(n) ? n : nil
     end
 
-    def place(key, a)
+    def place(key, a, look = nil)
       map = int(a[0], 1..999)
       x = int(a[1], -50..999)
       y = int(a[2], -50..999)
@@ -233,7 +266,8 @@ module AnilOnline
       ms = int(a[6], 20..2000) || 250
       return unless map && x && y && dir && dir.even?
       return if name.size > 80 || name =~ /\.\.|[\\:\0]|\A\//
-      (@figures[key] ||= Figure.new(key)).go(map, x, y, dir, name, hue, ms, a[7] == "1", int(a[8], 0..9) || 0)
+      rise, hop, mount = [-3200..3200, 0..200, 0..9].each_with_index.map { |r, i| int((look || [])[i], r) || 0 }
+      (@figures[key] ||= Figure.new(key)).go(map, x, y, rise, dir, name, hue, ms, a[7] == "1", int(a[8], 0..9) || 0, hop, mount)
     end
 
     # --- Choque: la casilla del otro jugador no se puede pisar -------------------------------------------------
@@ -461,10 +495,11 @@ module AnilOnline
 
   # Un personaje del otro teléfono: camina de casilla en casilla hacia donde está allá.
   class Figure
-    attr_reader :key, :map_id, :x, :y, :dir, :name, :hue, :hidden, :activity, :pattern
+    attr_reader :key, :map_id, :x, :y, :dir, :name, :hue, :hidden, :activity, :pattern, :mount
 
     MAX_WALK = 3 # casillas: si está más lejos, aparece directamente ahí
     GRACE = 0.09 # s sin pasos nuevos antes de quedarse quieto (para que no parpadee entre un paso y otro)
+    BOB = 1.5 # s que dura el vaivén de quien surfea (Game_Player::SURF_BOB_DURATION)
 
     def initialize(key)
       @key = key
@@ -474,23 +509,31 @@ module AnilOnline
       @still = 1.0
     end
 
-    def go(map, x, y, dir, name, hue, ms, hidden, activity)
+    def go(map, x, y, rise, dir, name, hue, ms, hidden, activity, hop, mount)
       @name = name
       @hue = hue
       @hidden = hidden
       @activity = activity
+      @mount = mount
       cross(map, x, y) if @map_id && map != @map_id
-      last = @queue.last || [@x, @y, @dir, 0]
-      if @map_id != map || (last[0] - x).abs + (last[1] - y).abs > MAX_WALK
-        @map_id = map
-        @queue.clear
-        @seg = nil
-        @x = @from_x = x
-        @y = @from_y = y
+      lx, ly, lrise, ldir, lhop = @queue.last || [@x, @y, @rise, @dir, @hop]
+      if @map_id != map || (lx - x).abs + (feet(ly, lrise) - feet(y, rise)).abs > MAX_WALK
+        put(map, x, y, rise)
         @dir = dir
-      elsif last[0] != x || last[1] != y || last[2] != dir
-        @queue << [x, y, dir, ms]
+        @hop = hop
+      elsif [lx, ly, lrise, ldir, lhop] != [x, y, rise, dir, hop]
+        @queue << [x, y, rise, dir, hop, ms]
       end
+    end
+
+    def put(map, x, y, rise)
+      @map_id = map
+      @queue.clear
+      @seg = nil
+      @x = x
+      @y = y
+      @rise = rise
+      @hop = 0
     end
 
     # Pasó caminando a un mapa vecino: la posición actual se traduce a las coordenadas del mapa nuevo
@@ -498,12 +541,7 @@ module AnilOnline
       return unless $map_factory && $map_factory.areConnected?(@map_id, map)
       px, py = (@queue.last || [@x, @y])
       dx, dy = $map_factory.getRelativePos(@map_id, px, py, map, x, y)
-      return if dx.abs + dy.abs > MAX_WALK || (dx == 0 && dy == 0)
-      @map_id = map
-      @queue.clear
-      @seg = nil
-      @x = @from_x = x - dx
-      @y = @from_y = y - dy
+      put(map, x - dx, y - dy, 0) unless dx.abs + dy.abs > MAX_WALK || (dx == 0 && dy == 0)
     end
 
     # Casilla en la que está allá (acá quizás todavía está llegando)
@@ -516,11 +554,25 @@ module AnilOnline
       @seg || @still < GRACE
     end
 
-    # Posición en casillas, con decimales mientras camina
+    # Fila en la que se lo dibuja (en una escalera de costado, entre dos)
+    def feet(y = @y, rise = @rise)
+      y + rise / Game_Map::TILE_HEIGHT.to_f
+    end
+
+    # Posición en casillas, con decimales mientras camina (una escalera de costado empieza y termina en la mitad de la casilla)
     def pos
-      return [@x, @y] unless @seg
+      return [@x, feet] unless @seg
       t = @seg_t.clamp(0.0, 1.0)
-      [@from_x + (@x - @from_x) * t, @from_y + (@y - @from_y) * t]
+      climbed = t
+      climbed = (2 * t - 1).clamp(0.0, 1.0) if @from_rise == 0 && @rise != 0
+      climbed = (2 * t).clamp(0.0, 1.0) if @from_rise != 0 && @rise == 0
+      [@from_x + (@x - @from_x) * t, @from_feet + (feet - @from_feet) * climbed]
+    end
+
+    # Cuánto más arriba se lo dibuja: el salto que está dando, menos el vaivén de la montura (píxeles)
+    def lift
+      return @mount > 0 && @pattern >= 2 ? -2 : 0 if !@seg || @hop == 0
+      (@hop * (1 - 4 * (@seg_t.clamp(0.0, 1.0) - 0.5)**2)).round
     end
 
     def update(dt)
@@ -528,14 +580,18 @@ module AnilOnline
       20.times do
         unless @seg
           break if @queue.empty?
-          x, y, dir, ms = @queue.shift
-          @dir = dir
-          next if x == @x && y == @y
+          x, y, rise, @dir, hop, ms = @queue.shift
+          jumps = hop > 0 && hop != @hop # (también en el lugar)
+          @hop = hop
+          next if x == @x && y == @y && rise == @rise && !jumps
+          steps = (x - @x).abs + (rise == @rise ? (y - @y).abs : 0) # (en una escalera, cada casilla es un paso)
           @from_x = @x
-          @from_y = @y
+          @from_feet = feet
+          @from_rise = @rise
           @x = x
           @y = y
-          @seg = [ms / 1000.0, (x - @from_x).abs + (y - @from_y).abs].inject(:*)
+          @rise = rise
+          @seg = ms / 1000.0 * [steps, 1].max
           @seg_ms = ms
           @seg_t = 0.0
         end
@@ -556,7 +612,10 @@ module AnilOnline
     end
 
     def animate(dt)
-      if moving? || @key == :follower # (el Pokémon que sigue se mueve siempre en el lugar, como en el juego)
+      if @mount > 0
+        @anim = (@anim + dt) % BOB
+        @pattern = (@anim * 4 / BOB).to_i
+      elsif moving? || @key == :follower # (el Pokémon que sigue se mueve siempre en el lugar, como en el juego)
         step = moving? ? (@seg_ms || 250) / 2000.0 : 0.125
         @anim += dt
         while @anim >= step
@@ -598,9 +657,11 @@ module AnilOnline
     LABEL_W = 160
     LABEL_H = 22
     ACTIVITY = { MENU => " (menú)", BATTLE => " (combate)", TRADING => " (intercambio)" }
+    MOUNTS = { 1 => "base_surf", 2 => "base_dive" }
 
     def initialize(viewport, fig)
       @fig = fig
+      @viewport = viewport
       @sprite = Sprite.new(viewport)
       @sprite.zoom_x = TilemapRenderer::ZOOM_X
       @sprite.zoom_y = TilemapRenderer::ZOOM_Y
@@ -621,6 +682,7 @@ module AnilOnline
       @anim&.dispose
       @bush = @anim = nil
       @sprite.dispose
+      drop_mount
       return unless @label
       @label.bitmap.dispose
       @label.dispose
@@ -648,12 +710,32 @@ module AnilOnline
       @sprite.oy = @name =~ /offset/i ? @ch - 16 : @ch
     end
 
+    def load_mount
+      return if @mount == @fig.mount
+      drop_mount
+      @mount = @fig.mount
+      path = "Graphics/Characters/#{MOUNTS[@mount]}"
+      return unless MOUNTS[@mount] && pbResolveBitmap(path)
+      @mount_anim = AnimatedBitmap.new(path)
+      @mount_sprite = Sprite.new(@viewport)
+      @mount_sprite.zoom_x = @sprite.zoom_x
+      @mount_sprite.zoom_y = @sprite.zoom_y
+    end
+
+    def drop_mount
+      @mount_sprite&.dispose
+      @mount_anim&.dispose
+      @mount_sprite = @mount_anim = nil
+    end
+
     def update
       load_graphic
+      load_mount
       map = $map_factory.maps.find { |m| m.map_id == @fig.map_id }
       show = map && @anim && !@fig.hidden
       @sprite.visible = show ? true : false
       @label.visible = @sprite.visible if @label
+      @mount_sprite.visible = @sprite.visible if @mount_sprite
       return unless show
       @anim.update
       bitmap = bush_bitmap(map) || @anim.bitmap
@@ -666,9 +748,25 @@ module AnilOnline
       sy = ((y * Game_Map::REAL_RES_Y - map.display_y) / Game_Map::Y_SUBPIXELS.to_f).round + th
       @sprite.z = sy + (@ch > th ? th - 1 : 0)
       @sprite.x = zoomed(sx, Graphics.width, TilemapRenderer::ZOOM_X)
-      @sprite.y = zoomed(sy, Graphics.height, TilemapRenderer::ZOOM_Y)
+      @sprite.y = zoomed(sy - @fig.lift, Graphics.height, TilemapRenderer::ZOOM_Y)
       pbDayNightTint(@sprite)
+      update_mount(sy) if @mount_sprite
       update_label if @label
+    end
+
+    # La montura, debajo de quien surfea (como Sprite_SurfBase, que solo dibuja la del jugador)
+    def update_mount(sy)
+      b = @mount_anim.bitmap
+      w = b.width / 4
+      h = b.height / 4
+      @mount_sprite.bitmap = b unless @mount_sprite.bitmap.equal?(b)
+      @mount_sprite.src_rect.set(Graphics.frame_count / 60 % 4 * w, (@fig.dir - 2) / 2 * h, w, h)
+      @mount_sprite.ox = w / 2
+      @mount_sprite.oy = h - 16
+      @mount_sprite.x = @sprite.x
+      @mount_sprite.y = @sprite.y
+      @mount_sprite.z = sy + (h > Game_Map::TILE_HEIGHT ? Game_Map::TILE_HEIGHT - 1 : 0) - 1
+      pbDayNightTint(@mount_sprite)
     end
 
     # En el pasto se tapan los pies igual que los del jugador (mismo recorte que Sprite_Character)
