@@ -319,18 +319,23 @@ module AnilOnline
       end
 
       # El modo aleatorio cambia a cualquier Pokémon que se crea: acá se quiere justo el que se pide
+      # (y sin anotarlo en la Pokédex, que el juego lo hace con algunos al crearlos)
       def as_told
         random = defined?(RandomizedChallenge) && RandomizedChallenge.enabled?
         RandomizedChallenge.pause if random
+        dex = $player.pokedex
+        $player.instance_variable_set(:@pokedex, @no_dex ||= Player::Pokedex.new)
         yield
       ensure
+        $player.instance_variable_set(:@pokedex, dex) if dex
         RandomizedChallenge.resume if random
       end
 
-      def pokemon(pk)
+      # (theirs: lo de `own`, si ya se sabe)
+      def pokemon(pk, theirs = nil)
         settle(pk)
         h = vars(pk, nil, POKEMON_NOT)
-        h[:own] = own(pk)
+        h[:own] = theirs || own(pk)
         o = pk.owner
         h[:owner] = [o.id, o.name, o.gender, o.language]
         h[:moves] = pk.moves.map { |m| [m.id, m.pp, m.ppup] }

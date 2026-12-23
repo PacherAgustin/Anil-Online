@@ -23,7 +23,9 @@ const ACTIONS = {
   s: ["Tecla S: Volar, Poké Ball en combate", "l3"],
   d: ["Tecla D: Radar, objetos clave", "r3"],
   w: ["Tecla W: repelente", "r"],
+  // (y lo que hace la página, sin pasar por el juego)
   chat: ["Abrir el chat", ""],
+  watch: ["Mirar el combate de tu amigo", ""],
 };
 
 // Las teclas de siempre: las de Pokémon Añil en PC (las que trae mkxp-z para juegos de RPG Maker XP; en Añil nadie las cambió)
@@ -48,7 +50,8 @@ const KEYS = {
   KeyS: "s",
   KeyD: "d",
   KeyW: "w",
-  KeyT: "chat", // (no es de Añil)
+  KeyT: "chat", // (estas dos no son de Añil)
+  KeyV: "watch",
 };
 
 // Los botones del mando: b<número> o a<eje><lado>, numerados como en https://w3c.github.io/gamepad/#remapping. Son los que ya
@@ -121,8 +124,8 @@ for (const [kind, { store, first }] of Object.entries(KINDS)) {
 export const actionOf = (kind, source) => (Object.hasOwn(maps[kind], source) ? maps[kind][source] : null);
 
 /** Aprieta los botones de cada acción. `press` y `release` llegan una vez por botón aunque lo aprieten a la vez dos teclas, o
- *  una tecla y el mando. */
-export function makePresser({ press, release, chat }) {
+ *  una tecla y el mando. `page`: las acciones que no son botones del juego. */
+export function makePresser({ press, release, page }) {
   const held = new Map(); // tecla o botón → botones del motor que apretó
   const count = new Map(); // botón del motor → cuántos lo aprietan
   const up = (source) => {
@@ -139,7 +142,7 @@ export function makePresser({ press, release, chat }) {
   return {
     down(source, action) {
       if (held.has(source)) return;
-      if (action === "chat") return chat();
+      if (Object.hasOwn(page, action)) return page[action]();
       const buttons = ACTIONS[action][1].split(" ");
       held.set(source, buttons);
       for (const b of buttons) {

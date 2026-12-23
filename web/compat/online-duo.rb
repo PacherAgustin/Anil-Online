@@ -61,11 +61,15 @@ module AnilOnline
         chunks = Code.pack(data).scan(/.{1,#{PART}}/m)
         n = @sent.size + 1
         @sent << chunks.each_with_index.map { |c, i| [n, i, chunks.size, c] }
-        @sent.last.each { |line| Duo.tell("x", @id, *line) }
+        @sent.last.each { |line| tell("x", *line) }
       end
 
       def resend(from)
-        (@sent[from..-1] || []).each { |lines| lines.each { |line| Duo.tell("x", @id, *line) } }
+        (@sent[from..-1] || []).each { |lines| lines.each { |line| tell("x", *line) } }
+      end
+
+      def tell(kind, *rest)
+        Duo.tell(kind, @id, *rest)
       end
 
       def receive(n, i, of, text)
@@ -95,7 +99,7 @@ module AnilOnline
       def leave
         return if @over
         @over = :left
-        Duo.tell("bye", @id)
+        tell("bye")
       end
     end
 

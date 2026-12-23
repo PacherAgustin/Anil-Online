@@ -5,13 +5,15 @@
 # Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
 # Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb).
 # Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb) y combates amistosos (online-duel.rb).
-# Y además: regalarse objetos y dinero (online-gift.rb) y verse en el mapa de la región (online-map.rb).
+# Y además: regalarse objetos y dinero (online-gift.rb), verse en el mapa de la región (online-map.rb) y mirar en vivo el
+# combate del otro (online-watch.rb).
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
 #     "\n" si no hay nada nuevo. "L\t…" las escribe la página de este teléfono; "R\t…" vienen del otro jugador (no
 #     son de confianza: se revisa cada dato antes de usarlo).
-#   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador) y "»e …" (respuesta de medición).
+#   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición) y "»w …"
+#     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando).
 # Mensajes entre jugadores (campos separados por tabulador):
 #   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador>
 #     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida)
@@ -22,6 +24,7 @@
 #   T …                                                                 intercambio (online-trade.rb)
 #   G …                                                                 regalo (online-gift.rb)
 #   D …                                                                 combate juntos (online-duo.rb) o amistoso (online-duel.rb)
+#   W …                                                                 mirar el combate del otro (online-watch.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
   PROTO = 5 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
@@ -29,7 +32,7 @@ module AnilOnline
   HEARTBEAT = 2.0 # s: cada cuánto se repite la posición aunque no cambie
   IDLE_EVERY = 15 # sin conexión, el buzón se mira cada tantos cuadros
   PUSH_THROUGH = 1.5 # s empujando al otro jugador para poder pasar (si tapa un pasillo, nadie queda encerrado)
-  FREE, MENU, BATTLE, BUSY, TRADING = 0, 1, 2, 3, 4 # actividad
+  FREE, MENU, BATTLE, BUSY, TRADING, WATCHING = 0, 1, 2, 3, 4, 5 # actividad
   RICHER = [2, 2, 2, 1.5].freeze # cuánto más pagan los entrenadores, según las medallas (después, lo último)
 
   @on = false
@@ -64,6 +67,7 @@ module AnilOnline
     def tick
       return if @off
       @n += 1
+      Watch.tick
       return if !@on && @n % IDLE_EVERY != 1
       receive
       send_state if @on
@@ -99,6 +103,7 @@ module AnilOnline
     def local(kind, a)
       case kind
       when "E" then out("e", a[0])
+      when "W" then Watch.clicked
       when "C"
         @on = a[0] == "1"
         @session += 1
@@ -123,10 +128,12 @@ module AnilOnline
         Trade.repeat_pending
         Gift.repeat_pending
         Duo.greeted
+        Watch.greeted
         Gyms.remember if in_game?
       when "T" then Trade.receive(a)
       when "G" then Gift.receive(a)
       when "D" then Duo.receive(a)
+      when "W" then Watch.receive(a)
       when "P"
         look = a.size == 10 || a.size == 16 ? a.pop.split(";") : []
         place(:player, a[0, 9], look[0, 3])
@@ -139,6 +146,7 @@ module AnilOnline
       @figures.clear
       @last = nil
       @last_map = nil
+      Watch.forget
       dispose_sprites
     end
 
@@ -184,6 +192,7 @@ module AnilOnline
 
     def activity
       return FREE unless $game_temp
+      return WATCHING if Watch.view
       return BATTLE if $game_temp.in_battle
       return @doing if @doing
       return MENU if $game_temp.in_menu
@@ -321,8 +330,8 @@ module AnilOnline
       log("le hablé al otro jugador#{act == FREE ? '' : " (ocupado: #{act})"}")
       case act
       when MENU then return say("#{name} está en el menú.")
-      when BATTLE then return say("¡#{name} está en un combate!")
-      when BUSY, TRADING then return say("#{name} no puede atenderte ahora.")
+      when BATTLE then return Watch.offer
+      when BUSY, TRADING, WATCHING then return say("#{name} no puede atenderte ahora.")
       end
       case pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Regalar algo", "Combate amistoso", "Nada"], 4)
       when 0 then Trade.invite
@@ -405,6 +414,7 @@ module AnilOnline
       Gift.on_map
       Duel.on_map
       Duo.on_map
+      Watch.on_map
     rescue StandardError => e
       trouble("mapa", e)
     end
@@ -446,7 +456,7 @@ module AnilOnline
         spr = (@sprites[key] ||= FigureSprite.new(Spriteset_Map.viewport, fig))
         spr.update
       end
-      notice(*Duo.notice)
+      notice(*(Duo.notice || Watch.notice))
     rescue StandardError => e
       AnilWeb.log_once("online:draw:#{e.class}:#{e.message}", "online (dibujo): #{e.class}: #{e.message} (#{(e.backtrace || [])[0]})")
       dispose_sprites
@@ -512,6 +522,7 @@ module AnilOnline
       MapPin.install
       Duo.install
       Duel.install
+      Watch.install
       log("listo para mostrar al otro jugador (juego #{game_version})")
     end
   end
@@ -724,12 +735,13 @@ module AnilOnline
     LINE = 26
     attr_reader :text
 
-    def initialize(text)
+    # (z: debajo de los mensajes, los menús y el nombre del mapa)
+    def initialize(text, z = 99_000)
       @text = text
       lines = text.split("\n")
       w, h = Graphics.width, LINE * lines.size + 8
       @viewport = Viewport.new(0, 0, w, h)
-      @viewport.z = 99_000 # (debajo de los mensajes, los menús y el nombre del mapa)
+      @viewport.z = z
       @sprite = Sprite.new(@viewport)
       b = @sprite.bitmap = Bitmap.new(w, h)
       b.fill_rect(0, 0, w, h, Color.new(20, 24, 48, 200))
@@ -747,7 +759,7 @@ module AnilOnline
   class FigureSprite
     LABEL_W = 160
     LABEL_H = 22
-    ACTIVITY = { MENU => " (menú)", BATTLE => " (combate)", TRADING => " (intercambio)" }
+    ACTIVITY = { MENU => " (menú)", BATTLE => " (combate)", TRADING => " (intercambio)", WATCHING => " (mirando)" }
     MOUNTS = { 1 => "base_surf", 2 => "base_dive" }
 
     def initialize(viewport, fig)

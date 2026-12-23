@@ -68,7 +68,8 @@ window.__onlineMeasure = async (on, n = 20, every = 150, wait = 5000) => {
   return echoes.slice(from).map(Math.round);
 };
 
-// "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»n …": dónde está el buzón.
+// "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»w …": qué hacer con el botón 👁. "»n …": dónde
+// está el buzón.
 export function onlineLine(kind, text, getMemory) {
   if (kind === "o") {
     if (text.startsWith("H\t")) {
@@ -84,6 +85,7 @@ export function onlineLine(kind, text, getMemory) {
     if (echoes.length === 1) log(`canal con el juego: primera respuesta a los ${ms.toFixed(0)} ms (con el arranque)`);
     return;
   }
+  if (kind === "w") return watchable(Number(text));
   const [addr, size] = text.split(" ").map(Number);
   try {
     mailbox = new Mailbox(getMemory(), addr, size);
@@ -96,6 +98,15 @@ export function onlineLine(kind, text, getMemory) {
 }
 
 setInterval(() => mailbox?.pending.length && mailbox.flush(), 50);
+
+// El botón 👁, para mirar en vivo el combate del amigo (online-watch.rb): se ve mientras hay uno (1), o mientras se lo mira (2)
+function watchable(state) {
+  const b = $("watchbtn");
+  b.hidden = !state;
+  b.classList.toggle("on", state === 2);
+  b.ariaLabel = state === 2 ? "Dejar de mirar" : "Mirar el combate de tu amigo";
+}
+export const watchFriend = () => !$("watchbtn").hidden && mailbox?.send("L\tW");
 
 function tellGame() {
   if (!mailbox || engineOn === last.connected) return;
@@ -211,6 +222,7 @@ export function setupOnline(params) {
   };
   $("emuroom").onclick = open;
   $("roomchip").onclick = open;
+  $("watchbtn").onclick = watchFriend;
   $("roomclose").onclick = close;
   panel.addEventListener("click", (e) => e.target === panel && close());
   // Con el teléfono acostado la ayuda queda debajo de los botones: al abrirla se desliza hasta ella

@@ -23,7 +23,8 @@ import gymsRb from "../compat/online-gyms.rb?raw";
 import stateRb from "../compat/online-state.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
 import duelRb from "../compat/online-duel.rb?raw";
-import { setupOnline, onlineLine, openChat } from "./online-ui.js";
+import watchRb from "../compat/online-watch.rb?raw";
+import { setupOnline, onlineLine, openChat, watchFriend } from "./online-ui.js";
 import { tone } from "./tone.js";
 import { setupKeyboard } from "./keyboard.js";
 import { setupGamepad } from "./gamepad.js";
@@ -52,7 +53,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, stateRb, duoRb, duelRb].join("\n"), LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, stateRb, duoRb, duelRb, watchRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -418,13 +419,13 @@ let scriptCount = 0;
 let lastEngineAt = Date.now();
 function quietLine(t) {
   lastEngineAt = Date.now();
-  const m = /\[anil-web\] »([sfpneo]) (.*)$/.exec(t);
+  const m = /\[anil-web\] »([sfpneow]) (.*)$/.exec(t);
   if (!m) return false;
   if (m[1] === "p") {
     showFps(m[2]);
     return true;
   }
-  if ("neo".includes(m[1])) {
+  if ("neow".includes(m[1])) {
     onlineLine(m[1], m[2], () => sharedMemory);
     return true;
   }
@@ -1069,7 +1070,7 @@ async function main() {
     try {
       const before = engineLines;
       // (antes de iniciar: así ve las teclas físicas antes que el motor)
-      presser = makePresser({ press: (b) => nostalgist.pressDown(b), release: (b) => nostalgist.pressUp(b), chat: openChat });
+      presser = makePresser({ press: (b) => nostalgist.pressDown(b), release: (b) => nostalgist.pressUp(b), page: { chat: openChat, watch: watchFriend } });
       setupKeyboard({ actionOf: (code) => actionOf("keys", code), presser, busy });
       await nostalgist.start();
       phase("jugando");
