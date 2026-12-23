@@ -5,7 +5,8 @@ import { getBuildInfo, short } from "./build-info.js";
 import { installLog, openLog } from "./log.js";
 import { restoreSaves, startSaveSync } from "./save-sync.js";
 import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
-import { listSaveFiles, readBackup, applyBackup, takePendingImport, buildBackup, shareOrDownload, rememberBackup, lastBackup, previousBackup, savePendingImport } from "./backup.js";
+import { listSaveFiles, readBackup, applyBackup, takePendingImport, buildBackup, rememberBackup, lastBackup, previousBackup, savePendingImport } from "./backup.js";
+import { shareOrDownload } from "./share.js";
 import { isStandalone, IS_APPLE, DEVICE } from "./app-mode.js";
 import { ONLINE_DIR, onlineKey, onlineRoot } from "./online.js";
 import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
@@ -91,7 +92,7 @@ function fail(msg, err) {
 }
 
 // Menú «Emulador» (pedido del usuario): arriba a la izquierda, donde estaba la ✕, con los FPS al lado. Adentro:
-// «📋 Log» (el panel de siempre, con «Copiar log»), la versión, «🏠 Ir al menú principal» y «Cerrar» (o tocar afuera
+// «📋 Log» (el panel de siempre, con «Copiar log» y «📤 Mandar log»), la versión, «🏠 Ir al menú principal» y «Cerrar» (o tocar afuera
 // del cuadro). Mientras se juega no se ve nada más: sin el cartel «ONLINE» ni el botón «Log». Los FPS ya no abren
 // nada al mantenerlos apretados. Con un error de carga el log también se abre desde «📋 Ver el log» o el aviso.
 $("logopen").onclick = openLog;
@@ -460,7 +461,7 @@ function onGameEnd(t) {
   loadT0 = 0;
   notice(
     error
-      ? "El juego se cerró por un error (el mensaje está arriba).\nMandame el log: «📋 Log» → «Copiar log»."
+      ? "El juego se cerró por un error (el mensaje está arriba).\nMandame el log: «📋 Log» → «📤 Mandar log»."
       : "El juego se cerró.",
     [
       { label: "📋 Log", onClick: openLog },

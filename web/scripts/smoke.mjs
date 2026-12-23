@@ -3,6 +3,7 @@
 // dibuje la pantalla del juego de prueba. Imprime el log completo para depurar sin el iPhone.
 // Uso: node scripts/smoke.mjs dist [juego-para-subir.zip]   (requiere el paquete "playwright" y sus navegadores)
 // Con el .zip, prueba también "Elegir el .zip del juego" (descompresión a OPFS y arranque desde la carpeta).
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { execFileSync } from "node:child_process";
@@ -325,6 +326,24 @@ async function bigSession(context, t0) {
   }
 }
 
+// «📋 Log» → «📤 Mandar log» en una página recién recargada: baja un archivo de texto que empieza con el final de la
+// sesión anterior (la que estaba jugando) y sigue con esta.
+async function sentLog(page) {
+  try {
+    await page.evaluate(() => document.getElementById("emulog").click());
+    const [d] = await Promise.all([page.waitForEvent("download", { timeout: 15000 }), page.click("#logsend")]);
+    const path = join(tmpdir(), "log-" + d.suggestedFilename());
+    await d.saveAs(path);
+    await page.click("#logclose");
+    const [before, now] = readFileSync(path, "utf8").split("=== Esta sesión ===");
+    const name = /^anil-log-(compu|iphone|android)-\d{4}-\d\d-\d\d-\d{4}\.txt$/.test(d.suggestedFilename());
+    const ok = name && before.startsWith("=== Final de la sesión anterior ===") && /\[juego\] Arranques: \d/.test(before) && /Variante: /.test(now || "");
+    return `${ok ? "✅" : "❌"} «📤 Mandar log» después de recargar: ${d.suggestedFilename()} · sesión anterior ${before.split("\n").length} líneas, esta ${(now || "").split("\n").length}`;
+  } catch (e) {
+    return "❌ «📤 Mandar log»: " + String(e.message || e).split("\n")[0];
+  }
+}
+
 // La app de la pantalla de inicio en un navegador "limpio" (su almacenamiento empieza vacío, como en el iPhone):
 // el Inicio no muestra la guía, el menú del juego ofrece «📥 Traer mis partidas de Safari» y, con el respaldo
 // hecho después del 1er arranque, el juego tiene que decir "Arranques: 2".
@@ -411,6 +430,7 @@ async function appSession(context, query, t0, upload, backupPath) {
       const b2 = await waitBoots(from2);
       checks.push(`${panel && exported && m1.startsWith("✅") && undo1 && b2 === "2" ? "✅" : "❌"} partidas: exportar e importar un .zip antes de jugar (botón ${panel ? "sí" : "no"} · exportado ${exported ? d.suggestedFilename() : "MAL"} · importado «${m1}» · ↩ ${undo1 ? "sí" : "no"} · Arranques: ${b2})`);
       await openPanel();
+      checks.push(await sentLog(page));
       const m2 = await imported("#saveimportfile", (sel) => page.setInputFiles(sel, backupPath));
       const m3 = await imported("#saveundo", (sel) => page.click(sel));
       from2 = logs.length;

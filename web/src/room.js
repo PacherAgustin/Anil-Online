@@ -23,6 +23,7 @@ const DIRECT_AGAIN = 4000; // lo mismo, cuando la vez anterior ya hizo falta
 const MEET_AFTER = 15000; // solo este tiempo → se lo busca también en los servidores del puente
 const ICE = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }] };
 const MAX_LINE = 8192;
+const NOTE_EVERY = 30; // cada cuántas mediciones de la demora (un minuto) se anota cómo viene
 
 export function newCode() {
   const r = crypto.getRandomValues(new Uint8Array(CODE_LENGTH));
@@ -67,6 +68,7 @@ export class Room {
     this.conn = null;
     this.connected = false;
     this.pingMs = null;
+    this.pings = [];
     this.message = "";
     this.retryAt = 0;
     this.meeting = null; // el otro lugar donde encontrarse
@@ -267,6 +269,16 @@ export class Room {
     }
   }
 
+  // En el log, cómo viene la demora (para entender después qué pasó)
+  note(ms) {
+    this.pings.push(ms);
+    if (this.pings.length < NOTE_EVERY) return;
+    const sorted = this.pings.sort((a, b) => a - b);
+    this.pings = [];
+    const route = this.conn instanceof Bridge ? ` · ${this.conn.route()}` : "";
+    this.log(`demora: ${sorted[NOTE_EVERY >> 1]} ms, la mayor ${sorted.at(-1)} ms${route}`);
+  }
+
   receive(d) {
     if (typeof d !== "string" || d.length > MAX_LINE) return;
     this.seenAt = Date.now();
@@ -278,6 +290,7 @@ export class Room {
       const ms = performance.now() - Number(rest);
       if (ms >= 0 && ms < 60000) {
         this.pingMs = Math.round(ms);
+        this.note(this.pingMs);
         this.emit();
       }
     } else if (kind === "F") {

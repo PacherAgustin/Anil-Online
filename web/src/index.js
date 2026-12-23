@@ -1,7 +1,8 @@
 import "./common.css";
 import { getBuildInfo, short } from "./build-info.js";
 import { isStandalone, IS_APPLE, BROWSER } from "./app-mode.js";
-import { buildBackup, shareOrDownload, rememberBackup } from "./backup.js";
+import { buildBackup, rememberBackup } from "./backup.js";
+import { shareOrDownload } from "./share.js";
 import { APP_LABEL } from "./version.js";
 import { invitedTo, FRIEND_CODE, ACTIVE_ROOM } from "./online.js";
 

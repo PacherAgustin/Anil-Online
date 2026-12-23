@@ -156,7 +156,8 @@ async function log(page) {
     document.getElementById("logrefresh").click();
     return document.getElementById("logtext").value;
   });
-  return text.split("\n").filter((l) => /\[online\]|ERROR|❌|promesa rechazada/.test(l) && !/\[ERROR\] \[|libretro ERROR/.test(l));
+  const now = text.split("=== Esta sesión ===").pop();
+  return now.split("\n").filter((l) => /\[online\]|ERROR|❌|promesa rechazada/.test(l) && !/\[ERROR\] \[|libretro ERROR/.test(l));
 }
 
 const server = await servir(dist, Number(PUERTO));

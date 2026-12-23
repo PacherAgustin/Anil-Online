@@ -7,6 +7,7 @@
 // la página y lo aplica antes de abrir el motor.
 import { ZipWriter, ZipReader, BlobWriter, BlobReader, Uint8ArrayWriter } from "@zip.js/zip.js";
 import { onlineKey, onlineRoot } from "./online.js";
+import { fileStamp } from "./share.js";
 
 const SAVES = "saves";
 const PENDING = "importar-pendiente.zip";
@@ -15,12 +16,8 @@ const MANIFEST = "anil-respaldo.json";
 const LAST_KEY = onlineKey("anil-ultimo-respaldo");
 const ZIP_OPTS = { useWebWorkers: false };
 
-const pad = (n) => String(n).padStart(2, "0");
-
 // anil-partida-2026-12-18-2030.zip (hora local)
-export function backupName(d = new Date()) {
-  return `anil-partida-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.zip`;
-}
+export const backupName = (d) => `anil-partida-${fileStamp(d)}.zip`;
 
 // Las rutas (saves/…, importar-pendiente.zip…) son relativas a la carpeta online/ de OPFS (ver online.js).
 async function opfsRoot() {
@@ -63,28 +60,6 @@ export async function buildBackup(gameTitle = "") {
   for (const s of saves) await zw.add(s.path, new BlobReader(s.file), { lastModDate: new Date(s.file.lastModified || now) });
   const blob = await zw.close();
   return { file: new File([blob], name, { type: "application/zip" }), count: saves.length, bytes: saves.reduce((t, s) => t + s.file.size, 0) };
-}
-
-// Hoja de compartir de iOS; si el navegador no puede compartir archivos, se descarga.
-// Devuelve "share" | "download" | "cancel". Lanza NotAllowedError si se perdió el "toque" del usuario
-// (Safari exige que share() se llame enseguida después del toque).
-export async function shareOrDownload(file) {
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: file.name });
-      return "share";
-    } catch (e) {
-      if (e.name === "AbortError") return "cancel";
-      throw e;
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const a = Object.assign(document.createElement("a"), { href: url, download: file.name });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  return "download";
 }
 
 export function rememberBackup(info) {

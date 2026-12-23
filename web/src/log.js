@@ -1,15 +1,23 @@
 // Log visible en pantalla (en el iPhone no hay consola de desarrollador).
 //
 // - Se guarda siempre el principio (el arranque, lo más útil) y el final; si una sesión larga
-//   junta demasiadas líneas, se descartan las del medio.
+//   junta demasiadas líneas, se descartan las del medio, menos las que ayudan a entender un problema.
+// - El final queda anotado en el navegador: si la página se recarga o el teléfono la cierra, el log
+//   siguiente empieza con lo último que pasó en la sesión anterior.
 // - Las líneas del motor que se repiten igualitas (p. ej. RetroArch probando una docena de
 //   contextos de OpenGL) se muestran 2 veces y después solo se cuentan. La salida del juego
 //   ("[mkxp-z stdout]") y nuestras propias líneas no se ocultan nunca.
 // - El panel muestra una FOTO del log al abrirlo: no se actualiza solo, porque reemplazar el texto
 //   cada pocos segundos borraba la selección del usuario y no lo dejaba copiar.
+import { onlineKey } from "./online.js";
+import { shareOrDownload, fileStamp } from "./share.js";
+
 const HEAD_MAX = 400;
 const TAIL_MAX = 1600;
+const KEPT_MAX = 1200;
+const IMPORTANT = /\[online\]|online: |⚠️|❌|ERROR|WARN|msgbox|Fase:|cortada/;
 const head = [];
+const kept = []; // las importantes de las descartadas
 const tail = [];
 let droppedMiddle = 0;
 let total = 0; // líneas agregadas en total (para mostrar "+N nuevas")
@@ -37,8 +45,35 @@ function push(line) {
   if (head.length < HEAD_MAX) return head.push(line);
   tail.push(line);
   if (tail.length > TAIL_MAX) {
-    tail.shift();
-    droppedMiddle++;
+    const old = tail.shift();
+    if (kept.length < KEPT_MAX && IMPORTANT.test(old)) kept.push(old);
+    else droppedMiddle++;
+  }
+}
+
+// --- El final de la sesión anterior ---
+const LAST_LOG = onlineKey("log-anterior");
+const LAST_LINES = 300;
+const LAST_CHARS = 60000;
+let before = "";
+let savedAt = 0;
+
+function readLast() {
+  try {
+    before = localStorage.getItem(LAST_LOG) || "";
+  } catch {
+    /* sin localStorage */
+  }
+}
+
+function saveLast() {
+  if (savedAt === total) return;
+  savedAt = total;
+  const text = [...head, ...tail].slice(-LAST_LINES).join("\n").slice(-LAST_CHARS);
+  try {
+    localStorage.setItem(LAST_LOG, `${new Date().toISOString().slice(0, 10)}\n${text}`);
+  } catch {
+    /* sin lugar: no se guarda */
   }
 }
 
@@ -70,8 +105,10 @@ export function addLog(level, ...args) {
 }
 
 export function getLog() {
-  const out = head.slice();
-  if (droppedMiddle) out.push(`(… ${droppedMiddle} líneas del medio descartadas para que el log no sea enorme …)`);
+  const out = before ? ["=== Final de la sesión anterior ===", before, `=== Esta sesión === ${new Date().toISOString().slice(0, 10)}`] : [];
+  out.push(...head);
+  if (droppedMiddle) out.push(`(… ${droppedMiddle} líneas del medio descartadas para que el log no sea enorme${kept.length ? "; quedan las importantes" : ""} …)`);
+  if (kept.length) out.push(...kept, "(… desde acá, completo …)");
   out.push(...tail);
   if (hiddenRepeats) out.push(repeatsLine(hiddenRepeats));
   return out.join("\n");
@@ -91,11 +128,12 @@ function showSnapshot() {
   return text;
 }
 
-let flashTimer = 0;
-function flash(msg, ms = 4000) {
-  copyBtn.textContent = msg;
-  clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => (copyBtn.textContent = "Copiar log"), ms);
+const flashing = new Map();
+function flash(btn, msg, ms = 4000) {
+  const { text, timer } = flashing.get(btn) || { text: btn.textContent };
+  clearTimeout(timer);
+  btn.textContent = msg;
+  flashing.set(btn, { text, timer: setTimeout(() => (btn.textContent = text), ms) });
 }
 
 // Método viejo (textarea oculto + execCommand): es sincrónico y en Safari de iOS anda dentro del toque.
@@ -122,17 +160,30 @@ async function copyLog() {
   const text = showSnapshot(); // lo que se ve en el panel = lo que se copia
   const lines = text.split("\n").length;
   const okMsg = `✅ Copiado (${lines} líneas)`;
-  if (legacyCopy(text)) return flash(okMsg);
+  if (legacyCopy(text)) return flash(copyBtn, okMsg);
   try {
     await navigator.clipboard.writeText(text);
-    return flash(okMsg);
+    return flash(copyBtn, okMsg);
   } catch (e) {
     console.warn("No se pudo copiar el log automáticamente:", e?.message || e);
   }
   // Último recurso: dejar todo el texto seleccionado para copiarlo a mano.
   ta.focus();
   ta.setSelectionRange(0, text.length);
-  flash("Mantené apretado el texto → Copiar", 8000);
+  flash(copyBtn, "Mantené apretado el texto → Copiar", 8000);
+}
+
+// Como archivo de texto: entero es demasiado largo para un mensaje de WhatsApp
+async function sendLog(e) {
+  const btn = e.currentTarget;
+  const device = /iPhone|iPad/.test(navigator.userAgent) ? "iphone" : /Android/.test(navigator.userAgent) ? "android" : "compu";
+  const file = new File([showSnapshot()], `anil-log-${device}-${fileStamp()}.txt`, { type: "text/plain" });
+  try {
+    if ((await shareOrDownload(file)) === "download") flash(btn, "✅ Descargado");
+  } catch (err) {
+    console.warn("No se pudo mandar el log:", err?.message || err);
+    flash(btn, "No se pudo: usá «Copiar log»");
+  }
 }
 
 export function openLog() {
@@ -141,6 +192,9 @@ export function openLog() {
 }
 
 export function installLog() {
+  readLast();
+  setInterval(saveLast, 5000);
+  addEventListener("pagehide", saveLast);
   for (const level of ["log", "info", "warn", "error", "debug"]) {
     const orig = console[level].bind(console);
     console[level] = (...args) => {
@@ -158,4 +212,5 @@ export function installLog() {
   document.getElementById("logrefresh").onclick = () => showSnapshot();
   document.getElementById("logclose").onclick = () => (box.hidden = true);
   copyBtn.onclick = copyLog;
+  document.getElementById("logsend").onclick = sendLog;
 }
