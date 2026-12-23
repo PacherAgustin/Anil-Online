@@ -39,9 +39,11 @@
 #  16. LABORATORIO (anil-web-lab): optimizaciones con interruptor (la página agrega AnilWebLab::OPTS arriba):
 #      gc  = limpieza de memoria de RPG::Cache.clear (cambio de mapa, antes de combatir) completa o repartida;
 #      img = caché de imágenes ya leídas (Bitmap.new de "Graphics/…" la segunda vez es una copia en la GPU).
+#  17. La partida no puede quedar cortada si la página se cierra justo mientras se guarda: se escribe de una vez
+#      y primero en una copia («Partida 1.rxdata.copia»), que se usa si la otra quedó por la mitad.
 
 module AnilWeb
-  VERSION = "12"
+  VERSION = "13"
   @logged = {}
 
   def self.log(msg)
@@ -1074,12 +1076,17 @@ class << Marshal
     rescue StandardError
       return anil_web_load(src, *rest, **kw)
     end
-    io = StringIO.new(data)
-    begin
-      anil_web_load(io, *rest, **kw)
-    ensure
+    whole = AnilWeb.save_whole(src.path, data) if pos == 0 # (una partida cortada: ver el punto 17)
+    result = nil
+    # StringIO.open con bloque, no StringIO.new: si Marshal.load falla, el error tiene que salir pasando por un cierre
+    # hecho en C (como este). Si se lo atrapa directo, el motor queda con la pila desalineada y se cae en la siguiente
+    # función propia («b.stack_ptr % WASMSTACKALIGN == 0»). Probado: de 25 errores distintos, solo pasa con este.
+    StringIO.open(whole || data) do |io|
+      result = anil_web_load(io, *rest, **kw)
       (src.pos = pos + io.pos) rescue nil
     end
+    AnilWeb.save_mend(src.path, whole) if whole
+    result
   end
 
   alias_method(:restore, :load)
@@ -1587,7 +1594,7 @@ module AnilWeb
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
                    long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_rand lab_dex
-                   lab_species lab_paths lab_bag].freeze
+                   lab_species lab_paths lab_bag whole_saves].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -4278,3 +4285,55 @@ module AnilWeb
   log("laboratorio: interruptores " + (AnilWebLab::OPTS.empty? ? "(ninguno: todo como antes)" : AnilWebLab::OPTS.map { |k, v| "#{k}=#{v}" }.join(" · ")) +
       " · gc=#{@gc_mode} · caché de imágenes #{@img_on ? "#{IMG_MPX} Mpx" : 'no'}")
 end
+
+# ---------------------------------------------------------------------------------------------
+# 17. La partida no puede quedar cortada
+#    Essentials vacía el archivo de la partida y lo va escribiendo de a ~1 KB. Si la página se cierra justo ahí
+#    (se recarga, o el teléfono la cierra por falta de memoria) el archivo queda cortado y el juego no abre más:
+#    al leerlo da EOFError, y Añil espera un Marshal::RestoreError, que en Ruby no existe.
+#    Arreglo: la partida se arma en memoria y se escribe de una vez, primero en una copia al lado
+#    («….rxdata.copia») y después en su archivo: siempre hay una entera. Al leerla (punto 9), si la copia
+#    empieza igual y es más larga, a la partida le falta el final y se usa la copia. No hace falta que la
+#    lectura falle: una partida completa nunca es el comienzo de otra (Marshal sabe dónde termina).
+# ---------------------------------------------------------------------------------------------
+module AnilWeb
+  SAVE_COPY = ".copia"
+
+  # La copia entera, si a lo que se leyó de la partida le falta el final; si no, nil.
+  def self.save_whole(path, data)
+    path = path.to_s
+    return unless defined?(::SaveData::SAVE_DIR) && path.start_with?(::SaveData::SAVE_DIR) && path.end_with?(".rxdata")
+    copy = path + SAVE_COPY
+    return unless ::File.file?(copy) && ::File.size(copy) > data.bytesize
+    whole = ::File.binread(copy)
+    whole if whole.byteslice(0, data.bytesize) == data.b
+  rescue StandardError
+    nil
+  end
+
+  def self.save_write(path, data)
+    ::File.open(path, "wb") do |f|
+      f.write(data)
+      f.fsync
+    end
+  end
+
+  def self.save_mend(path, data)
+    save_write(path, data)
+    log("#{::File.basename(path)} había quedado cortada (la página se cerró mientras se guardaba): se recuperó de la copia")
+  rescue StandardError => e
+    log("no se pudo arreglar #{::File.basename(path)}: #{e.class}: #{e.message}")
+  end
+
+  def self.whole_saves
+    return if @adjusted[:whole_saves] || !defined?(::SaveData) || !::SaveData.respond_to?(:compile_save_hash)
+    @adjusted[:whole_saves] = true
+    ok = wrap(::SaveData.singleton_class, :save_to_file, "whole") do |_orig, args, _blk|
+      data = ::Marshal.dump(compile_save_hash)
+      [args[0] + AnilWeb::SAVE_COPY, args[0]].each { |path| AnilWeb.save_write(path, data) }
+    end
+    log("la partida se guarda de una vez y con copia") if ok
+  end
+end
+
+Marshal.const_set(:RestoreError, EOFError) unless Marshal.const_defined?(:RestoreError, false)
