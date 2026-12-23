@@ -3,21 +3,29 @@
 // Los dos se conectan a servidores públicos de mensajes (MQTT por WebSocket) y se hablan por un canal con nombre al azar.
 // Esos servidores ven solo textos cifrados (AES-GCM): el nombre del canal y la clave los inventa el que entra a la sala, y
 // viajan con su pedido de conexión por el servidor de encuentro. Son servidores para pruebas, sin garantía, así que todo se
-// manda por todos a la vez y el que recibe descarta lo repetido: si uno falla, la partida ni se entera.
+// manda por dos a la vez y el que recibe descarta lo repetido: si uno falla, la partida ni se entera. El otro queda de
+// repuesto. Si un servidor corta, se vuelve a entrar y se repite lo que faltó.
 // Para room.js es igual que un canal de PeerJS.
+//
+// Lo que se dicen por adentro, además de los mensajes («<número> <mensaje>»): N <número> <quién> [1] = hasta cuál recibí (y
+// 1 = te estoy contestando el saludo) · H = estoy en este servidor · R <números> = me faltan esos · W = se me cortó este
+// servidor (lo avisa él) · X = me fui
 //
 // (broker.emqx.io no sirve: deja pasar unos 10 mensajes y después los frena. mqtt.eclipseprojects.io no responde:
 // dic-2026. Se ven en la prueba de la sala del CI.)
 const SERVERS = [
   "wss://broker.hivemq.com:8884/mqtt",
   "wss://test.mosquitto.org:8081/mqtt",
-  // En el puerto de las páginas comunes, por si la red bloquea los otros. (Ese usuario y esa contraseña son de todos: están
-  // en su documentación)
+  // En el puerto de las páginas comunes, por si la red bloquea los otros. Corta a los 5 minutos de entrar. (Ese usuario y
+  // esa contraseña son de todos: están en su documentación)
   "wss://public:public@public.cloud.shiftr.io",
 ];
 const ALIVE_EVERY = 30000;
+const STEADY = 60000; // el que duró esto andaba bien: si corta, se vuelve a entrar ya
+const AGAIN_AFTER = 15000; // si no, se prueba de nuevo después de este rato
+const MISSING = 1000; // si falta un mensaje y no aparece en este tiempo, se lo pide de nuevo (después, cada dos segundos)
 const MAX_PACKET = 100000;
-const HISTORY = 300; // los últimos mensajes, para el servidor que termina de conectar después
+const HISTORY = 300; // los últimos mensajes, para el servidor que conecta después o vuelve de un corte
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -60,21 +68,25 @@ function packet(type, ...parts) {
   return join([type], size, body);
 }
 
-// Un servidor: lo justo de MQTT para escribir en un canal y escuchar en otro. `farewell` queda guardado allá: el servidor
-// lo manda por nosotros si esta página se cierra de golpe.
+// Un servidor: lo justo de MQTT para escribir en un canal y escuchar en otro. `will` queda guardado allá: el servidor lo
+// manda por nosotros si se corta.
 class Link {
-  constructor(url, mine, theirs, farewell, bridge) {
+  constructor(url, bridge) {
+    const { mine, theirs, will } = bridge;
     Object.assign(this, { url, mine, theirs, bridge });
     const { protocol, host, pathname, username, password } = new URL(url);
     const account = username ? [text(username), text(password)] : [];
     this.host = host;
+    this.since = Date.now();
     this.ready = false;
+    this.failed = false;
     this.met = false; // el otro jugador también está en este servidor
+    this.answer = false; // el saludo que viene es la respuesta al nuestro
     this.rest = new Uint8Array(0);
     this.ws = new WebSocket(`${protocol}//${host}${pathname}`, "mqtt");
     this.ws.binaryType = "arraybuffer";
     this.ws.onopen = () =>
-      this.raw(packet(0x10, text("MQTT"), [4, username ? 0xc6 : 6, 0, 90], text("anil" + hex(8)), text(mine), field(farewell), ...account));
+      this.raw(packet(0x10, text("MQTT"), [4, username ? 0xc6 : 6, 0, 90], text("anil" + hex(8)), text(mine), field(will), ...account));
     this.ws.onmessage = ({ data }) => this.read(new Uint8Array(data));
     this.ws.onclose = () => bridge.gone(this);
   }
@@ -134,16 +146,21 @@ export class Bridge {
     this.mine = `anil-online/${t}/${host ? 1 : 2}`;
     this.theirs = `anil-online/${t}/${host ? 2 : 1}`;
     this.sent = 0;
-    this.history = [];
+    this.history = []; // [número, mensaje cifrado]
     this.got = 0;
+    this.has = 0; // hasta cuál recibió el otro, según dijo
+    this.me = hex(4);
+    this.other = ""; // el `me` del otro
     this.early = new Map(); // los que llegaron antes que otro anterior
+    this.asking = 0;
     // Cifrar y descifrar no es inmediato: todo lo que lo necesita se hace de a uno, en orden
     this.work = Promise.resolve();
     this.step(async () => {
       const raw = Uint8Array.from(k.match(/../g), (x) => parseInt(x, 16));
       this.key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
       this.farewell = await this.seal("X");
-      if (!this.closed) this.links = servers.map((url) => new Link(url, this.mine, this.theirs, this.farewell, this));
+      this.will = await this.seal("W");
+      if (!this.closed) this.links = servers.map((url) => new Link(url, this));
     });
     this.timer = setInterval(() => this.links.forEach((l) => l.alive()), ALIVE_EVERY);
   }
@@ -153,12 +170,12 @@ export class Bridge {
   }
 
   send(message) {
-    const plain = `${++this.sent} ${message}`;
+    const n = ++this.sent;
     this.step(async () => {
-      const box = await this.seal(plain);
-      this.history.push(box);
+      const box = await this.seal(`${n} ${message}`);
+      this.history.push([n, box]);
       if (this.history.length > HISTORY) this.history.shift();
-      for (const l of this.links) l.publish(box);
+      for (const l of this.ways()) l.publish(box);
     });
   }
 
@@ -172,6 +189,7 @@ export class Bridge {
     this.closed = true;
     this.open = false;
     clearInterval(this.timer);
+    clearTimeout(this.asking);
     for (const l of this.links) {
       l.publish(this.farewell); // (ya estaba cifrada: si la página se está cerrando no hay tiempo de más)
       l.close();
@@ -185,26 +203,53 @@ export class Bridge {
     this.work = this.work.then(fn).catch(() => this.close());
   }
 
+  // Por dónde se manda: dos servidores donde están los dos
+  ways() {
+    const met = this.links.filter((l) => l.met);
+    return met.length > 1 ? met.slice(0, 2) : this.links;
+  }
+
   async seal(plain) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const box = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: encoder.encode(this.mine) }, this.key, encoder.encode(plain));
     return join(iv, new Uint8Array(box));
   }
 
-  greet(link) {
-    this.step(async () => link.publish(await this.seal("H")));
+  greet(link, answer = "") {
+    this.tell([link], "H", answer);
   }
 
-  // Se cortó con un servidor
+  tell(links, what, more = "") {
+    this.step(async () => {
+      const boxes = [await this.seal(`N ${this.got} ${this.me}${more}`), await this.seal(what)];
+      for (const l of links) boxes.forEach((box) => l.publish(box));
+    });
+  }
+
+  repeat(link, wanted) {
+    this.step(() => this.history.forEach(([n, box]) => (wanted ? wanted.has(n) : n > this.has) && link.publish(box)));
+  }
+
+  // Pide los que faltan entre los que ya llegaron
+  ask(wait = MISSING) {
+    this.asking = setTimeout(() => {
+      this.asking = 0;
+      if (this.closed || !this.early.size) return;
+      const missing = [];
+      for (let n = Math.max(...this.early.keys()); n > this.got; n--) if (!this.early.has(n)) missing.unshift(n);
+      this.tell(this.ways(), `R ${missing.join(" ")}`);
+      this.ask(2 * MISSING); // (si la red está lenta, insistir seguido la empeora)
+    }, wait);
+  }
+
+  // Se cortó con un servidor, o no se pudo entrar
   gone(link) {
-    this.links = this.links.filter((l) => l !== link);
-    this.unmet(link);
-  }
-
-  // El otro jugador ya no está en ese servidor. Si no queda ninguno en común, se terminó
-  unmet(link) {
+    if (this.closed) return;
     link.met = false;
-    if (!this.links.length || (this.open && !this.links.some((l) => l.met))) this.close();
+    link.failed = !link.ready || Date.now() - link.since < STEADY;
+    if (this.links.every((l) => l.failed)) return this.close();
+    const back = () => !this.closed && (this.links[this.links.indexOf(link)] = new Link(link.url, this));
+    setTimeout(back, link.failed ? AGAIN_AFTER : 200);
   }
 
   incoming(link, box) {
@@ -217,24 +262,47 @@ export class Bridge {
   }
 
   receive(link, plain) {
-    if (plain === "X") return this.unmet(link);
+    if (plain === "W") return void (link.met = false);
+    if (plain === "X") {
+      link.met = false;
+      if (this.open && !this.links.some((l) => l.met)) this.close();
+      return;
+    }
+    if (plain.startsWith("N ")) {
+      const [, got, other, answer] = plain.split(" ");
+      link.answer = answer === "1";
+      // Empezó de nuevo sin despedirse (su página se cerró de golpe): sus mensajes también vuelven a empezar
+      if (this.other && this.other !== other) {
+        this.got = this.has = 0;
+        this.early.clear();
+      }
+      this.other = other;
+      return void (this.has = Math.max(this.has, Number(got) || 0));
+    }
+    if (plain.startsWith("R ")) return this.repeat(link, new Set(plain.slice(2).split(" ").map(Number)));
     if (plain === "H") {
-      if (link.met) return;
-      link.met = true;
-      this.greet(link); // (el saludo nuestro pudo haber salido antes de que el otro escuchara)
-      this.step(() => this.history.forEach((old) => link.publish(old)));
+      const { answer, met } = link;
+      Object.assign(link, { answer: false, met: true });
+      if (answer && met) return;
+      if (!answer) this.greet(link, " 1"); // (el saludo nuestro pudo haber salido antes de que el otro escuchara)
+      this.repeat(link);
       if (this.open) return;
       this.open = true;
       return this.handlers.open?.();
     }
     const cut = plain.indexOf(" ");
     const n = Number(plain.slice(0, cut));
-    // Si uno se pierde en todos lados no se entrega nada más: la sala nota el silencio y vuelve a conectar
+    // Hasta que no llega el que falta no se entrega nada más: si no aparece, la sala nota el silencio y vuelve a conectar
     if (n > this.got && n < this.got + HISTORY) this.early.set(n, plain.slice(cut + 1));
+    const before = this.got;
     while (this.early.has(this.got + 1)) {
       const message = this.early.get(++this.got);
       this.early.delete(this.got);
       this.handlers.data?.(message);
     }
+    if (this.closed || (this.asking && this.got === before)) return;
+    clearTimeout(this.asking);
+    this.asking = 0;
+    if (this.early.size) this.ask();
   }
 }
