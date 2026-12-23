@@ -5,6 +5,7 @@
 # Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
 # Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb).
 # Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb) y combates amistosos (online-duel.rb).
+# Y además: regalarse objetos y dinero (online-gift.rb) y verse en el mapa de la región (online-map.rb).
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
@@ -12,17 +13,18 @@
 #     son de confianza: se revisa cada dato antes de usarlo).
 #   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador) y "»e …" (respuesta de medición).
 # Mensajes entre jugadores (campos separados por tabulador):
-#   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas>      saludo; se repite
-#     si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida)
+#   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador>
+#     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida)
 #   P <mapa> <x> <y> <dirección> <gráfico> <tono> <ms por cuadro> <oculto> <actividad>
 #     <mapa> <x> <y> <dirección> <gráfico> <tono>                       lo mismo del Pokémon que sigue (o nada)
 #     <escalera>;<salto>;<montura>;<escalera>;<salto>                   cómo se los dibuja (o nada): ver AnilOnline#look
 #   M <nombre del mapa>
 #   T …                                                                 intercambio (online-trade.rb)
+#   G …                                                                 regalo (online-gift.rb)
 #   D …                                                                 combate juntos (online-duo.rb) o amistoso (online-duel.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
-  PROTO = 4 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
+  PROTO = 5 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
   READ = 65_536 # tamaño que reconoce el buzón del motor: no cambiar sin cambiar el parche
   HEARTBEAT = 2.0 # s: cada cuánto se repite la posición aunque no cambie
   IDLE_EVERY = 15 # sin conexión, el buzón se mira cada tantos cuadros
@@ -111,16 +113,19 @@ module AnilOnline
       case kind
       when "H"
         ver = a[1].to_s[0, 20]
-        @friend = { name: a[2].to_s.delete("\\\\<>")[0, 16], version: ver, proto: a[0].to_i, id: a[4].to_i, badges: a[5] ? a[5].to_i & 0xFF : nil }
+        type = a[6].to_s =~ /\A\w{1,60}\z/ && GameData::TrainerType.exists?(a[6].to_sym) ? a[6].to_sym : nil
+        @friend = { name: a[2].to_s.delete("\\\\<>")[0, 16], version: ver, proto: a[0].to_i, id: a[4].to_i, badges: a[5] ? a[5].to_i & 0xFF : nil, type: type }
         log("el otro jugador es «#{@friend[:name]}» (juego #{ver}, protocolo #{a[0]}, medallas #{@friend[:badges].to_i.digits(2).sum})")
         log("⚠️ versiones distintas de la página: acá protocolo #{PROTO}, allá #{a[0]}") if @friend[:proto] != PROTO
         log("⚠️ versiones distintas: acá #{game_version}, allá #{ver}") if ver != game_version && !ver.empty? && !game_version.empty?
         @sprites.each_value(&:relabel)
         hello(true) unless a[3] == "1"
-        Trade.greeted
+        Trade.repeat_pending
+        Gift.repeat_pending
         Duo.greeted
         Gyms.remember if in_game?
       when "T" then Trade.receive(a)
+      when "G" then Gift.receive(a)
       when "D" then Duo.receive(a)
       when "P"
         look = a.size == 10 || a.size == 16 ? a.pop.split(";") : []
@@ -150,7 +155,7 @@ module AnilOnline
 
     # Quién soy: nombre, id y medallas (sin una partida abierta: nadie)
     def me
-      in_game? ? [$player.name.to_s, $player.id, Gyms.mask] : ["", 0, 0]
+      in_game? ? [$player.name.to_s, $player.id, Gyms.mask, $player.trainer_type] : ["", 0, 0, ""]
     end
 
     # Si algo cambió desde el último saludo, se saluda ya (el otro contesta con lo que le haya quedado pendiente)
@@ -160,7 +165,7 @@ module AnilOnline
 
     def hello(reply)
       @said = me
-      out("o", "H", PROTO, game_version, @said[0], reply ? 1 : 0, @said[1], @said[2])
+      out("o", "H", PROTO, game_version, @said[0], reply ? 1 : 0, *@said[1..])
       @last = nil
       @last_map = nil
     end
@@ -319,9 +324,10 @@ module AnilOnline
       when BATTLE then return say("¡#{name} está en un combate!")
       when BUSY, TRADING then return say("#{name} no puede atenderte ahora.")
       end
-      case pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Combate amistoso", "Nada"], 3)
+      case pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Regalar algo", "Combate amistoso", "Nada"], 4)
       when 0 then Trade.invite
-      when 1 then Duel.invite
+      when 1 then Gift.offer
+      when 2 then Duel.invite
       end
     rescue StandardError => e
       trouble("hablar", e)
@@ -396,6 +402,7 @@ module AnilOnline
       return if activity != FREE || $game_player.moving?
       Gyms.on_map
       Trade.on_map
+      Gift.on_map
       Duel.on_map
       Duo.on_map
     rescue StandardError => e
@@ -502,9 +509,78 @@ module AnilOnline
         args[0] == :on_player_interact && AnilOnline.facing_friend? ? AnilOnline.talk : __send__(orig, *args, &blk)
       end
       AnilWeb.wrap(NPCTrainer, :base_money, "online") { |orig, args, blk| AnilOnline.richer(__send__(orig, *args, &blk)) }
+      MapPin.install
       Duo.install
       Duel.install
       log("listo para mostrar al otro jugador (juego #{game_version})")
+    end
+  end
+
+  # Entregas que un corte no puede perder ni duplicar (intercambios y regalos). Quien entrega guarda su partida con el aviso
+  # pendiente adentro, lo manda («done»), y lo repite cada vez que se encuentran hasta que el otro contesta «ack». Quien recibe
+  # lo aplica una sola vez (recuerda los ids ya hechos) y contesta recién cuando pudo guardar.
+  # El módulo que lo usa define `tell`, y OUTBOX e INBOX: con qué nombre se guardan los pendientes y los ids.
+  module Delivery
+    KEEP = 300 # ids que se recuerdan
+    RETRY = 30 # s entre un intento de guardar y el siguiente
+
+    def outbox
+      AnilOnline.saved[self::OUTBOX] ||= []
+    end
+
+    def done_ids
+      AnilOnline.saved[self::INBOX] ||= []
+    end
+
+    # Aplicados acá pero sin poder guardar todavía: el otro los sigue repitiendo
+    def unsaved
+      @unsaved ||= []
+    end
+
+    # Con mi parte ya hecha: guarda y avisa. Si no se pudo guardar devuelve false, y hay que deshacerla.
+    def deliver(id, to, *what)
+      outbox << [id, to, *what]
+      unless AnilOnline.save_game
+        outbox.pop
+        return false
+      end
+      tell("done", id, to, *what)
+      true
+    end
+
+    # Se encontraron, o se volvieron a encontrar
+    def repeat_pending
+      return unless AnilOnline.in_game?
+      outbox.each { |id, to, *what| tell("done", id, to, *what) if to == AnilOnline.friend[:id] }
+    end
+
+    def acked(id)
+      outbox.reject! { |d| d[0] == id } if AnilOnline.in_game?
+    end
+
+    # ¿Este aviso ya se aplicó? (repetido: el «ack» se perdió, o sale cuando se pueda guardar)
+    def already?(id)
+      return false unless done_ids.include?(id)
+      tell("ack", id) unless unsaved.include?(id)
+      true
+    end
+
+    def applied(id)
+      done_ids << id
+      done_ids.shift while done_ids.size > KEEP
+      unsaved << id
+    end
+
+    # La partida se guardó con esas entregas adentro: recién ahora el otro puede dejar de repetirlas
+    def confirm_saved
+      unsaved.each { |id| tell("ack", id) if done_ids.include?(id) }
+      unsaved.clear
+    end
+
+    def retry_save
+      return if unsaved.empty? || AnilWeb.wall < (@retry_at || 0)
+      @retry_at = AnilWeb.wall + RETRY
+      confirm_saved if AnilOnline.save_game
     end
   end
 

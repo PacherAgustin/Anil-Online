@@ -13,16 +13,18 @@
 #   ack  <id>                   recibido y guardado
 #
 # Para que un corte no pierda ni duplique un Pokémon, uno solo decide: el que invitó. Cuando tiene los dos «ok» hace su
-# parte, guarda la partida con el aviso «done» pendiente adentro y recién ahí avisa (si no puede guardar, se deshace). Si
-# el aviso no llega, lo repite cada vez que se vuelven a encontrar hasta recibir «ack»; el otro lo aplica una sola vez
-# (guarda los ids ya hechos) y contesta «ack» recién cuando pudo guardar.
+# parte y recién ahí avisa («done»), con lo de AnilOnline::Delivery: el aviso queda guardado en su partida hasta que el otro
+# confirma (si no puede guardar, se deshace).
 # Un intercambio nuevo nunca se cierra con uno viejo a medias: los «done» repetidos salen con cada saludo, antes que
 # cualquier otro mensaje, así que al recibir el «mon» del otro ya se sabe si faltaba completar algo.
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
   module Trade
+    OUTBOX = "trades" # en la partida: los «done» sin confirmar
+    INBOX = "traded" # y los ids de los ya hechos
+    extend Delivery
+
     ANSWER_WITHIN = 4.0 # s para mostrar una invitación (si en ese rato el jugador no quedó libre, se contesta que no)
-    KEEP_DONE = 300 # ids de intercambios hechos que se recuerdan
     # Lo que un Pokémon lleva hecho para evolucionar (pasos, daño de retroceso, usos de un movimiento…)
     PROGRESS = %i[@evo_recoil_count @evo_step_count].freeze
     PROGRESS_BY_KEY = %i[@evo_move_count @evo_crest_count].freeze
@@ -32,8 +34,6 @@ module AnilOnline
     @deal = nil # el intercambio en curso
     @asked = nil # invitación recibida que falta mostrar
     @late = [] # «done» que llegaron tarde (después de un corte)
-    @unsaved = [] # intercambios completos acá que todavía no se pudieron guardar (sin «ack»)
-    @retry_at = 0.0
 
     class << self
       def tell(kind, id, *rest)
@@ -61,7 +61,7 @@ module AnilOnline
             tell("stop", id)
           end
         when "done" then finished(d, id, rest)
-        when "ack" then AnilOnline.saved["trades"]&.reject! { |t| t[0] == id } if AnilOnline.in_game?
+        when "ack" then acked(id)
         end
       end
 
@@ -78,27 +78,15 @@ module AnilOnline
       end
 
       def finished(deal, id, rest)
-        return unless AnilOnline.in_game? && rest[0].to_i == $player.id
-        # (hecho pero sin poder guardar: el «ack» sale cuando se guarde)
-        return @unsaved.include?(id) ? nil : tell("ack", id) if done_ids.include?(id)
+        return if !AnilOnline.in_game? || rest[0].to_i != $player.id || already?(id)
         data = [id, rest[1].to_i, rest[2].to_s, rest[0].to_i]
         deal && !deal.asker ? deal.done = data : (@late << data unless @late.any? { |l| l[0] == id })
-      end
-
-      # Se encontraron (o se volvieron a encontrar): se repiten los avisos que no se confirmaron
-      def greeted
-        return unless AnilOnline.in_game?
-        (AnilOnline.saved["trades"] || []).each { |id, to, pid, text| tell("done", id, to, pid, text) if to == AnilOnline.friend[:id] }
-      end
-
-      def done_ids
-        AnilOnline.saved["traded"] ||= []
       end
 
       # --- En el mapa, con el jugador libre --------------------------------------------------------------------
 
       def on_map
-        retry_save if @unsaved.any?
+        retry_save
         return settle_late if @late.any?
         return unless (d = @asked)
         @asked = nil
@@ -233,16 +221,12 @@ module AnilOnline
         return tell_over(d) unless r == :ok
         d.closed = true
         swap(mine, theirs)
-        list = (AnilOnline.saved["trades"] ||= [])
-        list << [d.id, d.to, theirs.personalID, text]
-        unless AnilOnline.save_game
+        unless deliver(d.id, d.to, theirs.personalID, text)
           # Sin poder guardar, un cierre del juego dejaría el mismo Pokémon en los dos lados: se deshace
-          list.pop
           swap(theirs, mine)
           tell("stop", d.id)
           return AnilOnline.say("No se pudo guardar la partida, así que no se intercambió nada.")
         end
-        tell("done", d.id, d.to, theirs.personalID, text)
         AnilOnline.log("intercambio #{d.id}: #{mine.species} por #{theirs.species}, cerrado")
         show(mine, theirs)
       end
@@ -288,22 +272,7 @@ module AnilOnline
       end
 
       def settled(id)
-        done_ids << id
-        done_ids.shift while done_ids.size > KEEP_DONE
-        @unsaved << id
-        confirm_saved if AnilOnline.save_game
-      end
-
-      # La partida se guardó con esos intercambios adentro: recién ahora el otro puede dejar de repetirlos
-      def confirm_saved
-        @unsaved.each { |id| tell("ack", id) if done_ids.include?(id) }
-        @unsaved.clear
-      end
-
-      def retry_save
-        now = AnilWeb.wall
-        return if now < @retry_at
-        @retry_at = now + 30
+        applied(id)
         confirm_saved if AnilOnline.save_game
       end
 
