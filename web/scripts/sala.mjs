@@ -1,8 +1,8 @@
 // Prueba de la sala de a dos con los servicios REALES, los que usan los jugadores. Corre en el CI: la red de las sesiones
 // no deja pasar WebSocket. Dos páginas entran a la misma sala, se rechaza a un tercero y una vuelve a entrar después de
-// recargar. Después, lo mismo con una red que no permite la conexión directa: por cada servidor del puente (bridge.js).
-// Uso: node scripts/sala.mjs dist   (requiere el paquete "playwright" y sus navegadores; con SALAS=9000 y PUENTE=9001 usa un
-// PeerServer y un servidor MQTT de esta máquina)
+// recargar. Después, con una red que no permite la conexión directa: por el puente (bridge.js) y por cada servidor suyo.
+// Uso: node scripts/sala.mjs dist   (requiere el paquete "playwright" y sus navegadores; con SALAS=9000 y PUENTE=9001,9002
+// usa un PeerServer y servidores MQTT de esta máquina)
 import { chromium, webkit } from "playwright";
 import { servir } from "./servir.mjs";
 
@@ -77,7 +77,7 @@ const pair = async (title, hostBrowser, guestBrowser, more, query, before) => {
   try {
     const host = await newPlayer(hostBrowser, "crea", query);
     const guest = await newPlayer(guestBrowser, "entra", query);
-    await before?.(guest);
+    await before?.(host, guest);
     const c = await connect(host, guest);
     if (c.error) return report("❌", `${title}: ${c.error}`);
     report("✅", `${title}: conectados en ${c.seconds.toFixed(1)} s · demora ${c.ping} ms`);
@@ -107,25 +107,31 @@ await pair("Chromium con Chromium", chrome, chrome, async (host, guest, code) =>
   report(back !== null ? "✅" : "❌", `vuelve a entrar después de recargar${back === null ? `: ${await state(guest)}` : ` en ${back.toFixed(1)} s`}`);
 });
 
-// Por el puente, empezando por cada uno de sus servidores (si uno no anda, la página pasa sola al siguiente)
-const throughBridge = (title, hostBrowser, guestBrowser, k) =>
-  pair(
+// Por el puente. `servers`: solo por esos, para saber cómo anda cada uno. Devuelve los que usó
+async function throughBridge(title, hostBrowser, guestBrowser, servers) {
+  let used = [];
+  const only = (page) => servers && page.evaluate((list) => (window.__room.bridges = list), servers);
+  await pair(
     title,
     hostBrowser,
     guestBrowser,
     async (host, guest) => {
-      const used = await guest.evaluate(() => window.__room.conn.url);
+      const links = () => guest.evaluate(() => window.__room.conn.links.map((l) => [l.url, l.met]));
       const got = await traffic([host, guest]);
-      const ok = got.every((n) => n === "150");
-      report(ok ? "✅" : "❌", `   por ${used}: llegaron ${got.join(" y ")} de 150 líneas`);
+      const list = got.every((n) => n === "150") ? await links() : [];
+      report(list.length ? "✅" : "❌", `   llegaron ${got.join(" y ")} de 150 líneas${list.map(([url, met]) => ` · ${met ? "✓" : "✗"} ${url}`).join("")}`);
+      used = list.map(([url]) => url);
       await host.reload(); // (el otro se tiene que enterar enseguida)
       const seconds = await until(guest, /^(?!✅)/, 15);
       report(seconds !== null && seconds < 5 ? "✅" : "❌", `   si uno se va, el otro se entera en ${seconds?.toFixed(1) ?? "más de 15"} s`);
     },
     INDIRECT,
-    (guest) => guest.evaluate((k) => (window.__room.bridge = k), k),
+    (host, guest) => Promise.all([only(host), only(guest)]),
   );
-for (const k of PUENTE ? [0] : [0, 1, 2]) await throughBridge(`Sin conexión directa, servidor ${k + 1} del puente`, chrome, chrome, k);
+  return used;
+}
+const used = await throughBridge("Sin conexión directa, por el puente", chrome, chrome);
+for (const url of used) await throughBridge(`Sin conexión directa, solo por ${new URL(url).host}`, chrome, chrome, [url]);
 
 const safari = await webkit.launch().catch((e) => console.log("WebKit no arrancó:", e.message.split("\n")[0]));
 if (safari) {
@@ -136,7 +142,7 @@ if (safari) {
   } else {
     await pair("WebKit (crea) con Chromium (entra)", safari, chrome);
     await pair("Chromium (crea) con WebKit (entra)", chrome, safari);
-    await throughBridge("Sin conexión directa, WebKit (crea) con Chromium (entra)", safari, chrome, 0);
+    await throughBridge("Sin conexión directa, por el puente, WebKit (crea) con Chromium (entra)", safari, chrome);
   }
   await safari.close();
 }

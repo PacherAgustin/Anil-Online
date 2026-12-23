@@ -2,7 +2,7 @@
 //
 // Para encontrarse usan el servidor público y gratuito de PeerJS (0.peerjs.com): solo ve el código de la sala y los
 // datos para conectar (entre ellos, la IP de cada uno). Lo que pasa en el juego va directo de un teléfono al otro,
-// cifrado. Si la red no lo permite (algunos datos móviles), pasa por un servidor público, también cifrado: bridge.js.
+// cifrado. Si la red no lo permite (algunos datos móviles), pasa por servidores públicos, también cifrado: bridge.js.
 // (Los servidores de reenvío que trae PeerJS, eu-0 y us-0.turn.peerjs.com, no existen más: dic-2026.)
 //
 // Máximo 2 jugadores: el que crea la sala acepta a uno solo y rechaza a los demás. Si se corta (en el iPhone pasa al
@@ -45,7 +45,6 @@ export class Room {
   constructor({ onState, onLine, log, server, bridges }) {
     Object.assign(this, { onState, onLine, log, server, bridges });
     this.indirect = false; // la última vez no se pudo directo
-    this.bridge = 0; // qué servidor del puente toca (si uno falla, el siguiente)
     this.reset();
     this.timer = 0;
     addEventListener("online", () => this.role && !this.connected && this.restart("volvió internet"));
@@ -120,7 +119,7 @@ export class Room {
     const mine = (fn) => (...a) => peer === this.peer && fn(...a);
     peer.on("open", mine(() => {
       if (this.role === "host") this.emit("Esperando a tu amigo…");
-      else this.attach(peer.connect(PREFIX + this.code, { reliable: true, serialization: "raw", metadata: newBridge(this.bridge) }));
+      else this.attach(peer.connect(PREFIX + this.code, { reliable: true, serialization: "raw", metadata: newBridge() }));
     }));
     peer.on("connection", (conn) => {
       if (peer !== this.peer || this.role !== "host") return conn.close();
@@ -172,20 +171,19 @@ export class Room {
   // No conectaron directo: los dos pasan al puente (con qué encontrarse ya viajó en el pedido de conexión)
   detour() {
     const { metadata } = this.conn;
-    if (this.conn instanceof Bridge) this.bridge++;
     if (this.conn instanceof Bridge || !isBridge(metadata)) {
       this.log("la conexión con el otro jugador no se completó");
       return this.lost("no se completó", "No se pudo conectar con tu amigo. Probando de nuevo… (si pasa siempre, prueben los dos con wifi)");
     }
     this.indirect = true;
+    this.log("la red no deja conectar directo: se prueba por el puente");
     this.attach(new Bridge(metadata, this.role === "host", this.bridges));
-    this.log(`la red no deja conectar directo: por ${new URL(this.conn.url).hostname}`);
     this.emit("La red no deja conectar directo. Probando a través de un servidor…");
   }
 
   // Anota si la conexión es directa o pasa por un servidor (para entender demoras)
   async route(conn) {
-    if (conn instanceof Bridge) return this.log("conexión a través de un servidor (la red no permite la directa)");
+    if (conn instanceof Bridge) return this.log("conexión por el puente, a través de servidores (la red no permite la directa)");
     try {
       await new Promise((r) => setTimeout(r, 1500));
       const stats = await conn.peerConnection.getStats();

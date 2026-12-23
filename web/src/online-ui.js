@@ -156,13 +156,13 @@ export function setupOnline(params) {
   for (const ev of ["keydown", "keyup", "keypress"]) {
     addEventListener(ev, (e) => e.target?.id === "joincode" && e.stopImmediatePropagation(), true);
   }
-  // Solo para las pruebas: servidor de encuentro (?salas=9000) y puente (?puente=9001) en esta misma máquina, y una red
-  // que no deja conectar directo (?directo=0)
+  // Solo para las pruebas: servidor de encuentro (?salas=9000) y puente (?puente=9001,9002) en esta misma máquina, y una
+  // red que no deja conectar directo (?directo=0)
   const local = (k) => (["localhost", "127.0.0.1"].includes(location.hostname) ? params.get(k) : null);
   const server = {};
   if (local("salas")) Object.assign(server, { host: "localhost", port: Number(local("salas")), path: "/", secure: false, config: { iceServers: [] } });
   if (local("directo") === "0") server.config = { iceServers: [], iceTransportPolicy: "relay" };
-  const bridges = local("puente") ? ["ws://localhost:" + Number(local("puente"))] : undefined;
+  const bridges = local("puente")?.split(",").map((p) => "ws://localhost:" + Number(p));
   room = new Room({ onState, onLine: fromFriend, log, server, bridges });
   window.__room = room; // para la prueba automática
 
