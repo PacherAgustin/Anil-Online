@@ -1,5 +1,5 @@
 // Prueba de la sala de a dos con los servicios REALES, los que usan los jugadores. Corre en el CI: la red de las sesiones
-// no deja pasar WebSocket. Dos páginas entran a la misma sala, se rechaza a un tercero y una vuelve a entrar después de
+// no deja pasar WebSocket. Dos páginas entran a la misma sala, se rechaza a un tercero y cada una vuelve sola después de
 // recargar. Después, con una red que no permite la conexión directa: por el puente (bridge.js) y por cada servidor suyo.
 // Uso: node scripts/sala.mjs dist   (requiere el paquete "playwright" y sus navegadores; con SALAS=9000 y PUENTE=9001,9002
 // usa un PeerServer y servidores MQTT de esta máquina)
@@ -100,11 +100,17 @@ await pair("Chromium con Chromium", chrome, chrome, async (host, guest, code) =>
   report(refused !== null && still ? "✅" : "❌", `un tercero no entra${refused === null ? `: ${await state(third)}` : ""}${still ? "" : " · y se cortó a los que estaban"}`);
   await third.context().close();
 
-  await guest.reload();
+  for (const [name, page] of [["el que entró", guest], ["el que creó la sala", host]]) {
+    await page.reload();
+    const back = await until(page, /Conectado/, 60);
+    report(back !== null ? "✅" : "❌", `${name} recarga la página y vuelve solo a la sala${back === null ? `: ${await state(page)}` : ` en ${back.toFixed(1)} s`}`);
+  }
   await openPanel(guest);
-  await guest.click("#roomjoin");
-  const back = await until(guest, /Conectado/, 60);
-  report(back !== null ? "✅" : "❌", `vuelve a entrar después de recargar${back === null ? `: ${await state(guest)}` : ` en ${back.toFixed(1)} s`}`);
+  await guest.click("#roomleave");
+  await guest.reload();
+  await guest.waitForTimeout(3000);
+  const out = await guest.evaluate(() => !document.getElementById("roomsetup").hidden);
+  report(out ? "✅" : "❌", "si sale de la sala y recarga, no vuelve a entrar");
 });
 
 // Por el puente. `servers`: solo por esos, para saber cómo anda cada uno. Devuelve los que usó

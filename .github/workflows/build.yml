@@ -395,3 +395,25 @@ jobs:
       - name: Publicar
         id: deployment
         uses: actions/deploy-pages@v5
+
+  publicada:
+    # La dirección que abren los jugadores, recién publicada (desde las sesiones no se puede entrar). Se lee en el log.
+    name: Prueba de la página publicada
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Jugar de a dos en la página publicada
+        working-directory: web
+        run: |
+          npm install --no-save playwright@1.66.1
+          npx playwright install --with-deps chromium
+          node scripts/publicada.mjs https://pacheragustin.github.io/Anil-Online/

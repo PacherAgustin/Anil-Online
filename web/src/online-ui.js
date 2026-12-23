@@ -8,6 +8,8 @@ const $ = (id) => document.getElementById(id);
 const log = (t) => console.log("[online] " + t);
 const MY_CODE = onlineKey("sala-propia"); // el que crea la sala usa siempre el mismo código
 const FRIEND_CODE = onlineKey("sala-amigo");
+const ACTIVE = onlineKey("sala-activa"); // [papel, código, hora]: para volver solo si la página se recarga
+const BACK_WITHIN = 15 * 60000;
 const GOOD_MS = 80; // hasta acá la demora se ve en verde
 const BAD_MS = 300; // desde acá, en rojo
 
@@ -142,9 +144,27 @@ function render() {
   chip.style.color = tone(!connected ? 0.4 : (BAD_MS - (ping ?? GOOD_MS)) / (BAD_MS - GOOD_MS));
 }
 
+function remember() {
+  if (last.role) store.set(ACTIVE, JSON.stringify([last.role, last.code, Date.now()]));
+}
+setInterval(remember, 20000);
+
+// La página se recargó (o el teléfono la cerró) con la sala abierta: se vuelve a entrar sin tener que tocar nada
+function comeBack() {
+  try {
+    const [role, code, at] = JSON.parse(store.get(ACTIVE) || "[]");
+    if (!role || cleanCode(code) !== code || Date.now() - at > BACK_WITHIN) return;
+    log("la página se recargó: se vuelve a la sala");
+    role === "host" ? room.host(code) : room.join(code);
+  } catch {
+    /* no era nuestro formato */
+  }
+}
+
 function onState(s) {
   const was = last;
   last = s;
+  if (was.role !== s.role || was.code !== s.code) remember();
   if (was.connected && !s.connected) friend = { ...friend, map: "" };
   if (!s.role) friend = NOBODY;
   if (was.connected !== s.connected) tellGame();
@@ -203,7 +223,10 @@ export function setupOnline(params) {
     store.set(FRIEND_CODE, input.value);
     room.join(input.value);
   };
-  $("roomleave").onclick = () => room.leave();
+  $("roomleave").onclick = () => {
+    room.leave();
+    store.set(ACTIVE, "");
+  };
   $("roomshare").onclick = async () => {
     const text = `Entrá a mi sala de Añil Online con el código ${last.code}: ${new URL("./", location.href).href}`;
     try {
@@ -218,4 +241,5 @@ export function setupOnline(params) {
     }
   };
   render();
+  comeBack();
 }

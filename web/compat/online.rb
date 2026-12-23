@@ -137,8 +137,11 @@ module AnilOnline
       @version ||= (defined?(Settings::GAME_VERSION) ? Settings::GAME_VERSION : "").to_s
     end
 
+    # Hay una partida abierta. La introducción no cuenta (elegir aspecto, nombre y modo de juego, en mapas que hacen de
+    # menú): ahí el juego deshabilita su menú, y todavía no hay nada que compartir.
     def in_game?
-      defined?($player) && $player && $game_map && $game_player && $map_factory ? true : false
+      return false unless defined?($player) && $player && $game_map && $game_player && $map_factory
+      !$game_system.menu_disabled && $game_map.map_id != $data_system.start_map_id
     end
 
     # Quién soy: nombre, id y medallas (sin una partida abierta: nadie)
@@ -276,7 +279,7 @@ module AnilOnline
       case @figures[:player].activity
       when MENU then return say("#{name} está en el menú.")
       when BATTLE then return say("¡#{name} está en un combate!")
-      when BUSY, TRADING then return say("#{name} está ocupado en este momento.")
+      when BUSY, TRADING then return say("#{name} no puede atenderte ahora.")
       end
       Trade.invite if pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Nada"], 2) == 0
     rescue StandardError => e

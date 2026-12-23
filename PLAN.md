@@ -31,12 +31,25 @@
 >   se pueda jugar entre dos»): las etapas del modo de a dos se hacen de corrido. Cada una se publica en `main` cuando su
 >   prueba automática sale bien (leer el RESUMEN) y se le avisa qué cambió y cómo probarlo. Lo que no sea de ese modo
 >   espera sus instrucciones. El «modo autónomo» de abajo era del laboratorio.
+> - **Avisarle con una notificación al teléfono** (pedido del usuario, 23-dic-2026) cada vez que haya algo para que pruebe,
+>   algo que tenga que confirmar, o cuando se termine y no quede nada por hacer.
 >
-> **Estado (22-dic-2026)**: publicadas en `main` la versión base (`4a419a2`), la **O1** (sala y verse) con el teclado
-> (`bdf0823`) y, con esta nota, la **O2** (colisión e intercambios), la **O3** (traba de gimnasios) y el arreglo de la traba
-> al arrancar. Prueba automática de la rama: run 51183583472, todo ✅ menos `webkit v=threaded&opfs=0`, que ya fallaba.
-> Con esta nota se publica la **O4** (batallas dobles juntos). Sigue la **O5** (pulido). **Falta que prueben O2, O3 y O4 el
-> usuario y su amigo** (iPhone + Android o PC).
+> **Estado (23-dic-2026)**: publicadas en `main` la versión base (`4a419a2`), la **O1** (sala y verse) con el teclado
+> (`bdf0823`), la **O2** (colisión e intercambios), la **O3** (traba de gimnasios), el arreglo de la traba al arrancar y la
+> **O4** (batallas dobles juntos; `24abbbf`, run 51225830911), y la **O5** (pulido) con el arreglo de la traba jugando
+> (`f4cda99`, run 51238944023). Con esta nota se publican el **puente** (para cuando la red no deja conectar directo) y tres
+> arreglos de las batallas. **Falta que prueben todo esto el usuario y su amigo** (iPhone + Android o PC).
+> - **Traba jugando** (la página entera se congelaba de golpe, muy de vez en cuando; había que recargar), arreglada. No era
+>   del modo de a dos: apareció en las pruebas largas de combates, pero puede pasar jugando solo. Causa: Emscripten 4.0.8,
+>   `system/lib/pthread/proxying.c`, `emscripten_proxy_finish()`. El hilo del juego le pide algo a la página y espera (RetroArch
+>   lo hace en cada cuadro para leer el mando); los datos del pedido están en la pila del que espera. La página, al terminar,
+>   soltaba el candado y **después** avisaba: si el juego ya había visto «listo» y seguido de largo, el aviso tocaba memoria
+>   reusada y la página quedaba girando para siempre en `lock()`. Arreglo: avisar con el candado tomado
+>   (`emsdk-patches/0002-aviso-entre-hilos.patch`; mismo costo, ~29 µs por llamada). El CI recompila `libc-mt` y corre
+>   `emsdk-patches/prueba-0002.c`, que sin el arreglo se cae a los pocos segundos.
+>   Cómo se encontró (sirve para otra traba): Chromium con `--js-flags="--perf-basic-prof --interpreted-frames-native-stack"`
+>   deja los nombres en `/tmp/perf-<pid>.map`; con `gdb` se sacan las direcciones de cada hilo. V8 numera las funciones
+>   contando las importadas; `wasm-dis`, no.
 > - **Traba al arrancar** («El motor se trabó al arrancar»), arreglada. Causa: Emscripten 4.0.8,
 >   `system/lib/wasmfs/thread_utils.h`, clase `ProxyWorker` (la usa `wasmfs_create_opfs_backend()`): `std::thread thread`
 >   estaba declarado antes que `bool started = false`, `mutex` y `cond`; el hilo podía avisar «arranqué» antes de que se
@@ -100,7 +113,20 @@
 > **Cómo está hecha la O1** (aprobada por el usuario):
 > - `web/src/room.js`: sala con código de 5 letras. Los teléfonos se encuentran con el servicio gratis de PeerJS y después
 >   hablan directo por WebRTC. Máximo 2; reconecta solo y recuerda el código. `web/src/online-ui.js`: el cuadro «Jugar de
->   a dos». `?salas=9000` (solo en localhost) usa un servidor de prueba propio.
+>   a dos».
+> - Con la sala abierta, si la página se recarga (o el teléfono la cierra y se vuelve a abrir antes de 15 min) **vuelve sola a
+>   la sala**: `online-sala-activa` en localStorage, que se borra con «Salir de la sala».
+> - **El puente** (`web/src/bridge.js`), para cuando la red de alguno no permite la conexión directa (algunos datos móviles).
+>   Los servidores de reenvío (TURN) que trae PeerJS **ya no existen** (sus nombres no tienen dirección) y los gratis sin
+>   cuenta tampoco contestan: se comprobó en el CI el 23-dic-2026. Si en 8 s no conectan directo, los dos se hablan por
+>   servidores públicos de mensajes (MQTT por WebSocket), **HiveMQ y Mosquitto a la vez**: cada mensaje va numerado por los
+>   dos y el que recibe descarta el repetido, así que si uno falla la partida ni se entera. (EMQX no sirve: después de unos
+>   10 mensajes frena el resto.) Esos servidores ven las IP y textos cifrados (AES-GCM); el canal y la clave son al azar en
+>   cada intento y viajan con el pedido de conexión por el servidor de PeerJS. Tiene más demora (~300 ms medidos en el CI): la
+>   sala lo dice. Son servidores para pruebas, sin garantía: si algún día fallan los dos, la salida es un TURN con cuenta
+>   propia (gratis: ExpressTURN, Metered) en `ICE`, en `room.js`.
+> - Para las pruebas, solo en localhost: `?salas=9000` y `?puente=9001,9002` usan servidores de esta máquina, y `?directo=0`
+>   se porta como una red que no deja conectar directo.
 > - De la página a Ruby: **buzón** de 64 KB en la memoria del motor (`core-patches/mkxp-z-0003-…`, `web/src/mailbox.js`);
 >   Ruby lo lee con `$stdin.sysread`. Ojo: el motor usa WASI **p2** (`stream_read_impl`), no `fd_read` de preview1.
 >   De Ruby a la página: líneas `»o` del log, que la página no muestra.
@@ -116,8 +142,12 @@
 >   prueba automática la usaba y daba ❌; ahora usa `window.__onlineMeasure`). Ojo: el trabajo «Prueba automática» queda
 >   en verde aunque haya ❌: **leer siempre el RESUMEN** antes de publicar.
 > - Probado en la sesión con los scripts de Añil y gráficos inventados (nada de eso está en el repositorio): dos páginas
->   conectadas, cada una ve al otro, su nombre y su Pokémon en la casilla correcta. **Sin probar**: PeerJS por internet
->   de verdad y teléfonos reales.
+>   conectadas, cada una ve al otro, su nombre y su Pokémon en la casilla correcta.
+> - El CI tiene la **«Prueba de la sala de a dos»** (`web/scripts/sala.mjs`) con los servicios de verdad (la red de las
+>   sesiones no deja pasar WebSocket): Chromium y WebKit, un tercero rechazado, volver solo después de recargar y el puente,
+>   servidor por servidor. Al publicar corre además la **«Prueba de la página publicada»** (`web/scripts/publicada.mjs`): dos
+>   navegadores en la dirección real, con el juego de prueba andando. Quedan en verde aunque haya ❌: leer su RESUMEN.
+>   **Sin probar**: teléfonos reales en dos redes distintas.
 > - Un push hecho desde la sesión no inicia Actions: hay que lanzar el workflow a mano (también para `main`).
 >
 > **Cómo están hechas la O2 y la O3**:
@@ -140,8 +170,10 @@
 >   las 8 medallas del otro). Lo que se frena es el evento que da la medalla (`$player.badges[n]=true`), no la puerta; un
 >   mensaje explica qué falta. Con 7 días sin jugar juntos se puede sacar la traba. Una partida que nunca se conectó juega
 >   como siempre.
-> - **Sin probar**: colisión en el borde entre dos mapas unidos, la traba de gimnasios en el motor real y el aviso de
->   versiones distintas en un navegador.
+> - **Probado después, en el motor real**: Misty no acepta el desafío mientras al amigo le falta la medalla de Brock, y lo
+>   acepta apenas la gana; con versiones distintas de la página, los dos ven el aviso y el combate es individual.
+> - En Añil no hay mapas unidos por el borde (`map_connections.dat` está vacío): siempre se pasa por una entrada. No hay que
+>   probar colisión entre mapas.
 >
 > **Cómo está hecha la O4** (`online-state.rb`: copiar y comparar el estado; `online-duo.rb`: el combate; protocolo 3):
 > - **Cuándo se pelea de a dos**: el amigo está a 3 casillas o menos en el mismo mapa y el entrenador tiene 2 o más Pokémon.
@@ -167,14 +199,37 @@
 >   diferencias; 60 con cortes y desajustes a propósito; 78 en que uno se va. En el motor real, con dos páginas, los mapas del
 >   juego y un entrenador de la Ruta 3: ganar, perder, evolucionar, los dos desafiados a la vez, corte de conexión en
 >   pleno combate, uno que recarga la página, y el que ya estaba vencido. Brock, de a uno.
-> - **Sin probar**: teléfonos de verdad y PeerJS por internet.
+> - **Arreglado después** (las encontraron las pruebas largas):
+>   - Evolucionar en pleno combate («010_Evo en combate») le crea al Pokémon objetos de movimiento nuevos: la orden ya elegida
+>     apuntaba al viejo y los PP se descontaban solo en el teléfono del dueño. Ahora `pbGainExp` vuelve a enlazar la orden.
+>   - Si a uno le terminaba el combate un turno antes, el otro tiraba ese aviso por viejo y esperaba para siempre (hasta B).
+>   - Una orden imposible del otro teléfono (objetivo u objeto que no corresponde) se rechaza al llegar.
+>
+> **Cómo se prueba el modo de a dos en una sesión, sin teléfonos** (las herramientas no están acá: usan los datos del juego que
+> mandó el usuario —`Data.zip`, `PBS.zip`, `Game.ini`, `mkxp.json`—; si hacen falta, pedírselos):
+> - *La conexión*: ver `?salas`, `?puente` y `?directo` en la O1. El servidor del puente, para probar, es un MQTT 3.1.1 mínimo
+>   (paquetes `ws` y `mqtt-packet` de npm): sirve para ponerle demora, partir o juntar paquetes, perder mensajes o no contestar.
+> - *En el motor real*: un .zip con ese `Data/`, gráficos inventados con los nombres que pide el juego y, en `Scripts.rxdata`,
+>   antes del último script, uno de prueba que arranca en un mapa con un equipo dado y contesta los menús solo (sirve para una
+>   maratón de combates contra entrenadores al azar). Dos páginas de Chromium (`--use-angle=swiftshader
+>   --enable-unsafe-swiftshader`) con `web/dist` servido con COOP/COEP y el motor en `cores/threaded/`. Servidor de salas propio:
+>   paquete `peer` de npm en el puerto 9000 y `play.html?salas=9000`.
+> - *Sin pantalla*, para probar mucho y rápido: los scripts de Añil en Ruby de escritorio con un RGSS mínimo de mentira, dos
+>   juegos en el mismo proceso, equipos al azar, cortes y desajustes a propósito.
+> - En los dos casos se compara `AnilOnline::State.digest` de los dos juegos en cada turno.
 >
 > Etapas:
 > 1. **O1 — Conexión y verse**: publicada.
 > 2. **O2 — Colisión e intercambios**: publicada.
 > 3. **O3 — Traba de gimnasios** según las medallas de los dos: publicada.
 > 4. **O4 — Dobles juntos**: publicada (ver «Cómo está hecha la O4»).
-> 5. **O5 — Pulido**: reconexión al volver de otra app, desconexiones, casos raros.
+> 5. **O5 — Pulido**: publicada. En la sala, ayuda plegada («¿Cómo se juega de a dos?») cuando están conectados, y «Salir de
+>    la sala» y «Cerrar» siempre a la vista con el teléfono acostado. Traba jugando (arriba). Vuelta sola a la sala y puente.
+>    Probado en el motor real con los datos del juego: maratón de 58 combates juntos (637 turnos) sin una sola diferencia, 11
+>    con evoluciones en pleno combate y 10 por el puente con 500 ms de demora; dos parejas de robots recorriendo mapas al azar
+>    y apretando botones, con cortes de conexión; y el camino de verdad: título, partida nueva, introducción, guardar, recargar
+>    y continuar, siempre con la sala conectada. La introducción no cuenta como partida abierta (`AnilOnline.in_game?`): sus
+>    mapas hacen de menú y los dos están parados en la misma casilla.
 >
 > ---
 > **Todo lo que sigue es la historia heredada del laboratorio y del original**: donde dice «este repositorio», «lab»,

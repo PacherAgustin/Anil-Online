@@ -123,8 +123,8 @@ export class Bridge {
     this.step(async () => {
       const raw = Uint8Array.from(k.match(/../g), (x) => parseInt(x, 16));
       this.key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
-      const farewell = await this.seal("X");
-      if (!this.closed) this.links = servers.map((url) => new Link(url, this.mine, this.theirs, farewell, this));
+      this.farewell = await this.seal("X");
+      if (!this.closed) this.links = servers.map((url) => new Link(url, this.mine, this.theirs, this.farewell, this));
     });
     this.timer = setInterval(() => this.links.forEach((l) => l.alive()), ALIVE_EVERY);
   }
@@ -148,14 +148,10 @@ export class Bridge {
     this.closed = true;
     this.open = false;
     clearInterval(this.timer);
-    // (primero sale lo que quedaba por mandar)
-    this.step(async () => {
-      const farewell = this.key && (await this.seal("X"));
-      for (const l of this.links) {
-        if (l.met) l.publish(farewell);
-        l.close();
-      }
-    });
+    for (const l of this.links) {
+      l.publish(this.farewell); // (ya estaba cifrada: si la página se está cerrando no hay tiempo de más)
+      l.close();
+    }
     this.handlers.close?.();
   }
 

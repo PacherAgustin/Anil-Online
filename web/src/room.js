@@ -48,6 +48,8 @@ export class Room {
     this.reset();
     this.timer = 0;
     addEventListener("online", () => this.role && !this.connected && this.restart("volvió internet"));
+    // Si la página se cierra o se recarga, el otro se entera ya (algunos navegadores tardan en cortar la conexión)
+    addEventListener("pagehide", () => this.conn?.close());
     document.addEventListener("visibilitychange", () => {
       if (document.hidden || !this.role) return;
       // Al volver de otra app la conexión puede estar muerta sin aviso: se pregunta ya
