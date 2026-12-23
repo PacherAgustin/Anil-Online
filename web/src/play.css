@@ -89,6 +89,11 @@ body.with-keyboard #pad { display: none; }
 #roompanel button { color: #fff; background: #26305a; border: 0; border-radius: 8px; padding: 10px 14px; font-size: 15px; }
 #roompanel #roomcreate, #roompanel #roomjoin, #roompanel #roomshare { background: var(--acc); }
 #roompanel button:disabled { opacity: .45; }
+/* Si el cuadro no entra entero, «Cerrar» queda siempre a la vista, abajo */
+#roomclose { position: sticky; bottom: 0; box-shadow: 0 2px 0 10px #0b1026; }
+#roomhelp { text-align: left; }
+#roomhelp summary { cursor: pointer; text-align: center; padding: 4px; }
+#roomhelp p { margin: 6px 0 0; }
 #roomsetup:not([hidden]), #roomon:not([hidden]) { display: flex; flex-direction: column; gap: 10px; }
 #roomform { display: flex; gap: 8px; }
 /* 16 px o más: con menos, el iPhone agranda la página al tocar el cuadro */
@@ -96,3 +101,11 @@ body.with-keyboard #pad { display: none; }
 #joincode::placeholder { font-weight: 400; font-size: 16px; letter-spacing: 2px; }
 #roomcode { font: 700 34px ui-monospace, Menlo, monospace; letter-spacing: 8px; padding-left: 8px; -webkit-user-select: text; user-select: text; }
 #roomstate { white-space: pre-line; font-size: 14px; }
+/* Con el teléfono acostado, más ancho y con «Salir de la sala» y «Cerrar» uno al lado del otro */
+@media (max-height: 420px) {
+  #roompanel .emubox { width: min(88vw, 440px); flex-flow: row wrap; gap: 6px 10px; }
+  #roompanel .emubox > *, #roomon > * { flex: 1 0 100%; }
+  #roomleave, #roomclose { box-shadow: 0 4px 0 8px #0b1026; }
+  #roomon:not([hidden]) { display: contents; }
+  #roomon:not([hidden]) > #roomleave, #roomon:not([hidden]) + #roomclose { flex: 1 0 40%; position: sticky; bottom: 0; }
+}

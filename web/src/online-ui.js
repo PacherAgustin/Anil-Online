@@ -129,6 +129,7 @@ function render() {
   $("roomcode").textContent = code || "";
   $("roomshare").hidden = role !== "host" || connected;
   $("roomhint").hidden = role !== "host" || connected;
+  $("roomhelp").hidden = !connected;
   const who = friend.name ? `«${friend.name}»` : "tu amigo";
   const where = friend.map ? ` · está en ${friend.map}` : "";
   const badges = mine.playing && friend.playing ? `\nMedallas: vos ${mine.badges}, ${who} ${friend.badges}` : "";
@@ -176,6 +177,8 @@ export function setupOnline(params) {
   $("roomchip").onclick = open;
   $("roomclose").onclick = close;
   panel.addEventListener("click", (e) => e.target === panel && close());
+  // Con el teléfono acostado la ayuda queda debajo de los botones: al abrirla se desliza hasta ella
+  $("roomhelp").ontoggle = () => $("roomhelp").open && $("roomhelp").scrollIntoView({ block: "start" });
 
   $("roomcreate").onclick = () => {
     const code = store.get(MY_CODE) || newCode();
