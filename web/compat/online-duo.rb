@@ -45,7 +45,7 @@ module AnilOnline
     # Lo que se dicen los dos sobre un combate, numerado: si se corta la conexión se sigue desde donde quedó
     class Link
       attr_reader :id, :host, :got, :who
-      attr_accessor :over, :refused, :mate, :keys
+      attr_accessor :over, :refused, :accepted, :mate, :keys
 
       def initialize(id, host)
         @id = id
@@ -116,6 +116,8 @@ module AnilOnline
         when "ask"
           return asked(id, rest) unless l
           l.over ? tell("bye", id) : l.resend(0) # (ya fui, pero no le llegó mi equipo)
+        when "duel" then Duel.asked(id, rest) unless l
+        when "yes" then l.accepted = true if l && l.host
         when "no" then l.refused ||= rest[0].to_s if l && l.host
         when "x" then l && !l.over ? l.receive(*rest.first(4)) : tell("bye", id)
         when "r"
@@ -124,7 +126,12 @@ module AnilOnline
         when "bye"
           l.over ||= :bye if l
           @asked = nil if @asked && @asked.id == id
+          Duel.called_off(id)
         end
+      end
+
+      def open(host, id = format("%08x", rand(2**32)))
+        @link = Link.new(id, host)
       end
 
       # Se repite cada tanto mientras el otro espera. Queda anotada hasta que este jugador esté libre y a su lado.
@@ -144,7 +151,7 @@ module AnilOnline
       def greeted
         return if !(l = @link) || l.over
         return l.over = :bye if l.who != AnilOnline.friend[:id]
-        tell("r", l.id, l.got) unless l.host && l.got == 0 # (todavía no vino: la invitación se repite sola)
+        tell("r", l.id, l.got) unless l.host && l.got == 0 && !l.accepted # (todavía no vino: la invitación se repite sola)
       end
 
       # --- Antes del combate -------------------------------------------------------------------------------------
@@ -249,7 +256,7 @@ module AnilOnline
       end
 
       def invite(keys, names, double)
-        l = @link = Link.new(format("%08x", rand(2**32)), true)
+        l = open(true)
         l.keys = keys
         AnilOnline.doing = BUSY
         name = AnilOnline.friend_name
@@ -412,7 +419,7 @@ module AnilOnline
       end
 
       def join(a)
-        l = @link = Link.new(a.id, false)
+        l = open(false, a.id)
         AnilOnline.doing = BATTLE
         l.send([:team, me, $player.party.map { |pk| pk && State.pokemon(pk) }, ring])
         m = AnilOnline.wait_for("¡Combate contra #{a.label}!\nPeleas junto a #{AnilOnline.friend_name}", cancel: false) do
@@ -562,35 +569,41 @@ module AnilOnline
         moves = moves.filter_map { |c, m| [Battle::Move.const_get(c), m] if Battle::Move.const_defined?(c, false) }
         [[Battle::Battler, :pbGetJudgmentType], *moves].each do |c, m|
           AnilWeb.wrap(c, m, "duo") do |orig, args, blk|
-            @battle.is_a?(AnilOnline::Duo::Fight) ? @battle.duo_any { __send__(orig, *args, &blk) } : __send__(orig, *args, &blk)
+            @battle.is_a?(AnilOnline::Duo::Shared) ? @battle.duo_any { __send__(orig, *args, &blk) } : __send__(orig, *args, &blk)
           end
         end
         AnilWeb.wrap(Battle::AbilityEffects.singleton_class, :triggerOnSwitchIn, "duo") do |orig, args, blk|
           b = args[2]
-          b.is_a?(AnilOnline::Duo::Fight) && %i[ANTICIPATION FOREWARN FRISK].include?(args[0]) ? b.duo_any { __send__(orig, *args, &blk) } : __send__(orig, *args, &blk)
+          one = b.is_a?(AnilOnline::Duo::Shared) && %i[ANTICIPATION FOREWARN FRISK].include?(args[0].respond_to?(:id) ? args[0].id : args[0])
+          one ? b.duo_any { __send__(orig, *args, &blk) } : __send__(orig, *args, &blk)
         end
         # Dados del juego que no pasan por el combate (cantidad de golpes con Dado Trucado)
         ObjectSpace.each_object(Class).select { |c| c < Battle::Move && c.instance_methods(false).include?(:pbNumHits) }.each do |c|
           AnilWeb.wrap(c, :pbNumHits, "duo_#{c.name.to_s.split('::').last}") do |orig, args, blk|
-            @battle.is_a?(AnilOnline::Duo::Fight) ? @battle.duo_seeded { __send__(orig, *args, &blk) } : __send__(orig, *args, &blk)
+            @battle.is_a?(AnilOnline::Duo::Shared) ? @battle.duo_seeded { __send__(orig, *args, &blk) } : __send__(orig, *args, &blk)
           end
         end
       end
     end
 
-    # El combate de a dos: las reglas son las del juego; acá solo cambia quién decide cada cosa y con qué dado
-    module Rules
+    # Lo común a los combates que corren a la vez en los dos teléfonos (este y los amistosos de online-duel.rb): las reglas
+    # son las del juego; acá solo cambia con qué dado se juega y de dónde sale cada decisión.
+    module Shared
       attr_reader :duo_seed
 
-      # me: 0 el que empieza, 1 el que se suma (es también su lugar en el campo)
+      # me: 0 el que empieza, 1 el que se suma
       def duo_join(link, me, seed)
         @duo_link = link
         @duo_me = me
         @duo_seed = seed
         @duo_step = 0
         @duo_alone = false
-        pbParty(1).each { |pk| pk&.instance_variable_set(:@anil_friend, true) }
         duo_roll(:start)
+      end
+
+      # Cómo se llama en los mensajes al luchador que acá está en el lugar i (y al revés)
+      def duo_at(i)
+        i
       end
 
       # --- Dados -------------------------------------------------------------------------------------------------
@@ -632,7 +645,247 @@ module AnilOnline
       end
 
       def pbSetUpSides
-        out = duo_seeded(:sides) { super }
+        duo_seeded(:sides) { super }
+      end
+
+      def pbDeluxeTriggers(*args)
+        duo_seeded("t#{args[0]}#{args[2..-1].inspect}") { super }
+      end
+
+      def pbGetBestTypeJudgment(*args)
+        duo_seeded(:judgment) { super }
+      end
+
+      # Cosas que el juego hace solo para «el jugador», y que acá valen para los dos
+      def duo_any
+        was = @duo_any
+        @duo_any = true
+        yield
+      ensure
+        @duo_any = was
+      end
+
+      def pbPlayer
+        $player
+      end
+
+      # --- Hablar con el otro ------------------------------------------------------------------------------------
+
+      def duo_send(kind, *data)
+        @duo_link.send([kind, @turnCount, @duo_step, *data]) unless @duo_alone
+      end
+
+      # Espera la decisión del otro para este momento del combate. nil: no va a llegar.
+      def duo_take(kinds, who = nil)
+        here = [@turnCount, @duo_step]
+        duo_send(:wait) # (si el otro también está esperando algo mío, los dos se dan cuenta y siguen)
+        from = AnilWeb.wall
+        shown = nil
+        hint, question, options = duo_without
+        loop do
+          while (m = @duo_link.first)
+            return duo_ended(m) if m[0] == :end # (es lo último que manda, aunque allá haya sido un turno antes)
+            order = m[1, 2] <=> here
+            next @duo_link.shift if order.nil? || order < 0 || (m[0] == :wait && here == m[1, 2] && @duo_step == 0)
+            return @duo_link.shift if order == 0 && kinds.include?(m[0]) && (who.nil? || m[3] == duo_at(who))
+            AnilOnline.log("⚠️ combate: acá #{kinds.inspect} #{here.inspect} y allá #{m[0, 4].inspect}")
+            return nil
+          end
+          return duo_leave(:gone) if @duo_link.over
+          text = "Esperando a #{duo_name}..."
+          if !AnilOnline.connected?
+            text = "Se cortó la conexión. #{text}\n(B: #{hint})"
+          elsif AnilWeb.wall - from > 20
+            text += "\n(B: #{hint})"
+          end
+          duo_banner(shown = text) if shown != text && AnilWeb.wall - from > SHOW_AFTER
+          @scene.pbUpdate
+          if shown && Input.trigger?(Input::BACK)
+            return duo_leave(:left) if @scene.pbShowCommands(question, options, 0) == 1
+            shown = nil
+          end
+        end
+      ensure
+        duo_banner(nil) if shown
+      end
+
+      def duo_banner(text)
+        w = @scene.sprites["messageWindow"]
+        @scene.pbShowWindow(Battle::Scene::MESSAGE_BOX) if text
+        w.letterbyletter = false
+        w.text = text || ""
+        w.letterbyletter = true
+      end
+
+      def duo_leave(why)
+        @duo_alone = true
+        @duo_link.leave
+        AnilOnline.log("combate: sigo sin el otro jugador (#{why})")
+        nil
+      end
+
+      # --- Turnos ------------------------------------------------------------------------------------------------
+
+      def pbStartBattle
+        AnilOnline.log("#{duo_title}: empiezo #{@duo_me == 0 ? 'yo' : 'con el del otro jugador'} (#{pbParty(0).size} contra #{pbParty(1).size})")
+        r = Duo.full_levels { super }
+        AnilOnline.log("#{duo_title}: terminó (#{r}) en el turno #{@turnCount + 1}#{@duo_syncs ? ", #{@duo_syncs} correcciones" : ''}")
+        r
+      ensure
+        @duo_link.leave unless r
+      end
+
+      def pbCommandPhase
+        @duo_step = 0
+        duo_roll(:orders)
+        super
+        duo_roll(:attack)
+      end
+
+      def pbEndOfBattle
+        duo_send(:end, @decision)
+        super
+      end
+
+      # Un error en un menú o en la IA no puede dejar al otro esperando para siempre: se anota (como hace el juego) y se
+      # sigue. El que no llegó a elegir no hace nada en este turno.
+      def duo_guard
+        yield
+      rescue StandardError => e
+        AnilOnline.report("combate", e)
+        nil
+      end
+
+      # En el menú de Pokémon se puede cambiar el orden de los movimientos: vale también en el otro teléfono
+      def duo_moves(party, fighters)
+        [party.map { |pk| pk&.moves&.map(&:id) }, fighters.map { |i| @battlers[i]&.moves&.map(&:id) }]
+      end
+
+      def duo_sort(party, fighters, list)
+        return unless list.is_a?(Array) && list.size == 2 && list.all?(Array)
+        party.each_with_index do |pk, n|
+          ids = list[0][n]
+          moves = pk&.moves
+          next unless moves && ids.is_a?(Array) && ids.size == moves.size && (ids - moves.map(&:id)).empty?
+          moves.sort_by! { |m| ids.index(m.id) || 9 }
+        end
+        fighters.each_with_index do |i, n|
+          b = @battlers[i]
+          b.refresh_moves if b && !b.effects[PBEffects::Transform] && b.moves.map(&:id) != list[1][n]
+        end
+      end
+
+      # Los dos comparan un resumen del combate en cada turno. ¿El que llegó es distinto del de acá?
+      def duo_differs?(digest)
+        return false if digest == @duo_digest
+        AnilOnline.log("⚠️ combate: el turno #{@turnCount + 1} no quedó igual en los dos")
+        true
+      end
+
+      def duo_correct(h, mine)
+        @duo_syncs = (@duo_syncs || 0) + 1
+        AnilOnline.log("⚠️ combate: corrijo el turno #{@turnCount + 1} con el del otro")
+        State.load_snapshot(self, h, mine)
+        duo_redraw
+      rescue Code::Bad => e
+        AnilOnline.log("⚠️ combate: la corrección no se entiende (#{e.message})")
+      end
+
+      def duo_redraw
+        @scene.pbRefreshEverything
+        @battlers.each do |b|
+          next unless b
+          %w[pokemon_ shadow_ dataBox_].each { |s| @scene.sprites["#{s}#{b.index}"]&.visible = !b.fainted? }
+        end
+      rescue StandardError => e
+        AnilOnline.report("combate", e)
+      end
+
+      # Orden de un luchador ↔ datos simples
+      def duo_order(i)
+        kind, a, b, target = @choices[i]
+        target = duo_at(target) if kind == :UseMove && target.is_a?(Integer)
+        [kind, a, b.is_a?(Battle::Move) ? :move : b, target]
+      end
+
+      def duo_put(i, order)
+        kind, a, b, target = order
+        return false unless @battlers[i] && ORDERS.include?(kind)
+        case kind
+        when :UseMove
+          b = a.is_a?(Integer) && a >= 0 ? @battlers[i].moves[a] : @struggle
+          return false unless b && target.is_a?(Integer)
+          target = duo_at(target)
+        when :SwitchOut then return false unless a.is_a?(Integer) && a >= 0 && pbCanSwitchIn?(i, a)
+        when :UseItem then return false unless duo_item?(i, a, b, target)
+        end
+        @choices[i][0, 4] = [kind, a, b, target]
+        pbConsumeItemInBag(a, i) if kind == :UseItem && opposes?(i)
+        true
+      end
+
+      # --- Quién entra, a quién se revive ------------------------------------------------------------------------
+
+      def pbSwitchInBetween(i, lax = false, cancel = false)
+        @duo_step += 1
+        choose = -> { duo_able(i, duo_quiet { super(i, lax, cancel) }) }
+        unless duo_mine?(i)
+          r = (duo_take(%i[swap], i) || [])[4]
+          return r if r.is_a?(Integer) && (r < 0 ? cancel : pbCanSwitchIn?(i, r))
+          return choose.()
+        end
+        r = choose.()
+        duo_send(:swap, duo_at(i), r)
+        r
+      end
+
+      # La IA a veces contesta uno que no puede salir (de otro entrenador, o debilitado): entonces sale el primero que pueda
+      def duo_able(i, r)
+        return r if pbOwnedByPlayer?(i) || (r && r >= 0 && pbCanSwitchIn?(i, r))
+        eachInTeamFromBattlerIndex(i) { |_, j| return j if pbCanSwitchIn?(i, j) }
+        r || -1
+      end
+
+      def pbReviveInParty(i, cancel = false)
+        @duo_step += 1
+        party = pbParty(i)
+        unless duo_mine?(i)
+          r = (duo_take(%i[revive], i) || [])[4]
+          return duo_choosing(r) { super } if r.is_a?(Integer) && r < party.size
+          return super
+        end
+        before = party.map { |pk| pk&.hp.to_i }
+        super
+        duo_send(:revive, duo_at(i), party.each_index.find { |j| before[j] <= 0 && party[j]&.hp.to_i > 0 } || -1)
+      end
+
+      # Con la IA contestando siempre lo mismo
+      def duo_choosing(r)
+        ai = @battleAI
+        @battleAI = Object.new
+        @battleAI.define_singleton_method(:choose_best_revive_pokemon) { |*| r }
+        yield
+      ensure
+        @battleAI = ai
+      end
+    end
+
+    # El combate de a dos contra un entrenador: cada uno decide lo suyo, y el que empieza además maneja al rival
+    module Rules
+      include Shared
+
+      # (me es también su lugar en el campo)
+      def duo_join(link, me, seed)
+        super
+        pbParty(1).each { |pk| pk&.instance_variable_set(:@anil_friend, true) }
+      end
+
+      def duo_title
+        "combate de a dos"
+      end
+
+      def pbSetUpSides
+        out = super
         # (el juego cuenta mal los lugares del segundo entrenador de cada lado, que acá puede ser un jugador: se rehacen)
         2.times do |side|
           from = pbPartyStarts(side)[1] or next
@@ -646,30 +899,10 @@ module AnilOnline
         out
       end
 
-      def pbDeluxeTriggers(*args)
-        duo_seeded("t#{args[0]}#{args[2..-1].inspect}") { super }
-      end
-
-      def pbGetBestTypeJudgment(*args)
-        duo_seeded(:judgment) { super }
-      end
-
       # --- De quién es cada uno ----------------------------------------------------------------------------------
 
       def pbOwnedByPlayer?(i)
         i == @duo_me * 2 || (@duo_any && i.even?) ? true : false
-      end
-
-      def duo_any
-        was = @duo_any
-        @duo_any = true
-        yield
-      ensure
-        @duo_any = was
-      end
-
-      def pbPlayer
-        $player
       end
 
       def pbGetOwnerName(i)
@@ -703,54 +936,12 @@ module AnilOnline
         @player[1 - @duo_me].name
       end
 
-      def duo_send(kind, *data)
-        @duo_link.send([kind, @turnCount, @duo_step, *data]) unless @duo_alone
-      end
-
-      # Espera la decisión del otro para este momento del combate. nil: no va a llegar (la toma la IA de acá).
-      def duo_take(kinds, who = nil)
-        here = [@turnCount, @duo_step]
-        from = AnilWeb.wall
-        shown = nil
-        loop do
-          while (m = @duo_link.first)
-            return duo_ended(m) if m[0] == :end # (es lo último que manda, aunque allá haya sido un turno antes)
-            order = m[1, 2] <=> here
-            next @duo_link.shift if order.nil? || order < 0
-            return @duo_link.shift if order == 0 && kinds.include?(m[0]) && (who.nil? || m[3] == who)
-            AnilOnline.log("⚠️ combate: acá #{kinds.inspect} #{here.inspect} y allá #{m[0, 4].inspect}")
-            return nil
-          end
-          return duo_leave(:gone) if @duo_link.over
-          text = "Esperando a #{duo_name}..."
-          if !AnilOnline.connected?
-            text = "Se cortó la conexión. #{text}\n(B: seguir sin #{duo_name})"
-          elsif AnilWeb.wall - from > 20
-            text += "\n(B: seguir sin #{duo_name})"
-          end
-          duo_banner(shown = text) if shown != text && AnilWeb.wall - from > SHOW_AFTER
-          @scene.pbUpdate
-          if shown && Input.trigger?(Input::BACK)
-            return duo_leave(:left) if @scene.pbShowCommands("¿Seguir sin #{duo_name}? Sus Pokémon pelearán solos.", ["Esperar", "Seguir"], 0) == 1
-            shown = nil
-          end
-        end
-      ensure
-        duo_banner(nil) if shown
-      end
-
-      def duo_banner(text)
-        w = @scene.sprites["messageWindow"]
-        @scene.pbShowWindow(Battle::Scene::MESSAGE_BOX) if text
-        w.letterbyletter = false
-        w.text = text || ""
-        w.letterbyletter = true
+      def duo_without
+        ["seguir sin #{duo_name}", "¿Seguir sin #{duo_name}? Sus Pokémon pelearán solos.", ["Esperar", "Seguir"]]
       end
 
       def duo_leave(why)
-        @duo_alone = true
-        @duo_link.leave
-        AnilOnline.log("combate: sigo sin el otro jugador (#{why})")
+        super
         pbDisplay("#{duo_name} ya no está. ¡Sus Pokémon siguen peleando solos!") if why == :gone
         nil
       end
@@ -765,27 +956,11 @@ module AnilOnline
 
       # --- Turnos ------------------------------------------------------------------------------------------------
 
-      def pbStartBattle
-        AnilOnline.log("combate de a dos: empiezo #{@duo_me == 0 ? 'yo' : 'con el del otro jugador'} (#{pbParty(0).size} contra #{pbParty(1).size})")
-        r = Duo.full_levels { super }
-        AnilOnline.log("combate de a dos: terminó (#{r}) en el turno #{@turnCount + 1}#{@duo_syncs ? ", #{@duo_syncs} correcciones" : ''}")
-        r
-      ensure
-        @duo_link.leave unless r
-      end
-
-      def pbCommandPhase
-        @duo_step = 0
-        duo_roll(:orders)
-        super
-        duo_roll(:attack)
-      end
-
       def pbCommandPhaseLoop(mine)
         choose = ->(who) { duo_guard { duo_quiet { super(who) } } } # true: los menús del juego · false: la IA
         if mine
           @duo_digest = State.digest(self) unless @duo_alone
-          @duo_moves = duo_moves(@duo_me)
+          @duo_moves = duo_moves(*duo_side(@duo_me))
           return choose.(true)
         end
         if @duo_alone
@@ -801,10 +976,11 @@ module AnilOnline
             m = duo_take(%i[turn sync])
             break if m.nil?
             if m[0] == :turn
-              duo_sort(0, m[5])
+              duo_sort(*duo_side(0), m[5])
               return duo_obey(m[3], m[4])
             end
-            duo_correct(m[3])
+            duo_correct(m[3], $player.party)
+            @duo_digest = State.digest(self)
             pbCancelChoice(2)
             choose.(true)
           end
@@ -812,96 +988,31 @@ module AnilOnline
         end
       end
 
-      # Un error en un menú o en la IA no puede dejar al otro esperando para siempre: se anota (como hace el juego) y se
-      # sigue. El que no llegó a elegir no hace nada en este turno.
-      def duo_guard
-        yield
-      rescue StandardError => e
-        AnilOnline.report("combate", e)
-        nil
-      end
-
-      # En el menú de Pokémon se puede cambiar el orden de los movimientos: vale también en el otro teléfono
-      def duo_moves(who)
-        [duo_team(who).map { |i| @party1[i]&.moves&.map(&:id) }, @battlers[who * 2]&.moves&.map(&:id)]
+      # Mis Pokémon y mi lugar en el campo (o los del otro)
+      def duo_side(who)
+        [duo_team(who).map { |i| @party1[i] }, [who * 2]]
       end
 
       def duo_sorted
-        now = duo_moves(@duo_me)
+        now = duo_moves(*duo_side(@duo_me))
         now if now != @duo_moves
-      end
-
-      def duo_sort(who, list)
-        return unless list.is_a?(Array) && list[0].is_a?(Array)
-        duo_team(who).each_with_index do |i, n|
-          ids = list[0][n]
-          moves = @party1[i]&.moves
-          next unless moves && ids.is_a?(Array) && ids.size == moves.size && (ids - moves.map(&:id)).empty?
-          moves.sort_by! { |m| ids.index(m.id) || 9 }
-        end
-        b = @battlers[who * 2]
-        b.refresh_moves if b && !b.effects[PBEffects::Transform] && b.moves.map(&:id) != list[1]
       end
 
       # El que empieza recibe la orden del otro; si el combate no venía igual, le manda el suyo y el otro elige de nuevo
       def duo_hear_pick
         sent = false
         while (m = duo_take(%i[pick]))
-          if m[3] != @duo_digest
-            AnilOnline.log("⚠️ combate: el turno #{@turnCount + 1} no quedó igual en los dos#{sent ? ' (ni corregido)' : ''}")
-            unless sent
-              sent = true
-              @duo_syncs = (@duo_syncs || 0) + 1
-              duo_send(:sync, State.snapshot(self))
-              next
-            end
+          if duo_differs?(m[3]) && !sent
+            sent = true
+            @duo_syncs = (@duo_syncs || 0) + 1
+            duo_send(:sync, State.snapshot(self))
+            next
           end
-          duo_sort(1, m[6])
+          duo_sort(*duo_side(1), m[6])
           @megaEvolution[0][1] = 2 if m[5] == 2 && @megaEvolution[0][1] == -1
           duo_put(2, m[4])
           break
         end
-      end
-
-      def duo_correct(h)
-        @duo_syncs = (@duo_syncs || 0) + 1
-        AnilOnline.log("⚠️ combate: corrijo el turno #{@turnCount + 1} con el del otro")
-        State.load_snapshot(self, h, $player.party)
-        @duo_digest = State.digest(self)
-        duo_redraw
-      rescue Code::Bad => e
-        AnilOnline.log("⚠️ combate: la corrección no se entiende (#{e.message})")
-      end
-
-      def duo_redraw
-        @scene.pbRefreshEverything
-        @battlers.each_with_index do |b, i|
-          next unless b
-          %w[pokemon_ shadow_ dataBox_].each { |s| @scene.sprites["#{s}#{i}"]&.visible = !b.fainted? }
-        end
-      rescue StandardError => e
-        AnilOnline.report("combate", e)
-      end
-
-      # Orden de un luchador ↔ datos simples
-      def duo_order(i)
-        kind, a, b, target = @choices[i]
-        [kind, a, b.is_a?(Battle::Move) ? :move : b, target]
-      end
-
-      def duo_put(i, order)
-        kind, a, b, target = order
-        return false unless @battlers[i] && ORDERS.include?(kind)
-        case kind
-        when :UseMove
-          b = a.is_a?(Integer) && a >= 0 ? @battlers[i].moves[a] : @struggle
-          return false unless b && target.is_a?(Integer)
-        when :SwitchOut then return false unless a.is_a?(Integer) && a >= 0 && pbCanSwitchIn?(i, a)
-        when :UseItem then return false unless duo_item?(i, a, b, target)
-        end
-        @choices[i][0, 4] = [kind, a, b, target]
-        pbConsumeItemInBag(a, i) if kind == :UseItem && opposes?(i)
-        true
       end
 
       # ¿El objeto existe, lo tiene (si es un rival) y apunta a un Pokémon suyo, a un movimiento que está o a un luchador?
@@ -919,54 +1030,9 @@ module AnilOnline
         @megaEvolution = mega if mega.is_a?(Array) && mega.flatten.all?(Integer) && mega.map(&:size) == @megaEvolution.map(&:size)
       end
 
-      # --- Quién entra, a quién se revive ------------------------------------------------------------------------
-
       # ¿La decisión sobre este luchador se toma en este teléfono?
       def duo_mine?(i)
         @duo_alone || i == @duo_me * 2 || (@duo_me == 0 && opposes?(i))
-      end
-
-      def pbSwitchInBetween(i, lax = false, cancel = false)
-        @duo_step += 1
-        choose = -> { duo_able(i, duo_quiet { super(i, lax, cancel) }) }
-        unless duo_mine?(i)
-          r = (duo_take(%i[swap], i) || [])[4]
-          return r if r.is_a?(Integer) && (r < 0 ? cancel : pbCanSwitchIn?(i, r))
-          return choose.()
-        end
-        r = choose.()
-        duo_send(:swap, i, r)
-        r
-      end
-
-      # La IA a veces contesta uno que no puede salir (de otro entrenador, o debilitado): entonces sale el primero que pueda
-      def duo_able(i, r)
-        return r if pbOwnedByPlayer?(i) || (r && r >= 0 && pbCanSwitchIn?(i, r))
-        eachInTeamFromBattlerIndex(i) { |_, j| return j if pbCanSwitchIn?(i, j) }
-        r || -1
-      end
-
-      def pbReviveInParty(i, cancel = false)
-        @duo_step += 1
-        party = pbParty(i)
-        unless duo_mine?(i)
-          r = (duo_take(%i[revive], i) || [])[4]
-          return duo_choosing(r) { super } if r.is_a?(Integer) && r < party.size
-          return super
-        end
-        before = party.map { |pk| pk&.hp.to_i }
-        super
-        duo_send(:revive, i, party.each_index.find { |j| before[j] <= 0 && party[j]&.hp.to_i > 0 } || -1)
-      end
-
-      # Con la IA contestando siempre lo mismo
-      def duo_choosing(r)
-        ai = @battleAI
-        @battleAI = Object.new
-        @battleAI.define_singleton_method(:choose_best_revive_pokemon) { |*| r }
-        yield
-      ensure
-        @battleAI = ai
       end
 
       # --- Experiencia: cada uno reparte la suya (con sus topes, sus movimientos y sus evoluciones) y le cuenta al otro ----
@@ -1058,11 +1124,6 @@ module AnilOnline
         said.each { |t| pbDisplay(t) }
       rescue Code::Bad => e
         AnilOnline.log("⚠️ combate: no se entiende la experiencia del otro (#{e.message})")
-      end
-
-      def pbEndOfBattle
-        duo_send(:end, @decision)
-        super
       end
     end
   end

@@ -43,10 +43,11 @@ const ERRORS = {
 const NO_SERVER = ["network", "server-error", "socket-error", "socket-closed"];
 
 export class Room {
-  // onState({ role, code, connected, bridged, ping, message }) · onLine(texto) · log(texto) · me: quién es este jugador
+  // onState({ role, code, connected, bridged, ping, message }) · onLine(texto) · onChat(tipo, texto) · log(texto) · me: quién
+  // es este jugador
   // Para las pruebas: server (opciones de PeerJS) y bridges (servidores del puente)
-  constructor({ onState, onLine, log, me, server, bridges }) {
-    Object.assign(this, { onState, onLine, log, me, server, bridges });
+  constructor({ onState, onLine, onChat, log, me, server, bridges }) {
+    Object.assign(this, { onState, onLine, onChat, log, me, server, bridges });
     this.indirect = false; // la última vez no se pudo directo
     this.reset();
     this.timer = 0;
@@ -285,6 +286,7 @@ export class Room {
     const kind = d[0];
     const rest = d.slice(1);
     if (kind === "G") this.onLine(rest);
+    else if (kind === "C" || kind === "c") this.onChat(kind, rest);
     else if (kind === "p") this.raw("q" + rest);
     else if (kind === "q") {
       const ms = performance.now() - Number(rest);
@@ -309,6 +311,11 @@ export class Room {
   // Una línea del juego para el otro jugador
   sendLine(text) {
     if (this.connected) this.raw("G" + text);
+  }
+
+  // Lo del chat (chat.js)
+  sendChat(kind, text) {
+    if (this.connected) this.raw(kind + text);
   }
 
   ping() {

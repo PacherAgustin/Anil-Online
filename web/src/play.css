@@ -17,17 +17,18 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #pad, #pad * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 #pad button { pointer-events: auto; position: absolute; border: 2px solid #fff6; background: #ffffff22; color: #fffc; font-weight: 700; font-size: 18px; touch-action: none; }
 #pad button.on { background: #ffffff66; }
-#dpad { pointer-events: auto; touch-action: none; position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: 156px; height: 156px; }
+/* --dpad, --actions y --keys: el tamaño que eligió cada uno en «Controles» (1 = el de siempre) */
+#dpad { pointer-events: auto; touch-action: none; position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); width: 156px; height: 156px; transform: scale(var(--dpad, 1)); transform-origin: 0 100%; }
 #dpad button { width: 52px; height: 52px; border-radius: 10px; pointer-events: none !important; }
 #dpad .up { left: 52px; top: 0; } #dpad .down { left: 52px; bottom: 0; }
 #dpad .left { left: 0; top: 52px; } #dpad .right { right: 0; top: 52px; }
-#actions { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 170px; height: 156px; }
+#actions { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 170px; height: 156px; transform: scale(var(--actions, 1)); transform-origin: 100% 100%; }
 #actions button { width: 68px; height: 68px; border-radius: 50%; font-size: 20px; }
 #actions .a { right: 0; top: 32px; } #actions .b { right: 74px; top: 84px; }
 #actions .menu { right: 0; top: -36px; width: 76px; height: 36px; border-radius: 18px; font-size: 14px; }
 #actions .turbo { right: 86px; top: -36px; width: 56px; height: 36px; border-radius: 18px; font-size: 16px; }
 /* Teclas de Añil (W arriba, A S D abajo, como en el teclado): cuadradas, para no confundirlas con A y B */
-#keys { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 168px); width: 150px; height: 84px; }
+#keys { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: min(max(14px, env(safe-area-inset-bottom)) + 156px * var(--dpad, 1) + 12px, 100% - 84px * var(--keys, 1) - 34px); width: 150px; height: 84px; transform: scale(var(--keys, 1)); transform-origin: 0 100%; }
 #keys button { width: 46px; height: 38px; border-radius: 7px; border-width: 1px 1px 4px; font: 700 16px ui-monospace, Menlo, monospace; background: #0000004d; }
 #keys button.on { background: #ffffff66; border-bottom-width: 2px; }
 #keys .kw { left: 52px; top: 0; } #keys .ka { left: 0; top: 44px; } #keys .ks { left: 52px; top: 44px; } #keys .kd { left: 104px; top: 44px; }
@@ -47,6 +48,8 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #toast button { align-self: flex-end; color: #fff; background: #26305a; border: 0; border-radius: 8px; padding: 4px 12px; }
 #topbar .tleft { display: flex; align-items: center; gap: 6px; }
 /* Los FPS y la demora con el amigo se ven igual (pedido del usuario); el color lo pone tone.js */
+#topbar #chatbtn { padding: 1px 9px; font-size: 14px; }
+#topbar #chatbtn.unread { background: var(--acc); font-weight: 700; }
 #fps, #topbar #roomchip { color: hsl(140 75% 62%); opacity: .75; background: #00000059; border: 0; border-radius: 6px; padding: 2px 6px; font: 12px/18px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 #topbar #roomchip.calling { opacity: 1; background: #000c; }
 #fps:empty { display: none; }
@@ -57,7 +60,7 @@ canvas.game { position: fixed; inset: 0; width: 100%; height: 100%; display: blo
 #emumenu button { color: #fff; background: #26305a; border: 0; border-radius: 8px; padding: 10px 14px; font-size: 15px; }
 #emumenu #emulog { background: var(--acc); }
 body.with-keyboard #pad { display: none; }
-#emuversion, #emukeyhelp { margin: 0; padding: 8px; font-size: 11px; line-height: 1.45; color: var(--muted); background: #050816; border-radius: 8px; text-align: left; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+#emuversion { margin: 0; padding: 8px; font-size: 11px; line-height: 1.45; color: var(--muted); background: #050816; border-radius: 8px; text-align: left; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
 #topbar label { cursor: pointer; }
 #saveinfo { white-space: pre-line; max-width: 520px; margin-top: 6px; }
 #notice { position: fixed; z-index: 16; left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); width: min(92vw, 520px); padding: 12px; border-radius: 12px; background: #0b1026f5; border: 1px solid #fff4; text-align: center; white-space: pre-line; }
@@ -108,4 +111,65 @@ body.with-keyboard #pad { display: none; }
   #roomleave, #roomclose { box-shadow: 0 4px 0 8px #0b1026; }
   #roomon:not([hidden]) { display: contents; }
   #roomon:not([hidden]) > #roomleave, #roomon:not([hidden]) + #roomclose { flex: 1 0 40%; position: sticky; bottom: 0; }
+}
+/* «Controles»: el mismo cuadro */
+#ctrlpanel, #chatpanel { position: fixed; z-index: 19; inset: 0; display: flex; align-items: center; justify-content: center; background: #0007; padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+#ctrlpanel .emubox { width: min(92vw, 400px); max-height: 100%; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: #0b1026f5; border: 1px solid #fff4; text-align: center; }
+#ctrlpanel .emutitle, #chatpanel .emutitle { font-weight: 700; font-size: 16px; }
+#ctrlpanel button, #chatpanel button { color: #fff; background: #26305a; border: 0; border-radius: 8px; padding: 10px 14px; font-size: 15px; }
+#ctrlmain:not([hidden]), #ctrledit:not([hidden]), #ctrlsizes:not([hidden]) { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; }
+#ctrlpanel button { flex-shrink: 0; }
+.ctrlrow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; padding: 5px 0; border-top: 1px solid #fff2; text-align: left; font-size: 14px; }
+.ctrlrow > span:first-child { flex: 1 1 130px; }
+.ctrlrow.none > span:first-child { color: var(--warn); }
+.ctrlchips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+#ctrlpanel .ctrlchips button { padding: 6px 10px; min-width: 36px; font: 600 14px system-ui, sans-serif; }
+#ctrlpanel .ctrlchips .more { background: #26305a80; color: #fff9; }
+#ctrlpanel .ctrlchips .now { background: var(--acc); }
+.ctrlask { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--warn); }
+#ctrlpanel .ctrlask button { padding: 5px 10px; font-size: 13px; }
+#ctrlsizelist label { display: block; padding: 4px 0; font-size: 14px; text-align: left; }
+#ctrlsizelist input { width: 100%; height: 30px; margin: 0; touch-action: none; }
+/* Mientras se cambia el tamaño, los botones de la pantalla se ven (aunque estén escondidos) y no aprietan nada */
+body.ctrl-sizes #ctrlpanel { align-items: flex-start; background: none; }
+body.ctrl-sizes #ctrlpanel .emubox { width: min(80vw, 300px); }
+body.ctrl-sizes #pad, body.ctrl-sizes #pad[hidden] { display: block !important; z-index: 18; }
+body.ctrl-sizes #pad * { pointer-events: none !important; }
+/* El chat: con el teclado del teléfono abierto, chat.js lo achica a lo que queda a la vista */
+#chatpanel { height: 100%; bottom: auto; }
+#chatpanel .emubox { width: min(94vw, 460px); height: min(100%, 520px); display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: #0b1026f5; border: 1px solid #fff4; }
+.chathead { display: flex; justify-content: space-between; align-items: center; }
+#chatpanel .chathead button { padding: 5px 12px; font-size: 14px; }
+/* (con el teléfono acostado y su teclado abierto queda muy poco alto: solo los últimos mensajes y donde se escribe) */
+#chatpanel.short { padding-top: 4px; padding-bottom: 4px; }
+#chatpanel.short .emubox { position: relative; padding: 6px; gap: 5px; }
+#chatpanel.short .chathead { position: absolute; z-index: 1; top: 6px; right: 6px; }
+#chatpanel.short .emutitle { display: none; }
+#chatpanel.short #chattext, #chatpanel.short #chatsend { padding-top: 5px; padding-bottom: 5px; }
+#chatlist { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; }
+#chatlist > :first-child { margin-top: auto; }
+#chatlist div { max-width: 82%; align-self: flex-start; padding: 5px 9px; border-radius: 10px; background: #1d2654; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+#chatlist .mine { align-self: flex-end; background: #2c4fae; }
+#chatlist small { display: block; color: #fff9; font-size: 11px; text-align: right; }
+#chathint { text-align: center; }
+#chathint:empty { display: none; }
+#chatform { display: flex; gap: 8px; }
+/* (16 px: con menos, el iPhone agranda la página al tocarlo) */
+#chattext { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 8px; border: 1px solid #fff4; background: #050816; color: #fff; font: 16px system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+#chatpanel #chatsend { background: var(--acc); }
+/* Lo que llega con el chat cerrado: arriba a la izquierda, en letra chica, y los toques lo atraviesan */
+#chatpops { position: fixed; z-index: 9; top: calc(max(4px, env(safe-area-inset-top)) + 32px); left: max(6px, env(safe-area-inset-left)); max-width: min(64vw, 380px); display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+#chatpops div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; padding: 3px 8px; border-radius: 8px; background: #000b; color: #fff; font: 13px/1.35 system-ui, sans-serif; overflow-wrap: anywhere; transition: opacity .6s; }
+#chatpops b { color: hsl(140 75% 62%); }
+#chatpops .bye { opacity: 0; }
+/* Con el teléfono acostado hay poco alto: de a dos por fila */
+@media (max-height: 420px) {
+  #ctrlmain:not([hidden]), #ctrllist { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  #ctrlpanel .emubox { width: min(94vw, 660px); }
+  .ctrlrow { align-content: center; }
+  .ctrlrow > span:first-child { flex-basis: 100px; }
+  #ctrlsizes:not([hidden]) { gap: 6px; }
+  #ctrlsizelist label { padding: 0; }
+  #ctrlsizelist input { height: 24px; }
+  #ctrlpanel button { padding: 8px 12px; }
 }

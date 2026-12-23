@@ -47,26 +47,59 @@
     <div id="topbar">
       <!-- Arriba a la izquierda, donde estaba la ✕: el botón «Emulador» y al lado los FPS (pedido del usuario). Nada
            más mientras se juega: sin el cartel «ONLINE» ni el botón «Log» (están adentro del menú). -->
-      <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span><button id="roomchip" type="button" hidden></button></span>
+      <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span><button id="roomchip" type="button" hidden></button><button id="chatbtn" type="button" aria-label="Chat" hidden>💬</button></span>
     </div>
+
+    <!-- Lo que escribe el amigo, un rato sobre el juego (chat.js) -->
+    <div id="chatpops" aria-live="polite"></div>
 
     <!-- Menú «Emulador»: el log (con «Copiar log» y «📤 Mandar log»), la versión, ir al menú principal y cerrar -->
     <div id="emumenu" hidden>
       <div class="emubox" role="dialog" aria-label="Emulador">
         <div class="emutitle">Emulador</div>
         <button id="emuroom" type="button">👥 Jugar de a dos</button>
-        <!-- Pedido del usuario: con teclado, los botones de la pantalla se esconden para que no tapen el juego -->
-        <button id="emukeys" type="button" aria-pressed="false">⌨️ Jugar con teclado</button>
-        <pre id="emukeyhelp" hidden>Flechas  moverse
-C o Enter  aceptar, hablar
-X o Esc  cancelar, menú
-Z (mantenida)  correr
-Q o Alt  turbo
-A S D W  teclas de Añil</pre>
+        <button id="emuctrl" type="button">🎮 Controles</button>
         <button id="emulog" type="button">📋 Log</button>
         <pre id="emuversion">Versión: cargando…</pre>
         <button id="emuhome" type="button">🏠 Ir al menú principal</button>
         <button id="emuclose" type="button">Cerrar</button>
+      </div>
+    </div>
+
+    <!-- «Controles» (controls.js), pedido del usuario: las teclas, los botones del mando, el tamaño de los botones de la
+         pantalla, y esconderlos para que no tapen el juego -->
+    <div id="ctrlpanel" hidden>
+      <div class="emubox" role="dialog" aria-label="Controles">
+        <div class="emutitle" id="ctrltitle">🎮 Controles</div>
+        <div id="ctrlmain">
+          <button id="ctrlkeys" type="button">⌨️ Editar el teclado</button>
+          <button id="ctrlpad" type="button">🎮 Editar el mando</button>
+          <button id="ctrlsize" type="button">📐 Tamaño de los botones de la pantalla</button>
+          <button id="ctrlhide" type="button" aria-pressed="false">🙈 Esconder los botones de la pantalla</button>
+        </div>
+        <div id="ctrledit" hidden>
+          <div id="ctrlhint" class="muted"></div>
+          <div id="ctrllist"></div>
+          <button id="ctrlreset" type="button">↩ Volver a los de siempre</button>
+        </div>
+        <div id="ctrlsizes" hidden>
+          <div id="ctrlsizelist"></div>
+          <button id="ctrlsizereset" type="button">↩ Volver al tamaño de siempre</button>
+        </div>
+        <button id="ctrlback" type="button">Volver</button>
+      </div>
+    </div>
+
+    <!-- El chat (chat.js), pedido del usuario: el historial, y donde se escribe -->
+    <div id="chatpanel" hidden>
+      <div class="emubox" role="dialog" aria-label="Chat">
+        <div class="chathead"><span class="emutitle">💬 Chat</span><button id="chatclose" type="button">Cerrar</button></div>
+        <div id="chatlist"></div>
+        <div id="chathint" class="muted"></div>
+        <form id="chatform">
+          <input id="chattext" type="text" placeholder="Escribí un mensaje" aria-label="Mensaje" autocomplete="off" enterkeyhint="send" />
+          <button id="chatsend" type="submit">Enviar</button>
+        </form>
       </div>
     </div>
 
@@ -89,8 +122,9 @@ A S D W  teclas de Añil</pre>
           <div id="roomhint" class="muted">Pasale el código a tu amigo. Podés cerrar este cuadro y seguir jugando.</div>
           <details id="roomhelp" class="muted" hidden>
             <summary>¿Cómo se juega de a dos?</summary>
-            <p><b>Intercambiar</b>: párense uno al lado del otro; uno mira al otro y aprieta A.</p>
+            <p><b>Intercambiar o pelear entre ustedes</b>: párense uno al lado del otro; uno mira al otro y aprieta A. En un combate amistoso nadie pierde nada: el equipo queda igual que antes.</p>
             <p><b>Pelear juntos</b>: cuando un entrenador con 2 o más Pokémon desafía a uno, espera al otro si está cerca. Cuando se pone al lado, entran los dos. Si ganan, vale para los dos.</p>
+            <p><b>Chat</b>: con el botón 💬 de arriba (en la compu, también con la tecla T).</p>
             <p><b>Gimnasios</b>: a cada líder le gana cada uno por su cuenta. Para el siguiente, los dos tienen que tener la medalla anterior.</p>
           </details>
           <button id="roomshare" type="button">📤 Mandar el código</button>

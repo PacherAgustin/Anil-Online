@@ -20,9 +20,12 @@ import tradeRb from "../compat/online-trade.rb?raw";
 import gymsRb from "../compat/online-gyms.rb?raw";
 import stateRb from "../compat/online-state.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
-import { setupOnline, onlineLine } from "./online-ui.js";
+import duelRb from "../compat/online-duel.rb?raw";
+import { setupOnline, onlineLine, openChat } from "./online-ui.js";
 import { tone } from "./tone.js";
 import { setupKeyboard } from "./keyboard.js";
+import { setupGamepad } from "./gamepad.js";
+import { setupControls, makePresser, actionOf, taken } from "./controls.js";
 
 installLog();
 // Antes de cargar el motor: así se anotan los AudioContext que crea (sonido al volver de otra app)
@@ -47,7 +50,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, gymsRb, stateRb, duoRb].join("\n"), LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, gymsRb, stateRb, duoRb, duelRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -100,22 +103,17 @@ const closeEmuMenu = () => ($("emumenu").hidden = true);
 $("emubtn").onclick = () => ($("emumenu").hidden = false);
 $("emuclose").onclick = closeEmuMenu;
 $("emumenu").addEventListener("click", (e) => e.target === $("emumenu") && closeEmuMenu());
-// «Jugar con teclado»: esconde los botones de la pantalla (queda elegido para la próxima vez). El teclado anda
-// siempre, esté elegido o no.
-const KEYBOARD_KEY = onlineKey("teclado");
-function setKeyboardMode(on) {
-  document.body.classList.toggle("with-keyboard", on);
-  $("emukeys").textContent = on ? "📱 Mostrar los botones" : "⌨️ Jugar con teclado";
-  $("emukeys").setAttribute("aria-pressed", String(on));
-  $("emukeyhelp").hidden = !on;
-}
-setKeyboardMode(localStorage.getItem(KEYBOARD_KEY) === "1");
-$("emukeys").onclick = () => {
-  const on = !document.body.classList.contains("with-keyboard");
-  localStorage.setItem(KEYBOARD_KEY, on ? "1" : "0");
-  setKeyboardMode(on);
-  closeEmuMenu();
-};
+// «🎮 Controles». El teclado y el mando andan siempre, estén escondidos o no los botones de la pantalla.
+setupControls();
+let presser = null; // el que aprieta los botones del juego, cuando ya empezó
+const busy = () => ["overlay", "emumenu", "ctrlpanel", "roompanel", "chatpanel", "log"].some((id) => !$(id).hidden);
+setupGamepad({
+  actionOf: (s) => actionOf("pad", s),
+  taken: (s) => taken("pad", s),
+  presser: () => presser,
+  busy,
+  log: (t) => console.log(t),
+});
 $("emulog").onclick = () => {
   closeEmuMenu();
   openLog();
@@ -1069,11 +1067,8 @@ async function main() {
     try {
       const before = engineLines;
       // (antes de iniciar: así ve las teclas físicas antes que el motor)
-      setupKeyboard({
-        press: (b) => nostalgist.pressDown(b),
-        release: (b) => nostalgist.pressUp(b),
-        busy: () => ["overlay", "emumenu", "roompanel", "log"].some((id) => !$(id).hidden),
-      });
+      presser = makePresser({ press: (b) => nostalgist.pressDown(b), release: (b) => nostalgist.pressUp(b), chat: openChat });
+      setupKeyboard({ actionOf: (code) => actionOf("keys", code), presser, busy });
       await nostalgist.start();
       phase("jugando");
       startMemoryReport(wasmMemory);

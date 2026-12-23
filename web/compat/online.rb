@@ -4,7 +4,7 @@
 # Etapa O1: ver al otro jugador (y al Pokémon que lo sigue) caminando en el mapa.
 # Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
 # Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb).
-# Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb).
+# Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb) y combates amistosos (online-duel.rb).
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
@@ -19,7 +19,7 @@
 #     <escalera>;<salto>;<montura>;<escalera>;<salto>                   cómo se los dibuja (o nada): ver AnilOnline#look
 #   M <nombre del mapa>
 #   T …                                                                 intercambio (online-trade.rb)
-#   D …                                                                 combate juntos (online-duo.rb)
+#   D …                                                                 combate juntos (online-duo.rb) o amistoso (online-duel.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
   PROTO = 4 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
@@ -28,6 +28,7 @@ module AnilOnline
   IDLE_EVERY = 15 # sin conexión, el buzón se mira cada tantos cuadros
   PUSH_THROUGH = 1.5 # s empujando al otro jugador para poder pasar (si tapa un pasillo, nadie queda encerrado)
   FREE, MENU, BATTLE, BUSY, TRADING = 0, 1, 2, 3, 4 # actividad
+  RICHER = [2, 2, 2, 1.5].freeze # cuánto más pagan los entrenadores, según las medallas (después, lo último)
 
   @on = false
   @session = 0 # cambia con cada conexión
@@ -311,12 +312,17 @@ module AnilOnline
       @doing = BUSY
       name = friend_name
       return say("No se puede: tienen versiones distintas de la página o del juego. Recarguen los dos la página.") unless compatible?
-      case @figures[:player].activity
+      act = @figures[:player].activity
+      log("le hablé al otro jugador#{act == FREE ? '' : " (ocupado: #{act})"}")
+      case act
       when MENU then return say("#{name} está en el menú.")
       when BATTLE then return say("¡#{name} está en un combate!")
       when BUSY, TRADING then return say("#{name} no puede atenderte ahora.")
       end
-      Trade.invite if pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Nada"], 2) == 0
+      case pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Combate amistoso", "Nada"], 3)
+      when 0 then Trade.invite
+      when 1 then Duel.invite
+      end
     rescue StandardError => e
       trouble("hablar", e)
     ensure
@@ -390,9 +396,16 @@ module AnilOnline
       return if activity != FREE || $game_player.moving?
       Gyms.on_map
       Trade.on_map
+      Duel.on_map
       Duo.on_map
     rescue StandardError => e
       trouble("mapa", e)
+    end
+
+    # Los entrenadores pagan más que en el juego (pedido de los jugadores: con los salvajes al azar puede salir cualquiera y
+    # se van muchísimas Poké Balls): el doble hasta la tercera medalla, y después la mitad más.
+    def richer(money)
+      (money * RICHER[$player.badge_count.clamp(0, RICHER.size - 1)]).round
     end
 
     # Lo que se guarda dentro de la partida. Solo tipos básicos: así la abre también el juego original.
@@ -488,7 +501,9 @@ module AnilOnline
       AnilWeb.wrap(EventHandlers.singleton_class, :trigger, "online") do |orig, args, blk|
         args[0] == :on_player_interact && AnilOnline.facing_friend? ? AnilOnline.talk : __send__(orig, *args, &blk)
       end
+      AnilWeb.wrap(NPCTrainer, :base_money, "online") { |orig, args, blk| AnilOnline.richer(__send__(orig, *args, &blk)) }
       Duo.install
+      Duel.install
       log("listo para mostrar al otro jugador (juego #{game_version})")
     end
   end

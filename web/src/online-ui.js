@@ -3,6 +3,7 @@ import { Mailbox } from "./mailbox.js";
 import { Room, newCode } from "./room.js";
 import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM, WHO } from "./online.js";
 import { stayAwake } from "./stay-awake.js";
+import { setupChat } from "./chat.js";
 import { tone } from "./tone.js";
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +43,7 @@ function whoAmI() {
 
 let mailbox = null;
 let room = null;
+let chat = null;
 let last = { role: null, connected: false };
 const NOBODY = { name: "", proto: "", version: "", map: "", badges: 0, playing: false };
 let friend = NOBODY;
@@ -179,14 +181,14 @@ function onState(s) {
   if (!s.role) friend = NOBODY;
   if (!was.role !== !s.role) stayAwake(!!s.role);
   if (was.connected !== s.connected) tellGame();
+  if (was.role !== s.role || was.connected !== s.connected) chat.state({ inRoom: !!s.role, connected: s.connected });
   render();
 }
 
+export const openChat = () => chat.open();
+
 export function setupOnline(params) {
-  // Las teclas que se escriben en el cuadro del código no tienen que llegar al motor (escucha todo el teclado)
-  for (const ev of ["keydown", "keyup", "keypress"]) {
-    addEventListener(ev, (e) => e.target?.id === "joincode" && e.stopImmediatePropagation(), true);
-  }
+  chat = setupChat({ wire: (kind, text) => room.sendChat(kind, text), who: () => friend.name || "Tu amigo", log });
   // Solo para las pruebas: servidor de encuentro (?salas=9000) y puente (?puente=9001,9002) en esta misma máquina, y una
   // red que no deja conectar directo (?directo=0)
   const local = (k) => (["localhost", "127.0.0.1"].includes(location.hostname) ? params.get(k) : null);
@@ -194,7 +196,7 @@ export function setupOnline(params) {
   if (local("salas")) Object.assign(server, { host: "localhost", port: Number(local("salas")), path: "/", secure: false, config: { iceServers: [] } });
   if (local("directo") === "0") server.config = { iceServers: [], iceTransportPolicy: "relay" };
   const bridges = local("puente")?.split(",").map((p) => "ws://localhost:" + Number(p));
-  room = new Room({ onState, onLine: fromFriend, log, me: whoAmI(), server, bridges });
+  room = new Room({ onState, onLine: fromFriend, onChat: chat.receive, log, me: whoAmI(), server, bridges });
   window.__room = room; // para la prueba automática
 
   const panel = $("roompanel");

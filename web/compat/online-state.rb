@@ -171,6 +171,16 @@ module AnilOnline
     POKEMON_SAME = %i[@species @form @level @hp @totalhp @attack @defense @spatk @spdef @speed @status @statusCount @item].freeze
     # De los míos, si el otro tiene razón en algo, se corrige solo lo que cambia un combate
     POKEMON_MINE = %i[@hp @status @statusCount @item @form @forced_form].freeze
+    # Para mirar un combate desde el otro lado (ver flip): lo que se anota por lado, y dónde se guarda el lugar de un luchador
+    BY_SIDE = %i[
+      @sideSizes @initialItems @recycleItems @belch @battleBond @corrosiveGas @usedInBattle @abils_triggered
+      @rage_hit_count @fainted_count @sideStatUps
+    ].freeze
+    PLACES = %i[@index @lastRegularMoveTarget @lastAttacker @lastFoeAttacker @lastMoveUser].freeze
+    PLACE_EFFECTS = %i[
+      Attract BideTarget CounterTarget DestinyBondTarget JawLock LeechSeed LockOnPos MeanLook MirrorCoatTarget Octolock
+      PerishSongUser SkyDrop SyrupyUser TrappingUser
+    ].freeze
     KINDS = { :@species => :Species, :@item => :Item, :@ability => :Ability, :@nature => :Nature, :@nature_for_stats => :Nature,
               :@status => :Status, :@poke_ball => :Item }.freeze
 
@@ -391,7 +401,7 @@ module AnilOnline
         rules(b).merge(
           positions: b.positions.map { |x| x && vars(x, b, []) },
           success: b.successStates.map { |x| x && vars(x, b, []) },
-          battlers: b.battlers.map { |x| x && battler(x, b) },
+          battlers: b.battlers.each_index.map { |i| (x = b.battlers[i]) && battler(x, b) },
           parties: [0, 1].map { |side| b.pbParty(side).map { |pk| pk && pokemon(pk) } }
         )
       end
@@ -407,7 +417,7 @@ module AnilOnline
         end
         b.positions.each_with_index { |x, i| fill(x, h[:positions][i], b, []) if x && h[:positions][i] }
         b.successStates.each_with_index { |x, i| fill(x, h[:success][i], b, []) if x && h[:success][i] }
-        b.battlers.each_with_index { |x, i| fill_battler(x, h[:battlers][i], b) if x && h[:battlers][i] }
+        b.battlers.each_index { |i| fill_battler(b.battlers[i], h[:battlers][i], b) if b.battlers[i] && h[:battlers][i] }
       end
 
       def battler(x, b)
@@ -435,18 +445,55 @@ module AnilOnline
         x.moves.replace(list)
       end
 
-      # Número que resume el combate: si a los dos les da lo mismo, van iguales
-      def digest(b)
-        Zlib.crc32(Code.dump(essence(b)))
+      # El mismo combate visto desde el otro lado (en los amistosos cada uno se ve a sí mismo abajo): los lados se dan vuelta
+      # y los lugares del campo van cambiados de a pares (0↔1, 2↔3).
+      def flip(h)
+        h = turned(h)
+        v = h[:vars]
+        BY_SIDE.each { |k| v[k] = v[k].reverse if v[k].is_a?(Array) }
+        [%i[@party1order @party2order], %i[@party1starts @party2starts]].each { |a, b| v[a], v[b] = v[b], v[a] }
+        %i[sides parties].each { |k| h[k] = h[k].reverse if h[k] }
+        %i[positions success battlers].each { |k| h[k] = Array.new(h[k].size) { |i| h[k][i ^ 1] } if h[k] }
+        places(v)
+        h[:battlers].each { |b| places(b, PLACE_EFFECTS) if b }
+        h[:positions].each { |p| places(p, %i[FutureSightUserIndex]) if p }
+        h
       end
 
-      def essence(b)
-        same = ->(h) { h.reject { |_, v| v.nil? } }
-        [same.(BATTLE.to_h { |k| [k, plain(b.instance_variable_get(k), b)] }),
-         same.(vars(b.field, b, [])), b.sides.map { |s| same.(vars(s, b, [])) },
-         b.positions.map { |x| x && same.(vars(x, b, [])) },
-         b.battlers.map { |x| x && same.(battler(x, b)) },
-         [0, 1].map { |side| b.pbParty(side).map { |pk| pk && [POKEMON_SAME.map { |k| settle(pk).instance_variable_get(k) }, pk.moves.map { |m| [m.id, m.pp] }] } }]
+      # (una copia, con los Pokémon y los luchadores que se nombran adentro ya cambiados de lado)
+      def turned(v)
+        case v
+        when Array
+          return [POKEMON, v[1] ^ 1, v[2]] if v[0] == POKEMON
+          return [BATTLER, v[1] ^ 1] if v[0] == BATTLER
+          v.map { |e| turned(e) }
+        when Hash then v.to_h { |k, e| [turned(k), turned(e)] }
+        else v
+        end
+      end
+
+      def places(h, effects = [])
+        other = ->(i) { i.is_a?(Integer) && i >= 0 ? i ^ 1 : i }
+        PLACES.each { |k| h[k] = h[k].is_a?(Array) ? h[k].map(&other) : other.(h[k]) if h.key?(k) }
+        list = h[:@effects] or return
+        effects.each do |e|
+          next unless PBEffects.const_defined?(e)
+          k = PBEffects.const_get(e)
+          list[k] = other.(list[k]) if list[k]
+        end
+      end
+
+      # Número que resume el combate: si a los dos les da lo mismo, van iguales (mirror: contado desde el otro lado)
+      def digest(b, mirror = false)
+        Zlib.crc32(Code.dump(essence(b, mirror)))
+      end
+
+      def essence(b, mirror = false)
+        h = rules(b).merge(positions: b.positions.map { |x| x && vars(x, b, []) }, battlers: b.battlers.each_index.map { |i| (x = b.battlers[i]) && battler(x, b) })
+        h[:parties] = [0, 1].map { |side| b.pbParty(side).map { |pk| pk && [POKEMON_SAME.map { |k| settle(pk).instance_variable_get(k) }, pk.moves.map { |m| [m.id, m.pp] }] } }
+        h = flip(h) if mirror
+        same = ->(x) { x&.reject { |_, v| v.nil? } }
+        [same.(h[:vars]), same.(h[:field]), h[:sides].map(&same), h[:positions].map(&same), h[:battlers].map(&same), h[:parties]]
       end
     end
   end
