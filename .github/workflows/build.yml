@@ -139,7 +139,7 @@ jobs:
           version: ${{ env.EMSDK_VERSION }}
 
       # Arreglos de Emscripten que todavía no están en la versión fijada. Solo afectan al enlace de RetroArch (no a la
-      # biblioteca de mkxp-z): al borrar libwasmfs de su caché, emcc la vuelve a compilar con el arreglo.
+      # biblioteca de mkxp-z): al borrar libwasmfs y libc-mt de su caché, emcc las vuelve a compilar con el arreglo.
       - name: Aplicar parches propios a Emscripten (emsdk-patches/)
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -148,7 +148,14 @@ jobs:
             echo "Parche: $p"
             patch -p1 --fuzz=0 < "$p"
           done
-          find "$(em-config CACHE)" -name 'libwasmfs*.a' -print -delete | wc -l
+          find "$(em-config CACHE)" \( -name 'libwasmfs*.a' -o -name 'libc-mt*.a' \) -print -delete | wc -l
+
+      # El arreglo 0002 es de una carrera entre hilos: sin él, esta prueba se cae a los pocos segundos.
+      - name: Probar los avisos entre hilos (emsdk-patches/prueba-0002.c)
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.variant != 'unthreaded'
+        run: |
+          emcc -O3 -pthread -sPROXY_TO_PTHREAD -sEXIT_RUNTIME -sPTHREAD_POOL_SIZE=2 emsdk-patches/prueba-0002.c -o "$RUNNER_TEMP/prueba.js"
+          for i in 1 2 3; do timeout 60 node "$RUNNER_TEMP/prueba.js"; done
 
       - name: Checkout mkxp-z (commit fijado)
         if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'

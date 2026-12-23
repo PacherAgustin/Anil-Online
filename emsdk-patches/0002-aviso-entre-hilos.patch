@@ -1,0 +1,33 @@
+Emscripten 4.0.8: la página se congelaba de golpe jugando (hilo principal girando para siempre dentro de lock()).
+
+Cuando un hilo le pide algo a otro y espera (emscripten_proxy_sync), los datos del pedido están en la PILA del que
+espera. El otro, al terminar, soltaba el candado y recién después avisaba: si el que espera veía "listo" en ese instante,
+seguía de largo, su pila se reusaba, y el aviso tocaba memoria que ya era de otra cosa. Se avisa con el candado tomado:
+así el que espera no puede irse hasta que el aviso terminó.
+
+--- a/system/lib/pthread/proxying.c
++++ b/system/lib/pthread/proxying.c
+@@ -323,8 +323,11 @@
+     pthread_mutex_lock(&ctx->sync.mutex);
+     ctx->sync.state = DONE;
+     remove_active_ctx(ctx);
+-    pthread_mutex_unlock(&ctx->sync.mutex);
++    // Signal while still holding the mutex: `ctx` lives on the stack of the
++    // waiting thread, which can return and reuse that memory as soon as it
++    // acquires the mutex and sees that the state is no longer PENDING.
+     pthread_cond_signal(&ctx->sync.cond);
++    pthread_mutex_unlock(&ctx->sync.mutex);
+   } else {
+     // Schedule the callback on the caller thread. If the caller thread has
+     // already died or dies before the callback is executed, then at least make
+@@ -349,8 +352,9 @@
+   if (ctx->kind == SYNC) {
+     pthread_mutex_lock(&ctx->sync.mutex);
+     ctx->sync.state = CANCELED;
+-    pthread_mutex_unlock(&ctx->sync.mutex);
++    // See the comment in emscripten_proxy_finish.
+     pthread_cond_signal(&ctx->sync.cond);
++    pthread_mutex_unlock(&ctx->sync.mutex);
+   } else {
+     if (ctx->cb.cancel == NULL ||
+         !do_proxy(ctx->cb.queue,
