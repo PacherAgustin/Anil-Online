@@ -214,8 +214,9 @@ module AnilOnline
         loop do
           return tell_over(d) && false if over?(d)
           case pbMessage(text, ["Ver el de #{name}", "Ver el mío", "Aceptar", "Rechazar"], 4)
-          when 0 then CableClub.check_pokemon(theirs)
-          when 1 then CableClub.check_pokemon(mine)
+          # (una copia: en esa pantalla se puede cambiar el orden de los movimientos, y lo que llega tiene que ser lo que salió)
+          when 0 then CableClub.check_pokemon(theirs.clone)
+          when 1 then CableClub.check_pokemon(mine.clone)
           when 2 then return over?(d) ? (tell_over(d) && false) : true
           else return cancel(d) && false
           end
