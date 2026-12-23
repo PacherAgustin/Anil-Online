@@ -673,10 +673,10 @@ module AnilOnline
         shown = nil
         loop do
           while (m = @duo_link.first)
+            return duo_ended(m) if m[0] == :end # (es lo último que manda, aunque allá haya sido un turno antes)
             order = m[1, 2] <=> here
             next @duo_link.shift if order.nil? || order < 0
             return @duo_link.shift if order == 0 && kinds.include?(m[0]) && (who.nil? || m[3] == who)
-            return duo_ended(m) if m[0] == :end
             AnilOnline.log("⚠️ combate: acá #{kinds.inspect} #{here.inspect} y allá #{m[0, 4].inspect}")
             return nil
           end
@@ -854,13 +854,23 @@ module AnilOnline
         case kind
         when :UseMove
           b = a.is_a?(Integer) && a >= 0 ? @battlers[i].moves[a] : @struggle
-          return false unless b
+          return false unless b && target.is_a?(Integer)
         when :SwitchOut then return false unless a.is_a?(Integer) && a >= 0 && pbCanSwitchIn?(i, a)
-        when :UseItem then return false unless a.is_a?(Symbol) && GameData::Item.exists?(a)
+        when :UseItem then return false unless duo_item?(i, a, b, target)
         end
         @choices[i][0, 4] = [kind, a, b, target]
         pbConsumeItemInBag(a, i) if kind == :UseItem && opposes?(i)
         true
+      end
+
+      # ¿El objeto existe, lo tiene (si es un rival) y apunta a un Pokémon suyo, a un movimiento que está o a un luchador?
+      def duo_item?(i, id, who, move)
+        item = id.is_a?(Symbol) && GameData::Item.try_get(id)
+        return false unless item && who.is_a?(Integer)
+        return false if opposes?(i) && item.consumed_after_use? && !pbGetOwnerItems(i)&.include?(id)
+        return who < 0 || !@battlers[who].nil? if item.battle_use > 3
+        return false unless who >= 0 && pbIsOwner?(i, who) && (pkmn = pbParty(i)[who])
+        item.battle_use != 2 || (move.is_a?(Integer) && (move < 0 || !pkmn.moves[move].nil?))
       end
 
       def duo_obey(orders, mega)
@@ -929,6 +939,11 @@ module AnilOnline
         Duo.full_levels(false) { duo_quiet { @duo_me == 1 ? duo_as_first { super() } : super() } }
         foes.each { |b| b.participants = [] }
         return if @duo_alone
+        # Si evolucionó en pleno combate, el juego le armó movimientos nuevos y la orden de este turno quedó con el viejo:
+        # los PP se descontarían de uno que ya no usa, y acá solamente
+        kind, at, move, = @choices[@duo_me * 2]
+        now = @battlers[@duo_me * 2].moves[at] if kind == :UseMove && at >= 0
+        @choices[@duo_me * 2][2] = now if now && now.id == move.id
         news = mine.each_with_index.filter_map { |i, n| [i, State.pokemon(@party1[i])] if duo_print(i) != before[n] }
         me = @battlers[@duo_me * 2]
         duo_send(:exp, news, news.empty? || me.fainted? ? nil : State.battler(me, self), [@initialItems, @recycleItems].map { |a| mine.map { |i| a[0][i] } })
