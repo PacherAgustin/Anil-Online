@@ -369,6 +369,20 @@ jobs:
           name: github-pages
           path: pages-artifact
 
+      - name: Diagnóstico de los servidores de reenvío (temporal)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -q coturn dnsutils > /dev/null 2>&1; which turnutils_uclient dig
+          for h in eu-0.turn.peerjs.com us-0.turn.peerjs.com staticauth.openrelay.metered.ca openrelay.metered.ca stun.l.google.com; do echo "DNS $h: $(dig +short $h | tr '\n' ' ')"; done
+          echo "== STUN de Google"; timeout 12 turnutils_stunclient -p 19302 stun.l.google.com 2>&1 | tail -4 || true
+          t() { echo "== $*"; timeout 25 turnutils_uclient -y -c -n 5 -m 1 "$@" 2>&1 | grep -v "^0: : \(IPv4\|IPv6\)" | tail -9 || true; }
+          for h in eu-0 us-0; do t -u peerjs -w peerjsp -p 3478 $h.turn.peerjs.com; t -t -u peerjs -w peerjsp -p 3478 $h.turn.peerjs.com; done
+          for p in 80 443; do t -W openrelayprojectsecret -p $p staticauth.openrelay.metered.ca; t -t -W openrelayprojectsecret -p $p staticauth.openrelay.metered.ca; done
+          t -t -S -W openrelayprojectsecret -p 443 staticauth.openrelay.metered.ca
+          t -u openrelayproject -w openrelayproject -p 80 openrelay.metered.ca
+          t -t -u openrelayproject -w openrelayproject -p 443 openrelay.metered.ca
+          node web/scripts/reenvio-prueba.mjs
+
       - name: Conectar dos jugadores en Chromium y WebKit
         working-directory: web
         run: |
