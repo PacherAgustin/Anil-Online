@@ -92,6 +92,55 @@ const relayTrip = (page) =>
     return ms;
   });
 
+// Cada servidor de reenvío por separado: cuánto tarda en dar una dirección, qué error da y si pasan datos.
+// Open Relay (de Metered) usa la clave compartida que publica para programas libres: usuario = vencimiento, contraseña = HMAC.
+const relayList = (page) =>
+  page.evaluate(async () => {
+    const enc = new TextEncoder();
+    const user = Math.floor(Date.now() / 1000) + 86400 + ":anil";
+    const key = await crypto.subtle.importKey("raw", enc.encode("openrelayprojectsecret"), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
+    const pass = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(user)))));
+    const list = [];
+    for (const h of ["eu-0", "us-0"]) for (const t of ["udp", "tcp"]) list.push([`turn:${h}.turn.peerjs.com:3478?transport=${t}`, "peerjs", "peerjsp"]);
+    for (const port of [80, 443]) for (const t of ["udp", "tcp"]) list.push([`turn:staticauth.openrelay.metered.ca:${port}?transport=${t}`, user, pass]);
+    list.push(["turns:staticauth.openrelay.metered.ca:443?transport=tcp", user, pass]);
+    for (const [port, t] of [[80, "udp"], [443, "tcp"]]) list.push([`turn:openrelay.metered.ca:${port}?transport=${t}`, "openrelayproject", "openrelayproject"]);
+    const one = async ([urls, username, credential]) => {
+      const config = { iceServers: [{ urls, username, credential }], iceTransportPolicy: "relay" };
+      const [a, b] = [new RTCPeerConnection(config), new RTCPeerConnection(config)];
+      const start = performance.now();
+      const found = [];
+      const errors = new Set();
+      a.onicecandidate = (e) => {
+        if (!e.candidate?.candidate) return;
+        found.push(Math.round(performance.now() - start));
+        b.addIceCandidate(e.candidate);
+      };
+      b.onicecandidate = (e) => e.candidate?.candidate && a.addIceCandidate(e.candidate);
+      a.onicecandidateerror = (e) => errors.add(`${e.errorCode} ${e.errorText}`);
+      b.ondatachannel = ({ channel }) => (channel.onmessage = (e) => channel.send(e.data));
+      const channel = a.createDataChannel("prueba");
+      const trip = new Promise((resolve) => {
+        const trips = [];
+        let sent = 0;
+        const again = () => ((sent = performance.now()), channel.send("hola"));
+        channel.onopen = again;
+        channel.onmessage = () => (trips.push(Math.round(performance.now() - sent)) < 5 ? again() : resolve(trips));
+        setTimeout(() => resolve(trips), 20000);
+      });
+      await a.setLocalDescription(await a.createOffer());
+      await b.setRemoteDescription(a.localDescription);
+      await b.setLocalDescription(await b.createAnswer());
+      await a.setRemoteDescription(b.localDescription);
+      const trips = await trip;
+      const total = Math.round(performance.now() - start);
+      a.close();
+      b.close();
+      return { urls, found, errors: [...errors], trips, total };
+    };
+    return Promise.all(list.map(one));
+  });
+
 const pair = async (title, hostBrowser, guestBrowser, more) => {
   console.log(`\n==================== ${title} ====================`);
   try {
@@ -125,6 +174,9 @@ await pair("Chromium con Chromium", chrome, chrome, async (host, guest, code) =>
   const back = await until(guest, /Conectado/, 60);
   report(back !== null ? "✅" : "❌", `vuelve a entrar después de recargar${back === null ? `: ${await state(guest)}` : ` en ${back.toFixed(1)} s`}`);
 
+  for (const r of await relayList(guest)) {
+    console.log(`   ${r.trips.length ? "✅" : "❌"} ${r.urls}: dirección ${r.found[0] ?? "—"} ms · ida y vuelta ${r.trips.join("/") || "—"} ms · total ${r.total} ms${r.errors.length ? " · " + r.errors.join(" | ") : ""}`);
+  }
   const ms = await relayTrip(guest);
   report(ms !== null ? "✅" : "⚠️", ms !== null ? `servidor de reenvío: anda, ida y vuelta ${ms} ms` : "servidor de reenvío: no contesta (si la red de alguno no permite la conexión directa, no van a poder conectarse)");
 });
