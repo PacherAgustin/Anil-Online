@@ -123,7 +123,7 @@ function mismatch() {
 }
 
 function render() {
-  const { role, code, connected, ping, message } = last;
+  const { role, code, connected, bridged, ping, message } = last;
   $("roomsetup").hidden = !!role;
   $("roomon").hidden = !role;
   $("roomcode").textContent = code || "";
@@ -133,7 +133,7 @@ function render() {
   const who = friend.name ? `«${friend.name}»` : "tu amigo";
   const where = friend.map ? ` · está en ${friend.map}` : "";
   const badges = mine.playing && friend.playing ? `\nMedallas: vos ${mine.badges}, ${who} ${friend.badges}` : "";
-  $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms` : ""}${mailbox ? "" : "\nFalta empezar el juego acá."}${badges}${mismatch()}` : message || "";
+  $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms${bridged ? " (por un servidor: la red no dejó conectar directo)" : ""}` : ""}${mailbox ? "" : "\nFalta empezar el juego acá."}${badges}${mismatch()}` : message || "";
   const chip = $("roomchip");
   chip.hidden = !role;
   chip.textContent = !connected ? "👥 …" : calling ? `⚔️ ¡${friend.name || "Tu amigo"} te espera!` : `👥 ${ping ?? "…"} ms`;
@@ -156,11 +156,14 @@ export function setupOnline(params) {
   for (const ev of ["keydown", "keyup", "keypress"]) {
     addEventListener(ev, (e) => e.target?.id === "joincode" && e.stopImmediatePropagation(), true);
   }
-  // Solo para las pruebas: servidor de encuentro en esta misma máquina (?salas=9000)
-  const port = Number(params.get("salas"));
-  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
-  const server = port && local ? { host: "localhost", port, path: "/", secure: false, config: { iceServers: [] } } : undefined;
-  room = new Room({ onState, onLine: fromFriend, log, server });
+  // Solo para las pruebas: servidor de encuentro (?salas=9000) y puente (?puente=9001) en esta misma máquina, y una red
+  // que no deja conectar directo (?directo=0)
+  const local = (k) => (["localhost", "127.0.0.1"].includes(location.hostname) ? params.get(k) : null);
+  const server = {};
+  if (local("salas")) Object.assign(server, { host: "localhost", port: Number(local("salas")), path: "/", secure: false, config: { iceServers: [] } });
+  if (local("directo") === "0") server.config = { iceServers: [], iceTransportPolicy: "relay" };
+  const bridges = local("puente") ? ["ws://localhost:" + Number(local("puente"))] : undefined;
+  room = new Room({ onState, onLine: fromFriend, log, server, bridges });
   window.__room = room; // para la prueba automática
 
   const panel = $("roompanel");
