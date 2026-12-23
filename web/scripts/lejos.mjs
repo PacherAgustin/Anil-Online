@@ -1,18 +1,19 @@
-// Dos jugadores lejos de verdad: una Linux con Chrome crea la sala y una Mac con Safari (el motor del iPhone) entra, cada
-// una en su red, con el juego de prueba andando y los servicios reales. En el CI son dos trabajos que corren a la vez.
-// Uso: node scripts/lejos.mjs dist crea|entra chrome|safari
-// (la sala sale del número de corrida, igual en las dos; para probarlo en una máquina: CODIGO, SALAS y PUENTE como en
-// sala.mjs, PUERTO distinto para cada uno y CHROME con la ruta del navegador)
+// Dos jugadores lejos de verdad: dos máquinas, cada una en su red, con el juego de prueba andando y los servicios reales.
+// Una crea la sala y la otra entra (Chrome, o el Safari de una Mac, que es el motor del iPhone). En el CI son dos trabajos
+// que corren a la vez.
+// Uso: node scripts/lejos.mjs dist crea|entra chrome|safari <número de pareja>
+// (el código de la sala sale del número de corrida y el de pareja; para probarlo en una sola máquina: CODIGO, SALAS y PUENTE
+// como en sala.mjs, PUERTO distinto para cada uno y CHROME con la ruta del navegador)
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { servir } from "./servir.mjs";
 
-const [dist, role, name] = process.argv.slice(2);
+const [dist, role, name, pair] = process.argv.slice(2);
 const host = role === "crea";
 const { SALAS, PUENTE, CODIGO, CHROME, CHROMEWEBDRIVER = "", PUERTO = 8125, GITHUB_RUN_ID = "", GITHUB_RUN_ATTEMPT = "" } = process.env;
 const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // las de room.js
-const CODE = CODIGO || [...createHash("sha256").update(`${GITHUB_RUN_ID} ${GITHUB_RUN_ATTEMPT}`).digest().subarray(0, 5)].map((n) => LETTERS[n % 32]).join("");
+const CODE = CODIGO || [...createHash("sha256").update(`${GITHUB_RUN_ID} ${GITHUB_RUN_ATTEMPT} ${pair}`).digest().subarray(0, 5)].map((n) => LETTERS[n % 32]).join("");
 const LINES = 150;
 const OTHER_ARRIVES = 900; // s: la otra máquina puede tardar en estar disponible
 

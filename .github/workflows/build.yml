@@ -378,9 +378,9 @@ jobs:
           node scripts/sala.mjs dist
 
   lejos:
-    # Dos máquinas de verdad, cada una en su red: una Linux con Chrome crea la sala y una Mac con Safari (el motor del
-    # iPhone) entra. Corren a la vez y se encuentran por los servicios reales. El resultado se lee en el log de cada una.
-    # (Las Mac con chip Apple tienen mucha fila: después de 15 minutos sin una, GitHub cancela el trabajo.)
+    # Dos parejas de máquinas de verdad, cada una en su red: Chrome con Chrome, y Chrome con el Safari de una Mac (el
+    # motor del iPhone). Corren a la vez y se encuentran por los servicios reales. El resultado se lee en el log de cada
+    # una. (Si no hay una Mac libre en 15 minutos, GitHub cancela ese trabajo; las que tienen chip Apple son las más pedidas.)
     name: Prueba a distancia (${{ matrix.maquina }})
     needs: site
     if: github.ref != 'refs/heads/main'
@@ -389,8 +389,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { maquina: Linux con Chrome, os: ubuntu-latest, papel: crea, navegador: chrome }
-          - { maquina: Mac con Safari, os: macos-26-intel, papel: entra, navegador: safari }
+          - { maquina: Chrome que crea, os: ubuntu-latest, papel: crea, navegador: chrome, sala: 1 }
+          - { maquina: Chrome que entra, os: ubuntu-latest, papel: entra, navegador: chrome, sala: 1 }
+          - { maquina: Chrome que crea para Safari, os: ubuntu-latest, papel: crea, navegador: chrome, sala: 2 }
+          - { maquina: Safari que entra, os: macos-26-intel, papel: entra, navegador: safari, sala: 2 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -416,7 +418,7 @@ jobs:
         working-directory: web
         run: |
           mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
-          node scripts/lejos.mjs dist ${{ matrix.papel }} ${{ matrix.navegador }}
+          node scripts/lejos.mjs dist ${{ matrix.papel }} ${{ matrix.navegador }} ${{ matrix.sala }}
 
   deploy:
     name: Publicar en GitHub Pages
