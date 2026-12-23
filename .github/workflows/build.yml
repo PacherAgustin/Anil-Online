@@ -361,7 +361,7 @@ jobs:
     name: Prueba de la sala de a dos
     needs: site
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30 # (instalar el navegador a veces tarda más de 10)
     steps:
       - name: Checkout
         uses: actions/checkout@v7
