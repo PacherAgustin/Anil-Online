@@ -250,6 +250,10 @@ const controls = (title, browser, options) =>
       await me();
       await page.click('#mecolors [title="Celeste"]');
       check("el color del nombre se ve en la muestra", /28, 158, 232/.test(await page.evaluate(() => getComputedStyle(document.getElementById("mename")).textShadow)));
+      const hats = await page.evaluate(() =>
+        [...document.querySelectorAll("#mehats canvas, #mepokehats canvas")].filter((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v) => v)).length,
+      );
+      check(`se ven los dibujos de los gorros (${hats})`, hats === 31);
       await page.click('#mepokehats button:has-text("Pikachu")');
       await page.click('#meshirts [title="Verde"]');
       await page.reload();
