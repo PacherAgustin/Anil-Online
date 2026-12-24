@@ -132,6 +132,13 @@
 >         disfraces y efectos sin poner son 0,2; con un efecto puesto cada uno, 0,8 más. Ojo con el banco: reemplaza
 >         `pbResolveBitmap`, eso apaga el atajo de rutas (`lab_paths`) y el Pokémon que sigue tarda ~60 ms por paso cerca del agua;
 >         en el juego de verdad el atajo está prendido (se ve en el log del iPhone) y son 2 ms.
+>       - **Internet lento**: las 18 pruebas de a dos que más dependen de la conexión, con 200 a 500 ms de demora por mensaje y, de
+>         vez en cuando, 2 s de más: todas bien (combates amistosos y juntos, intercambios con cortes, regalos, mirar, salvajes,
+>         reglas, historia, avisos, efectos, gestos y nombres). Así, los dos juegos tardan en coincidir: un gesto 0,5–2 s, los
+>         efectos sin repetir 1 s, los salvajes 2 s al volver de un corte y 1–5 s al volver al mapa. De 88 combates con salvajes,
+>         ninguno lo pelearon los dos. Con demora, un robot que mira a un tiempo fijo da fallas que no son del juego: tiene que
+>         esperar a que los dos coincidan.
+>       - Y otra vez, con lo publicado: mando, chat, «Controles», disfraces y el aviso de «se trabó», todo bien.
 >       - Publicado el 24-dic-2026 (`8a63134`, corrida 51599056192), con la página publicada verificada de a dos.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
