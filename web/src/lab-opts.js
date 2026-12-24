@@ -49,7 +49,7 @@ export const LAB_SWITCHES = [
   },
   {
     id: "eventos",
-    name: "Mapas con muchos eventos (Ciudad Celeste, Túnel Roca): sombras, huellas y escaleras más rápidas (mismo resultado)",
+    name: "El mapa sin repetir trabajo: eventos quietos, personajes que no cambiaron, sombras, huellas y escaleras (mismo resultado)",
     def: "1",
     values: { 0: "no (como antes)", 1: "sí" },
   },

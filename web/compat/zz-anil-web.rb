@@ -43,7 +43,7 @@
 #      y primero en una copia («Partida 1.rxdata.copia»), que se usa si la otra quedó por la mitad.
 
 module AnilWeb
-  VERSION = "16"
+  VERSION = "17"
   @logged = {}
 
   def self.log(msg)
@@ -1511,6 +1511,9 @@ module AnilWeb
   rescue StandardError
     o
   end
+
+  # ¿Este cuadro ya duró tanto que System.uptime avanza adentro? (después de haberlo llamado en este cuadro)
+  def self.long_frame? = wall - @up_w0 > UPTIME_GRACE
 end
 
 if defined?(System) && System.respond_to?(:uptime)
@@ -3417,9 +3420,9 @@ module AnilWeb
 
   # --- f) eventos: mapas con muchos eventos (Ciudad Celeste 112, Túnel Roca 143) ---
   # Essentials actualiza todos los eventos en cada cuadro (una vez que un evento se actualizó, `should_update?`
-  # sigue dando true), y Añil le suma por evento sombras, huellas y escaleras. Seis atajos con el mismo resultado,
+  # sigue dando true), y Añil le suma por evento sombras, huellas y escaleras. Siete atajos con el mismo resultado,
   # cada uno solo si el código del juego es exactamente el de Añil (misma huella del código compilado, también de
-  # los métodos de los que depende); si no, queda el original (4 a 6 están contados en cada módulo):
+  # los métodos de los que depende); si no, queda el original (4 a 7 están contados en cada módulo):
   # 1) Sprite_OWShadow#update (Overworld Shadows EX): cuando la sombra va a quedar oculta (el personaje está
   #    oculto o no lleva sombra: eventos sin gráfico, flechas de salida, puertas…, ~95 de 112 en Celeste), el
   #    original le pone 9 propiedades a un sprite oculto y después lo oculta; acá solo se oculta (y se sigue
@@ -3502,7 +3505,8 @@ module AnilWeb
                  Game_Character#width Game_Character#height Game_Character#pattern Game_Character#direction
                  Game_Character#character_name Game_Character#character_hue Game_Character#tile_id Game_Character#opacity
                  Game_Character#blend_type Game_Character#transparent Game_Character#animation_id Game_Character#map
-                 Object#pbDayNightTint]]
+                 Object#pbDayNightTint]],
+    nombres: [{ "Game_Character#shows_shadow?" => :Listed }, %w[Game_Character#shows_shadow?]]
   }.freeze
 
   # Huella del código compilado de un método (sin rutas ni números de línea): la misma en cualquier copia del
@@ -3654,7 +3658,8 @@ module AnilWeb
     #    suma tiempo, anima su dibujo y mira si el jugador lo pisa. Acá se hace eso mismo de corrido, con la hora pedida una
     #    sola vez para todos.
     #    T: lo que vale para todos los eventos mientras Game_Map#update los recorre. Después de cada evento que pasa por el
-    #    original, que puede cambiar cualquier cosa (o dejar pasar cuadros enteros), se vuelve a mirar.
+    #    original, que puede cambiar cualquier cosa (o dejar pasar cuadros enteros), se vuelve a mirar. En un cuadro de más
+    #    de 0,1 s (al entrar a un mapa) la hora avanza adentro del cuadro (sección 8): ahí, todos por el original.
     T = [false]
     ON, NOW, LAST, DELTA, PX, PY, STAIRS = *0..6
     # Lo que dice el nombre de un evento: 1 Lens of truth · 2 cambia el clima · 4 es una escalera lateral
@@ -3665,11 +3670,13 @@ module AnilWeb
     SLOPES = []
     class << self
       def look(t)
+        now = System.uptime
+        return t[ON] = false if AnilWeb.long_frame?
         t[LAST] = nil
         t[PX] = $game_player.x
         t[PY] = $game_player.y
         t[STAIRS] = stairs
-        t[NOW] = System.uptime
+        t[NOW] = now
       end
 
       # Casillas con una escalera lateral (nil si el mapa no tiene). No se mueven: se arma una vez por mapa.
@@ -3712,8 +3719,7 @@ module AnilWeb
         if t[ON] && @updated_last_frame && @move_timer.nil? && @jump_timer.nil? && @interpreter.nil? && @wait_count == 0 &&
            !@need_refresh && !@move_route_forcing &&
            (@move_type == 0 || @stop_count < @command_delay || @starting || @locked) &&
-           (name = NAMES[@event.name]) & 1 == 0 && EV_PLAIN_EVENT[self.class]
-          now = t[NOW] || EvFast.look(t)
+           (name = NAMES[@event.name]) & 1 == 0 && EV_PLAIN_EVENT[self.class] && (now = t[NOW] || EvFast.look(t))
           last = @last_update_time
           unless last && last.equal?(t[LAST])
             t[LAST] = last
@@ -3760,7 +3766,8 @@ module AnilWeb
     # 6) Sprite_Character#update (todas las capas): si desde la última vez que pasó entero por el original no cambió nada de
     #    lo que mira (el personaje, la cámara, el tono del día), volvería a ponerle a cada propiedad el valor que ya tiene.
     #    Si solo se movió la cámara, cambia su lugar en la pantalla (y nada, si estaba afuera y sigue afuera).
-    #    Solo para eventos sin animaciones, reflejo ni sombras dirigidas, con un dibujo de una sola imagen.
+    #    Solo para eventos sin animaciones (el que tuvo alguna sigue en el original: su lista no se vacía), reflejo ni
+    #    sombras dirigidas, con un dibujo de una sola imagen.
     #    V: número que sube cuando cambia algo que vale para todos los dibujos (TONE: el tono del día y la escena), y si
     #    falta vaciar la lista de animaciones que empezaron en este cuadro (la vacía el siguiente personaje, como siempre).
     V = [0, true]
@@ -3854,6 +3861,30 @@ module AnilWeb
                       (!@charbitmapAnimated || @charbitmap.nil? || @charbitmap.length == 1) && @ow_shadow.anil_web_still?
         @anil_web_seen = ch.anil_web_look(@charbitmap && self.visible ? @ow_shadow.anil_web_size(@cw, @ch) : nil,
                                           @ow_shadow.anil_web_visible?)
+      end
+    end
+
+    # 7) Game_Character#shows_shadow?(true), ¿lleva sombra?: el original busca en el nombre de su dibujo y en el suyo cada
+    #    palabra de dos listas, armando 25 expresiones regulares por vez. El Pokémon que te sigue lo pregunta en cada cuadro, y
+    #    cualquiera que camina, en cada paso. Con los mismos nombres da lo mismo: se recuerda. El terreno se mira siempre.
+    module Listed
+      LISTED = Hash.new { |h, graphic| h[graphic] = {} }
+      def anil_web_fast_shows_shadow?(recalc = false)
+        return @shows_shadow unless recalc
+        graphic = character_name
+        return false if nil_or_empty?(graphic) || transparent
+        own = respond_to?(:name) ? name : false
+        return anil_web_lab_shows_shadow?(recalc) if own.nil?
+        listed = LISTED[graphic][own]
+        if listed.nil?
+          fold = OWShadowSettings::CASE_SENSITIVE_BLACKLISTS ? 0 : Regexp::IGNORECASE
+          listed = OWShadowSettings::SHADOWLESS_CHARACTER_NAME.any? { |e| graphic[Regexp.new(e, fold)] } ||
+                   (own && OWShadowSettings::SHADOWLESS_EVENT_NAME.any? { |e| own[/#{e}/] }) || false
+          LISTED[graphic][own] = listed
+        end
+        return false if listed
+        terrain = $game_map.terrain_tag(x, y)
+        !(terrain && OWShadowSettings::SHADOWLESS_TERRAIN_NAME.any? { |e| terrain == e })
       end
     end
   end
