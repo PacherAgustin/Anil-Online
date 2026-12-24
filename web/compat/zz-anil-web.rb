@@ -3417,9 +3417,9 @@ module AnilWeb
 
   # --- f) eventos: mapas con muchos eventos (Ciudad Celeste 112, Túnel Roca 143) ---
   # Essentials actualiza todos los eventos en cada cuadro (una vez que un evento se actualizó, `should_update?`
-  # sigue dando true), y Añil le suma por evento sombras, huellas y escaleras. Cuatro atajos con el mismo resultado,
+  # sigue dando true), y Añil le suma por evento sombras, huellas y escaleras. Seis atajos con el mismo resultado,
   # cada uno solo si el código del juego es exactamente el de Añil (misma huella del código compilado, también de
-  # los métodos de los que depende); si no, queda el original:
+  # los métodos de los que depende); si no, queda el original (4 a 6 están contados en cada módulo):
   # 1) Sprite_OWShadow#update (Overworld Shadows EX): cuando la sombra va a quedar oculta (el personaje está
   #    oculto o no lleva sombra: eventos sin gráfico, flechas de salida, puertas…, ~95 de 112 en Celeste), el
   #    original le pone 9 propiedades a un sprite oculto y después lo oculta; acá solo se oculta (y se sigue
@@ -3443,22 +3443,66 @@ module AnilWeb
     "Game_Character#bob_height" => %w[ee157f50], "Game_Character#x_offset" => %w[75e4034a],
     "Game_Character#y_offset" => %w[52ffc0bd], "Game_Character#pattern" => %w[nativo],
     "Game_Character#direction" => %w[nativo], "Game_Character#opacity" => %w[nativo],
-    "Game_Character#blend_type" => %w[nativo], "Game_Character#transparent" => %w[nativo]
+    "Game_Character#blend_type" => %w[nativo], "Game_Character#transparent" => %w[nativo],
+    "AnimatedBitmap#bitmap" => %w[46cf0e6], "AnimatedBitmap#length" => %w[f8cd8837],
+    "AnimatedBitmap#update" => %w[f85f3e3f], "Game_Character#animation_id" => %w[nativo],
+    "Game_Character#at_coordinate?" => %w[64a6810c], "Game_Character#bush_depth" => %w[961969d2],
+    "Game_Character#character_hue" => %w[nativo], "Game_Character#character_name" => %w[nativo],
+    "Game_Character#height" => %w[nativo], "Game_Character#lock?" => %w[c3f278e8],
+    "Game_Character#map" => %w[7ec584e9], "Game_Character#moving?" => %w[d6f9fa53],
+    "Game_Character#pattern_update_speed" => %w[7f45f92f], "Game_Character#stair_moving?" => %w[803da7fe],
+    "Game_Character#stair_screen_y_ground" => %w[8c0e576], "Game_Character#stair_update" => %w[eed94ad2],
+    "Game_Character#stair_update_pattern" => %w[4b1167aa], "Game_Character#tile_id" => %w[nativo],
+    "Game_Character#update" => %w[8e56576d], "Game_Character#update_command" => %w[3e1975c9],
+    "Game_Character#update_command_new" => %w[249521ff], "Game_Character#update_pattern" => %w[7c78c3d],
+    "Game_Character#update_stop" => %w[fdd0ade7], "Game_Character#width" => %w[nativo],
+    "Game_Character#x" => %w[nativo], "Game_Character#y" => %w[nativo], "Game_Event#_update_lens" => %w[1e2d63aa],
+    "Game_Event#check_event_trigger_auto" => %w[13fa9425], "Game_Event#is_stair_event?" => %w[707ab4be],
+    "Game_Event#name" => %w[14af2558], "Game_Event#should_update?" => %w[2165dfcb],
+    "Game_Event#stair_ceta" => %w[41b006ff], "Game_Event#update" => %w[ef5f88c0], "Game_Map#update" => %w[46140754],
+    "Object#pbDayNightTint" => %w[4ca55cb6], "RPG::Sprite#update" => %w[edfba8d2],
+    "Sprite_Character#__ow_shadow__update" => %w[c8c1aead], "Sprite_Character#footsteps_update" => %w[b27446b0],
+    "Sprite_Character#refresh_graphic" => %w[bca3ff1c], "Sprite_Character#rockclimb_update" => %w[86656387],
+    "Sprite_Character#update" => %w[e0d8daa1], "Sprite_Character#visible=" => %w[c27bb052],
+    "GifBitmap#update" => %w[e713e3d9], "GifBitmap#length" => %w[e72fefb0],
+    "PngAnimatedBitmap#update" => %w[a31acd5], "PngAnimatedBitmap#length" => %w[c355c8c1]
   }.freeze
+  # Parte: [métodos que se cambian (o clase, si solo hace falta sumarle algo) y módulo con el atajo, código del que depende]
   EV_PARTS = {
-    sombras: ["Sprite_OWShadow", :update, %w[Sprite_OWShadow#update Sprite_OWShadow#jump_sprite
-                                             Game_Character#screen_y_ground Game_Character#screen_z
-                                             Game_Character#on_stair? Game_Character#shows_shadow?]],
-    huellas: ["Sprite_Character", :update_footsteps, %w[Sprite_Character#update_footsteps]],
-    escaleras: ["Game_Event", :mss_check_events, %w[Game_Event#mss_check_events Game_Character#on_stair?]],
-    ocultos: ["Sprite_Character", :shadow_update, %w[Sprite_Character#shadow_update RPG::Sprite#x= RPG::Sprite#y=
-                                                     Game_Character#screen_x Game_Character#screen_y
-                                                     Game_Character#screen_z Game_Character#screen_y_ground
-                                                     Game_Character#on_stair? Game_Character#jumping?
-                                                     Game_Character#bob_height Game_Character#x_offset
-                                                     Game_Character#y_offset Game_Character#pattern
-                                                     Game_Character#direction Game_Character#opacity
-                                                     Game_Character#blend_type Game_Character#transparent]]
+    sombras: [{ "Sprite_OWShadow#update" => :Shadow },
+              %w[Sprite_OWShadow#update Sprite_OWShadow#jump_sprite Game_Character#screen_y_ground Game_Character#screen_z
+                 Game_Character#on_stair? Game_Character#shows_shadow?]],
+    huellas: [{ "Sprite_Character#update_footsteps" => :Steps }, %w[Sprite_Character#update_footsteps]],
+    escaleras: [{ "Game_Event#mss_check_events" => :Stairs }, %w[Game_Event#mss_check_events Game_Character#on_stair?]],
+    ocultos: [{ "Sprite_Character#shadow_update" => :Hidden },
+              %w[Sprite_Character#shadow_update RPG::Sprite#x= RPG::Sprite#y= Game_Character#screen_x
+                 Game_Character#screen_y Game_Character#screen_z Game_Character#screen_y_ground Game_Character#on_stair?
+                 Game_Character#jumping? Game_Character#bob_height Game_Character#x_offset Game_Character#y_offset
+                 Game_Character#pattern Game_Character#direction Game_Character#opacity Game_Character#blend_type
+                 Game_Character#transparent]],
+    quietos: [{ "Game_Map#update" => :Tour, "Game_Event#update" => :Rest },
+              %w[Game_Map#update Game_Event#update Game_Event#_update_lens Game_Character#update Game_Character#stair_update
+                 Game_Character#update_command Game_Character#update_command_new Game_Character#update_stop
+                 Game_Character#update_pattern Game_Character#stair_update_pattern Game_Character#pattern_update_speed
+                 Game_Character#moving? Game_Character#stair_moving? Game_Character#jumping? Game_Character#lock?
+                 Game_Character#at_coordinate? Game_Event#name Game_Event#should_update? Game_Event#is_stair_event?
+                 Game_Event#check_event_trigger_auto Game_Event#stair_ceta Game_Event#mss_check_events
+                 Game_Character#on_stair?]],
+    dibujos: [{ "Spriteset_Map#update" => :View, "Sprite_Character#update" => :Still, "Game_Event" => :Look,
+                "Sprite_OWShadow" => :Shade },
+              %w[Sprite_Character#update Sprite_Character#rockclimb_update Sprite_Character#footsteps_update
+                 Sprite_Character#__ow_shadow__update Sprite_Character#shadow_update Sprite_Character#refresh_graphic
+                 Sprite_Character#visible= Sprite_Character#update_footsteps RPG::Sprite#update RPG::Sprite#x=
+                 RPG::Sprite#y= Sprite_OWShadow#update AnimatedBitmap#update AnimatedBitmap#bitmap AnimatedBitmap#length
+                 GifBitmap#update GifBitmap#length PngAnimatedBitmap#update PngAnimatedBitmap#length
+                 Game_Event#should_update? Game_Character#screen_x Game_Character#screen_y Game_Character#screen_z
+                 Game_Character#screen_y_ground Game_Character#stair_screen_y_ground Game_Character#x_offset
+                 Game_Character#y_offset Game_Character#bob_height Game_Character#bush_depth Game_Character#jumping?
+                 Game_Character#on_stair? Game_Character#shows_shadow? Game_Character#x Game_Character#y
+                 Game_Character#width Game_Character#height Game_Character#pattern Game_Character#direction
+                 Game_Character#character_name Game_Character#character_hue Game_Character#tile_id Game_Character#opacity
+                 Game_Character#blend_type Game_Character#transparent Game_Character#animation_id Game_Character#map
+                 Object#pbDayNightTint]]
   }.freeze
 
   # Huella del código compilado de un método (sin rutas ni números de línea): la misma en cualquier copia del
@@ -3498,6 +3542,18 @@ module AnilWeb
     EV_PLAIN_SPR[klass] = ev_same_methods?(klass, EV_PLAIN_SPR_METHODS) &&
                           EV_PLAIN_SPR_READERS.all? { |m| code_print(klass, m) == "nativo" }
   end
+
+  # Eventos comunes: los que usan los métodos y los lectores de Game_Event (revisados con su huella). Los que siguen al
+  # jugador, no.
+  EV_PLAIN_EVENT_METHODS = %i[update update_command update_command_new update_stop update_pattern pattern_update_speed moving?
+                              lock? at_coordinate? name should_update? is_stair_event? check_event_trigger_auto
+                              mss_check_events bush_depth shows_shadow? map].freeze
+  EV_PLAIN_EVENT_READERS = %i[x y width height tile_id character_name character_hue].freeze
+  EV_PLAIN_EVENT = Hash.new do |h, klass|
+    h[klass] = klass <= ::Game_Event && !(klass <= ::Game_Follower) && ev_plain_spr?(klass) &&
+               EV_PLAIN_EVENT_METHODS.all? { |m| klass.instance_method(m).owner == ::Game_Event.instance_method(m).owner } &&
+               EV_PLAIN_EVENT_READERS.all? { |m| code_print(klass, m) == "nativo" }
+  end.compare_by_identity
 
   module EvFast
     module Shadow
@@ -3577,38 +3633,262 @@ module AnilWeb
         nil
       end
     end
+
+    # Para 6): la sombra de un personaje quieto
+    module Shade
+      def anil_web_still? = !@disposed && !@sprite.nil? && @ow_shadow_bitmap.length == 1
+
+      def anil_web_visible? = @sprite.visible
+
+      # Lugar que ocupan en la pantalla el personaje y su sombra
+      def anil_web_size(width, height) = [[width, @ow_shadow_bitmap.width].max, [height, @ow_shadow_bitmap.height].max]
+
+      def anil_web_follow
+        @sprite.x = @rsprite.x
+        @sprite.y = @rsprite.y
+        @sprite.z = @event.screen_z(@ow_shadow_bitmap.height) - 1
+      end
+    end
+
+    # 5) Game_Event#update: un evento quieto (ni se mueve, ni salta, ni espera, sin ruta obligada ni proceso paralelo) solo
+    #    suma tiempo, anima su dibujo y mira si el jugador lo pisa. Acá se hace eso mismo de corrido, con la hora pedida una
+    #    sola vez para todos.
+    #    T: lo que vale para todos los eventos mientras Game_Map#update los recorre. Después de cada evento que pasa por el
+    #    original, que puede cambiar cualquier cosa (o dejar pasar cuadros enteros), se vuelve a mirar.
+    T = [false]
+    ON, NOW, LAST, DELTA, PX, PY, STAIRS = *0..6
+    # Lo que dice el nombre de un evento: 1 Lens of truth · 2 cambia el clima · 4 es una escalera lateral
+    NAMES = Hash.new do |h, n|
+      h[n] = (n.include?("#EOT") ? 1 : 0) | (n.match?(/(\w+)\((\d+),(\d+),(\w+)\)/) ? 2 : 0) | (n == "Slope" ? 4 : 0)
+    end
+    WEATHER = []
+    SLOPES = []
+    class << self
+      def look(t)
+        t[LAST] = nil
+        t[PX] = $game_player.x
+        t[PY] = $game_player.y
+        t[STAIRS] = stairs
+        t[NOW] = System.uptime
+      end
+
+      # Casillas con una escalera lateral (nil si el mapa no tiene). No se mueven: se arma una vez por mapa.
+      def stairs
+        list = $game_map.side_stairs[$game_map.map_id]
+        if list.nil? || list.empty?
+          SLOPES.clear
+          return
+        end
+        unless list.equal?(SLOPES[0]) && list.size == SLOPES[1]
+          SLOPES.replace([list, list.size, list.to_h { |e| [(e.x << 16) + e.y, true] }])
+        end
+        SLOPES[2]
+      end
+
+      # ¿Algún evento del mapa cambia el clima con su nombre?
+      def weather?
+        events = $game_map.events
+        unless events.equal?(WEATHER[0]) && events.size == WEATHER[1]
+          WEATHER.replace([events, events.size, events.each_value.any? { |e| NAMES[e.name] & 2 != 0 }])
+        end
+        WEATHER[2]
+      end
+    end
+
+    module Tour   # Game_Map#update
+      def anil_web_fast_update
+        T[ON] = !$game_temp.in_menu
+        T[NOW] = nil
+        # (la capa de afuera, Auto Weather, compara todos los nombres en cada cuadro: si ninguno sirve, se saltea)
+        EvFast.weather? ? anil_web_lab_update : weather_update
+      ensure
+        T[ON] = false
+      end
+    end
+
+    module Rest   # Game_Event#update
+      def anil_web_fast_update
+        t = T
+        if t[ON] && @updated_last_frame && @move_timer.nil? && @jump_timer.nil? && @interpreter.nil? && @wait_count == 0 &&
+           !@need_refresh && !@move_route_forcing &&
+           (@move_type == 0 || @stop_count < @command_delay || @starting || @locked) &&
+           (name = NAMES[@event.name]) & 1 == 0 && EV_PLAIN_EVENT[self.class]
+          now = t[NOW] || EvFast.look(t)
+          last = @last_update_time
+          unless last && last.equal?(t[LAST])
+            t[LAST] = last
+            t[DELTA] = last.nil? || last > now ? now - now : now - last
+          end
+          delta = t[DELTA]
+          @to_update = true
+          @moveto_happened = false
+          @delta_t = delta
+          @last_update_time = now
+          if delta <= 0.25
+            @moved_last_frame = @moved_this_frame
+            @stopped_last_frame = @stopped_this_frame
+            @moved_this_frame = false
+            @stopped_this_frame = false
+            @anime_count += delta if @step_anime
+            @stop_count += delta if !@starting && !@locked
+            if @lock_pattern
+              # (sin animación)
+            elsif @moved_last_frame && !@step_anime
+              @pattern = @original_pattern
+              @anime_count = 0
+            elsif @anime_count > 0 && @anime_count >= (time = @move_speed >= 5 ? @move_time : @move_time / 2)
+              @pattern = (@pattern + 1) % 4
+              @anime_count -= time
+            end
+          end
+          if (t[STAIRS] && name & 4 == 0 &&
+              t[STAIRS][((@real_x / Game_Map::REAL_RES_X).round << 16) + (@real_y / Game_Map::REAL_RES_Y).round]) ||
+             (@trigger == 2 ? t[PX] >= @x && t[PX] < @x + @width && t[PY] > @y - @height && t[PY] <= @y : @trigger == 3)
+            check_event_trigger_auto
+            t[NOW] = nil
+          end
+          return
+        end
+        on = t[ON]
+        t[ON] = false
+        anil_web_lab_update
+        t[ON] = on && !$game_temp.in_menu
+        t[NOW] = nil
+      end
+    end
+
+    # 6) Sprite_Character#update (todas las capas): si desde la última vez que pasó entero por el original no cambió nada de
+    #    lo que mira (el personaje, la cámara, el tono del día), volvería a ponerle a cada propiedad el valor que ya tiene.
+    #    Si solo se movió la cámara, cambia su lugar en la pantalla (y nada, si estaba afuera y sigue afuera).
+    #    Solo para eventos sin animaciones, reflejo ni sombras dirigidas, con un dibujo de una sola imagen.
+    #    V: número que sube cuando cambia algo que vale para todos los dibujos (TONE: el tono del día y la escena), y si
+    #    falta vaciar la lista de animaciones que empezaron en este cuadro (la vacía el siguiente personaje, como siempre).
+    V = [0, true]
+    TONE = []
+    PROBE = Struct.new(:tone).new
+
+    module View   # Spriteset_Map#update
+      def anil_web_fast_update
+        tone = PROBE.tone
+        pbDayNightTint(PROBE)   # (la del juego: acá queda el tono que le pondría a cada personaje)
+        scene = $scene.class
+        unless TONE[0] == tone.red && TONE[1] == tone.green && TONE[2] == tone.blue && TONE[3] == tone.gray &&
+               TONE[4].equal?(scene)
+          TONE.replace([tone.red, tone.green, tone.blue, tone.gray, scene])
+          V[0] += 1
+        end
+        V[1] = true
+        anil_web_lab_update
+      end
+    end
+
+    module Look   # Game_Event
+      MARGIN = 96   # píxeles alrededor de la pantalla (sombra, temblor…)
+
+      # Lo que mira su dibujo: 0 versión · 1 a 21 el personaje · 22 y 23 la cámara · 24 ¿quedó afuera de la pantalla? ·
+      # 25 ¿se ve su sombra? · 26 a 29 dónde queda afuera (nada si no se ve: size nil). Nada si no está quieto.
+      def anil_web_look(size, shadow)
+        return unless @move_timer.nil? && @jump_timer.nil? && @stair_begin_offset.nil? && @animation_id == 0
+        map = @map || $game_map
+        seen = [V[0], @to_update, @real_x, @real_y, @x, @y, @pattern, @direction, @character_name, @tile_id, @character_hue,
+                @bush_depth, @transparent, @opacity, @blend_type, @shows_shadow, @x_offset, @y_offset, @bob_height, @width,
+                @height, @always_on_top, map.display_x, map.display_y, false, shadow]
+        return seen unless size && @to_update
+        width, height = size
+        middle = (@width * 16) + (@x_offset || 0)
+        bottom = 32 + (@y_offset || 0)
+        seen.push(-4 * (middle + (width / 2) + MARGIN), 4 * (Graphics.width + MARGIN + (width / 2) - middle),
+                  -4 * (bottom + MARGIN), 4 * (Graphics.height + MARGIN + height - bottom))
+      end
+
+      # Qué cambió desde entonces: :nothing · :camera (hay que moverlo) · :shadow (solo a su sombra) · nil (otra cosa)
+      def anil_web_change(seen)
+        return unless @real_x == seen[2] && @real_y == seen[3] && @move_timer.nil? && @jump_timer.nil? &&
+                      @stair_begin_offset.nil? && @animation_id == 0 && @to_update == seen[1] && @x == seen[4] &&
+                      @y == seen[5] && @pattern == seen[6] && @direction == seen[7] && @character_name == seen[8] &&
+                      @tile_id == seen[9] && @character_hue == seen[10] && @bush_depth == seen[11] &&
+                      @transparent == seen[12] && @opacity == seen[13] && @blend_type == seen[14] &&
+                      @shows_shadow == seen[15] && @x_offset == seen[16] && @y_offset == seen[17] &&
+                      @bob_height == seen[18] && @width == seen[19] && @height == seen[20] && @always_on_top == seen[21]
+        map = @map || $game_map
+        x = map.display_x
+        y = map.display_y
+        return :nothing if x == seen[22] && y == seen[23]
+        seen[22] = x
+        seen[23] = y
+        return seen[25] ? :shadow : :nothing unless seen[26]
+        was_out = seen[24]
+        x = @real_x - x
+        y = @real_y - y
+        out = seen[24] = x < seen[26] || x > seen[27] || y < seen[28] || y > seen[29]
+        was_out && out ? :nothing : :camera
+      end
+    end
+
+    module Still   # Sprite_Character#update
+      def anil_web_fast_update
+        ch = @character
+        if ch && (seen = @anil_web_seen)
+          if seen[0] == V[0] && @animations.empty? && @loopAnimations.empty? && @ombrelist.empty? && @reflection.nil? &&
+             (what = ch.anil_web_change(seen))
+            if V[1] && seen[1]
+              V[1] = false
+              SpriteAnimation.clear
+            end
+            return if what == :nothing
+            if what == :camera
+              self.x = ch.screen_x
+              self.y = ch.screen_y
+              self.z = ch.screen_z(@ch)
+            end
+            @ow_shadow.anil_web_follow if seen[25]
+            return
+          end
+          @anil_web_seen = nil
+        end
+        anil_web_lab_update
+        V[1] = true
+        return unless EV_PLAIN_EVENT[ch.class] && instance_of?(::Sprite_Character) && $scene.is_a?(::Scene_Map) &&
+                      @ow_shadow && @steps && @steps.empty? && @animations.empty? && @loopAnimations.empty? &&
+                      @ombrelist.empty? && @reflection.nil? && @surfbase.nil? && @rockclimbbase.nil? &&
+                      (!@charbitmapAnimated || @charbitmap.nil? || @charbitmap.length == 1) && @ow_shadow.anil_web_still?
+        @anil_web_seen = ch.anil_web_look(@charbitmap && self.visible ? @ow_shadow.anil_web_size(@cw, @ch) : nil,
+                                          @ow_shadow.anil_web_visible?)
+      end
+    end
   end
 
   def self.lab_ev
     return if !EV_ON || @adjusted[:lab_ev]
     return unless defined?(::Sprite_Character) && defined?(::Game_Event)
     @adjusted[:lab_ev] = true
-    mods = { sombras: EvFast::Shadow, huellas: EvFast::Steps, escaleras: EvFast::Stairs, ocultos: EvFast::Hidden }
-    EvFast::Hidden::RPG_UPDATE[0] = (::RPG::Sprite.instance_method(:update) rescue nil)
-    done = []
-    skip = []
-    EV_PARTS.each do |part, (cname, meth, deps)|
-      klass = (Object.const_get(cname) rescue nil)
-      unless klass.is_a?(Class) && klass.method_defined?(meth) && (part != :ocultos || EvFast::Hidden::RPG_UPDATE[0])
-        skip << "#{part} (no está)"
-        next
-      end
-      bad = deps.filter_map do |d|
-        c, m = d.split("#")
-        k = (Object.const_get(c) rescue nil)
-        next "#{d} no está" unless k.is_a?(Module) && (k.method_defined?(m) || k.private_method_defined?(m))
-        pr = code_print(k, m.to_sym)
-        Array(EV_PRINTS[d]).include?(pr) ? nil : "#{d} distinto: #{pr}"
-      end
-      unless bad.empty?
-        skip << "#{part} (#{bad.join(', ')})"
-        next
-      end
-      klass.send(:include, mods[part])
-      klass.send(:alias_method, :"anil_web_lab_#{meth}", meth)
-      klass.send(:alias_method, meth, :"anil_web_fast_#{meth}")
-      done << part
+    EvFast::Hidden::RPG_UPDATE[0] = ::RPG::Sprite.instance_method(:update)
+    EvFast::PROBE.tone = ::Tone.new(0, 0, 0, 0)
+    sizes = [::Game_Map::TILE_WIDTH, ::Game_Map::TILE_HEIGHT, ::Game_Map::X_SUBPIXELS, ::Game_Map::Y_SUBPIXELS,
+             ::TilemapRenderer::ZOOM_X, ::TilemapRenderer::ZOOM_Y]
+    # (primero se miran todas las huellas: con un atajo puesto, el método ya es otro)
+    prints = Hash.new do |h, name|
+      c, m = name.split("#")
+      k = (Object.const_get(c) rescue nil)
+      h[name] = k.is_a?(Class) && (k.method_defined?(m) || k.private_method_defined?(m)) ? code_print(k, m.to_sym) : "no está"
     end
+    bad = EV_PARTS.transform_values do |_, deps|
+      deps.reject { |d| Array(EV_PRINTS[d]).include?(prints[d]) }.map { |d| "#{d} distinto: #{prints[d]}" }
+    end
+    %i[quietos dibujos].each { |part| bad[part] << "otros tamaños: #{sizes.inspect}" } unless sizes == [32, 32, 4, 4, 1, 1]
+    EV_PARTS.each do |part, (hooks, _)|
+      next unless bad[part].empty?
+      hooks.each do |name, mod|
+        c, m = name.split("#")
+        k = Object.const_get(c)
+        k.include(EvFast.const_get(mod))
+        next unless m
+        k.alias_method(:"anil_web_lab_#{m}", m)
+        k.alias_method(m, :"anil_web_fast_#{m}")
+      end
+    end
+    done = bad.select { |_, why| why.empty? }.keys
+    skip = bad.reject { |_, why| why.empty? }.map { |part, why| "#{part} (#{why.join(', ')})" }
     log("laboratorio eventos=1: atajos con el mismo resultado #{done.empty? ? 'ninguno' : done.join(', ')}" \
         "#{skip.empty? ? '' : " · quedan como estaban: #{skip.join(', ')}"}")
   end
