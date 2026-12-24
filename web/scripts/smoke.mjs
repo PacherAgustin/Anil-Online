@@ -540,7 +540,7 @@ async function cutSession(browser, query) {
         const { getContext } = Canvas.prototype;
         Canvas.prototype.getContext = function (kind, options) {
           const gl = getContext.call(this, kind, options);
-          if (kind === "webgl2" && gl && !globalThis.cuts) {
+          if (/^webgl/.test(kind) && gl && !globalThis.cuts) { // (sin hilos el motor usa WebGL 1)
             const extension = gl.getExtension("WEBGL_lose_context");
             console.log(`corte: ${extension ? "listo" : "falta WEBGL_lose_context"}`);
             globalThis.cuts = new BroadcastChannel("cuts");
