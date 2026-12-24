@@ -261,6 +261,12 @@ export class Bridge {
     });
   }
 
+  begin() {
+    if (this.open) return;
+    this.open = true;
+    this.handlers.open?.();
+  }
+
   receive(link, plain) {
     if (plain === "W") return void (link.met = false);
     if (plain === "X") {
@@ -286,10 +292,9 @@ export class Bridge {
       if (answer && met) return;
       if (!answer) this.greet(link, " 1"); // (el saludo nuestro pudo haber salido antes de que el otro escuchara)
       this.repeat(link);
-      if (this.open) return;
-      this.open = true;
-      return this.handlers.open?.();
+      return this.begin();
     }
+    this.begin(); // (si ya manda mensajes es porque nos escuchó: su respuesta al saludo viene por otro servidor, más lento)
     const cut = plain.indexOf(" ");
     const n = Number(plain.slice(0, cut));
     // Hasta que no llega el que falta no se entrega nada más: si no aparece, la sala nota el silencio y vuelve a conectar

@@ -144,10 +144,15 @@ async function chat(host, guest, indent = "") {
   });
   await say(guest, "se me cortó");
   const third = await pops(host, "se me cortó");
-  await host.waitForTimeout(1500); // (las confirmaciones)
-  const lists = [await history(host), await history(guest)];
   const texts = ["¿Vamos al Bosque Verde? ñandú 🙂", "Dale", "se me cortó"];
   const want = [["mine", "theirs", "theirs"], ["theirs", "mine", "mine"]].map((who) => texts.map((t, i) => `${who[i]}: ${t}`).join(" | "));
+  // Las confirmaciones: por el puente, si se pierde algo se vuelve a pedir, y tarda unos segundos
+  let lists;
+  for (let i = 0; i < 10; i++) {
+    await host.waitForTimeout(1000);
+    lists = [await history(host), await history(guest)];
+    if (lists.every((l, k) => l === want[k])) break;
+  }
   const ok = first && second && third && lists[0] === want[0] && lists[1] === want[1];
   report(ok ? "✅" : "❌", `${indent}chat: ${ok ? "ida y vuelta, y lo escrito durante un corte llegó una vez" : `${[first, second, third]} · ${lists.join(" ‖ ")}`}`);
 }
