@@ -379,7 +379,7 @@ let loadLast = 0;
 let loadTimer = 0;
 let loadPhase = "";
 function startLoading() {
-  loadT0 = loadLast = Date.now();
+  loadT0 = loadLast = lastEngineAt = Date.now();
   loadPhase = "Abriendo el juego…";
   let dots = 0;
   const tick = () => ($("loadingtext").textContent = "Cargando" + ".".repeat((dots++ % 3) + 1));
@@ -399,29 +399,38 @@ function loadingStep(t) {
       clearInterval(loadTimer);
       $("loading").hidden = true;
       loadT0 = 0;
+      unstick();
     }
   }
 }
 
-// Vigía del arranque: el montaje del disco del sitio (OPFS), que hace RetroArch antes de escribir
-// «RetroArch 1.x», se trabó una vez en la prueba automática (pantalla negra para siempre).
-// Si pasa, se avisa y se ofrece recargar (al recargar arranca bien).
-const MOUNT_WATCH_MS = 15000;
-let mountWatch = 0;
+// Vigía del arranque: si el motor deja de dar señales mientras carga, la pantalla quedaría en «Cargando…» para siempre. Pasó en
+// las pruebas al montar el disco del sitio (OPFS) y, una vez, más adelante. Se avisa y se ofrece recargar: al recargar arranca bien.
+const SILENCE = 35; // s sin señales, con la página a la vista
+const SILENCE_MOUNT = 15; // lo mismo al montar el disco, que tarda un instante
+let mounting = false;
+let silent = 0;
+let stuck = false;
 function watchMount(t) {
-  if (/\[OPFS\] Mount OPFS/.test(t)) {
-    clearTimeout(mountWatch);
-    mountWatch = setTimeout(() => {
-      console.warn(`⚠️ El motor se trabó al montar el disco del sitio (OPFS): ${MOUNT_WATCH_MS / 1000} s sin respuesta`);
-      notice("El motor se trabó al arrancar (pasa pocas veces). Tocá «Recargar» y después «Jugar» otra vez.", [
-        { label: "🔄 Recargar", onClick: () => location.reload() },
-        { label: "📋 Log", onClick: openLog },
-      ]);
-    }, MOUNT_WATCH_MS);
-  } else if (mountWatch && /RetroArch \d/.test(t)) {
-    clearTimeout(mountWatch);
-    mountWatch = 0;
-  }
+  if (/\[OPFS\] Mount OPFS/.test(t)) mounting = true;
+  else if (/RetroArch \d/.test(t)) mounting = false;
+}
+function watchStart(quiet) {
+  if (quiet < 2) unstick();
+  silent = quiet < 2 || document.hidden ? 0 : silent + 1; // (con la página tapada el motor no avanza: ese rato no cuenta)
+  const limit = mounting ? SILENCE_MOUNT : SILENCE;
+  if (stuck || silent < limit) return;
+  stuck = true;
+  console.warn(`⚠️ El motor se trabó al ${mounting ? "montar el disco del sitio (OPFS)" : "arrancar"}: ${limit} s sin respuesta`);
+  notice("El juego se trabó al abrir (pasa pocas veces). Tocá «Recargar» y después «Jugar» otra vez. Tu partida está guardada.", [
+    { label: "🔄 Recargar", onClick: () => location.reload() },
+    { label: "📋 Log", onClick: openLog },
+  ]);
+}
+// (siguió solo)
+function unstick() {
+  if (stuck) $("notice").hidden = true;
+  stuck = false;
 }
 
 // Seguimiento de la carga (script de compatibilidad, sección 7): líneas "[anil-web] »s <script>" y
@@ -455,6 +464,7 @@ let stallNext = 0;
 setInterval(() => {
   if (!loadT0) return;
   const quiet = (Date.now() - lastEngineAt) / 1000;
+  watchStart(quiet);
   if (quiet < 5) stallNext = 0;
   if (stallNext < STALL_MARKS.length && quiet >= STALL_MARKS[stallNext]) {
     console.warn(
