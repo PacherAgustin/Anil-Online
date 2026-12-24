@@ -10,7 +10,7 @@
 // Cualquier otra orden primero saca lo que estaba juntado y después pasa como vino.
 //
 // play.js pega este archivo, tal cual, delante del código del motor: el motor pide su contexto WebGL y le llega ya envuelto.
-// Se apaga con ?lab=gl:0 (o en el panel del laboratorio).
+// Se apaga con ?lab=dibujo:0 (o en el panel del laboratorio).
 function thriftyGL(gl) {
   const TRIANGLES = 4;
   const USHORT = 0x1403;
@@ -328,11 +328,13 @@ function thriftyGL(gl) {
   return gl;
 }
 
-// El motor pide el contexto con getContext: le llega envuelto
+// El motor pide el contexto con getContext: le llega envuelto. Y sin profundidad ni plantilla en el canvas (las pide pero
+// no las usa: son casi 12 MB que la placa guardaba y volvía a leer en cada cuadro)
 for (const Canvas of [globalThis.OffscreenCanvas, globalThis.HTMLCanvasElement]) {
   if (!Canvas) continue;
   const { getContext } = Canvas.prototype;
   Canvas.prototype.getContext = function (kind, options) {
+    if (kind === "webgl2") options = { ...options, depth: false, stencil: false };
     const context = getContext.call(this, kind, options);
     if (kind !== "webgl2" || !context || context.thrifty) return context;
     context.thrifty = true;

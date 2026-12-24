@@ -71,7 +71,7 @@ experimento: hipótesis, cambio, medición antes/después (dentro del motor), y 
 ## Interruptores del laboratorio (cómo se comparan)
 
 Panel **«🧪 Laboratorio: interruptores»** en la pantalla del motor antes de «Jugar» (se guarda en este navegador,
-`localStorage` `lab-interruptores`), o por una vez con la dirección: `play.html?lab=gc:full,img:0`. El log anota al
+`localStorage` `online-interruptores`), o por una vez con la dirección: `play.html?lab=gc:full,img:0`. El log anota al
 empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] laboratorio: interruptores …`.
 
 | Interruptor | Valores | Qué hace | Línea del log |
@@ -87,12 +87,13 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 | `rutas` | `0` (como antes) · `1` | recordar qué imágenes y sonidos de `Graphics/` y `Audio/` existen (se olvida ante cualquier escritura) | `laboratorio rutas=1: imágenes y sonidos ya buscados N (sin ir al disco) …` |
 | `mochila` | `0` (como antes) · `1` | mochila: no volver a dibujar los paneles del equipo ni la lista de objetos que no cambiaron (mismo dibujo) | `laboratorio mochila=1: paneles del equipo sin volver a dibujar N …` |
 | `especies` | `0` (como el juego) · `1` | **cambio del juego pedido por el usuario**: randomizer con todas las especies de las generaciones elegidas desde el principio (legendarios y pseudolegendarios incluidos; mismos niveles) | `laboratorio especies=1: …` |
+| `dibujo` | `0` (como antes) · `1` | filtro entre el motor y el navegador (`web/src/gl-thrift.js`): no repite lo que ya está puesto y junta los cuadritos del piso en una sola orden (misma imagen; al recargar) | — (la línea `Laboratorio: … dibujo=1`) |
 | `nucleo` | `normal` (como antes) · `rapido` | motor con hilos con Ruby sin controles de límites de memoria (al recargar) | `Laboratorio: motor threaded-rapido` |
 | `banco` | `0` · `1` | banco de medición del juego de prueba (no hace nada en Añil) | `[lab] banco …` |
 
 Valores por defecto actuales: **gc=rapida · img=4 · pre=1 · tiles=1 · oscuro=1 · eventos=1 · aleatorio=1 · pokedex=1 ·
-rutas=1 · mochila=1 · especies=1 · nucleo=normal · banco=0**. «Como antes» (= original):
-`?lab=gc:full,img:0,pre:0,tiles:0,oscuro:0,eventos:0,aleatorio:0,pokedex:0,rutas:0,mochila:0,especies:0`.
+rutas=1 · mochila=1 · especies=1 · dibujo=1 · nucleo=normal · banco=0**. «Como antes» (= original):
+`?lab=gc:full,img:0,pre:0,tiles:0,oscuro:0,eventos:0,aleatorio:0,pokedex:0,rutas:0,mochila:0,especies:0,dibujo:0`.
 El arreglo del sonido al volver de otra app (ronda 5) no tiene interruptor: es un arreglo.
 
 ## Experimentos
@@ -601,6 +602,30 @@ Celeste con un equipo de 6 (uno envenenado y otro con 3 PS), 38 especies captura
   lo reanuda (1 AudioContext: running → suspended → running)»; congela el reloj, simula volver a la página y un toque:
   «✅ sonido «running» con el reloj parado: se detecta al volver y un toque lo reinicia (parados 1 → 0; running)».
   Falta confirmarlo en el iPhone.
+
+## Ronda 6 · Menos calor en el teléfono, siempre a 60 cuadros
+
+Pedido del usuario: el iPhone se calienta; bajar el trabajo **sin tocar la imagen, el juego ni los 60 cuadros** (nada de
+modo a 30).
+
+### E25 · Filtro entre el motor y el navegador (`dibujo`)
+- **Qué se vio** (contando las órdenes WebGL del motor con Añil real): mkxp-z dibuja **cada cuadrito del piso por separado**
+  —≈390 dibujos por cuadro en un pueblo— y por cada uno vuelve a pedir la textura, sus cuatro ajustes, su tamaño, los
+  uniformes, el VAO y sube sus esquinas: **≈4.700 órdenes por cuadro, casi 300.000 por segundo**, casi todas para dejar puesto
+  lo que ya estaba. En Safari cada orden viaja al proceso de la GPU.
+- **Cambio**: `web/src/gl-thrift.js`, pegado por `play.js` delante del código del motor. Recuerda lo que está puesto y solo
+  pasa lo que cambia algo; junta los rectángulos derechos seguidos que comparten todo (misma lámina, mismos uniformes) en un
+  solo dibujo, en el mismo orden, y únicamente si sus cuatro esquinas caen justo en el borde de un píxel (así la cuenta da
+  exactamente lo mismo que haciéndola la placa). Cualquier orden que no conoce saca primero lo juntado y pasa como vino.
+  Además el canvas se pide **sin profundidad ni plantilla** (RetroArch las pide y nadie las usa: ≈12 MB que el iPhone
+  guardaba y volvía a leer en cada cuadro).
+- **Mismo dibujo, comprobado**: prueba «espejo» en la sesión (el mismo juego dibujando a la vez en dos contextos, uno con el
+  filtro y otro sin él, y comparando **todos los píxeles** de cada cuadro): ≈28.000 cuadros de ≈60 lugares, con sus climas,
+  cuevas oscuras, mar, menús, título y combates con animaciones: **0 distintos**.
+- **Medición** (Ciudad Verde, por cuadro): órdenes ≈4.700 → 160–650 · dibujos ≈390 → 13–60. CPU en Chromium, hilo del juego
+  más proceso que dibuja: 34,8 → 30,9 y 39,4 → 34,4 ms quieto · 37,7 → 28,6 ms caminando; solo el que recibe las órdenes:
+  **102 → 47 ms por segundo**. En Chromium una orden es barata (memoria compartida): en Safari debería notarse más.
+- **Resultado**: **conservado**, por defecto `dibujo=1`.
 
 ## Decisiones tomadas solo (modo autónomo)
 

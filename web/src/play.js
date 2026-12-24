@@ -24,6 +24,8 @@ import stateRb from "../compat/online-state.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
 import duelRb from "../compat/online-duel.rb?raw";
 import watchRb from "../compat/online-watch.rb?raw";
+// Va pegado delante del código del motor: menos órdenes de dibujo para el navegador, con la misma imagen
+import thriftJs from "./gl-thrift.js?raw";
 import { setupOnline, onlineLine, openChat, watchFriend } from "./online-ui.js";
 import { tone } from "./tone.js";
 import { setupKeyboard } from "./keyboard.js";
@@ -904,6 +906,7 @@ async function main() {
     fail("Falló la descarga: " + e.message, e);
   }
   console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B` + (testGame ? `, juego de prueba ${testGame.size} B` : ""));
+  if (LAB.dibujo !== "0") coreJs = new Blob([thriftJs, "\n", coreJs], { type: "text/javascript" });
 
   phase("descargas listas");
   if (USE_OPFS) {
@@ -1069,6 +1072,17 @@ async function main() {
     phase("Nostalgist.start");
     try {
       const before = engineLines;
+      // (con el juego cerrado ya no hay a quién mandarle las teclas: que no quede un error por cada una)
+      for (const name of ["pressDown", "pressUp"]) {
+        const press = nostalgist[name].bind(nostalgist);
+        nostalgist[name] = (b) => {
+          try {
+            press(b);
+          } catch (e) {
+            if (!gameEnded) throw e;
+          }
+        };
+      }
       // (antes de iniciar: así ve las teclas físicas antes que el motor)
       presser = makePresser({ press: (b) => nostalgist.pressDown(b), release: (b) => nostalgist.pressUp(b), page: { chat: openChat, watch: watchFriend } });
       setupKeyboard({ actionOf: (code) => actionOf("keys", code), presser, busy });

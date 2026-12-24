@@ -84,6 +84,12 @@ export const LAB_SWITCHES = [
     values: { 0: "no (como el juego: especies según medallas)", 1: "sí" },
   },
   {
+    id: "dibujo",
+    name: "Dibujo: no repetirle al navegador lo que ya está puesto y juntar los cuadritos del piso (misma imagen, menos calor; se aplica al recargar la página)",
+    def: "1",
+    values: { 0: "no (como antes)", 1: "sí" },
+  },
+  {
     id: "nucleo",
     name: "Motor (se aplica al recargar la página)",
     def: "normal",
