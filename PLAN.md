@@ -56,14 +56,24 @@
 >      vuelven a dibujar (OPTIMIZACIONES.md, E29).
 >   2. **Contorno de color en los nombres** de los jugadores (`me.js`): «Emulador → 🎨 Mi personaje». Cada uno elige el suyo entre 12
 >      y el otro lo ve arriba del personaje y en el chat. Va en el saludo (`H`), en un campo más: el protocolo sigue siendo 5.
->   3. **Reglas iguales para los dos** («las que elegimos en la pc»): si las elige uno, al otro también «le sale el libro de reglas».
->   4. **Bonus por estar juntos**: «un poquitito más de probabilidad de que salgan shinies».
->   5. **Gestos**: emojis dibujados desde cero, como Pokémon en pixel art (risa, enojo, llanto, serio…), arriba del personaje.
->   6. **Reacciones en vivo** de quien mira un combate, «que no sean molestas para el que está en batalla concentrado».
->   7. **Avisos del otro** (medalla, shiny, captura, muerte).
->   8. **Disfraces**: «gorros de pokemones, gorros de colores, ropas de colores»; no de entrenadores.
->   9. **Efectos épicos al caminar**, «ganables solo cuando derrotamos a un entrenador, a cada uno de los jugadores le tiene que
->      salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)».
+>   3. **Reglas iguales para los dos** (`online-rules.rb`): lo que uno elige en la PC (nuzlocke, random, monotype, VGC, inverso, sin
+>      grindeo) le queda también al otro, con su libro de reglas. Vale la última elección (lleva su fecha y queda en la partida). A
+>      quien todavía no tiene Pokémon le quedan solas; con la partida empezada se le pregunta: las de uno, las del otro o cada uno
+>      con las suyas. Las vidas ya perdidas no vuelven. Mensaje `B`: reglas con nombre, de una lista cerrada, nunca código.
+>   4. **«UltraRandom»** (`online-ultra.rb`), una opción más del modo random, debajo de «Generaciones permitidas»: «se habilitan
+>      pokemones legendarios de las generaciones que se eligió», «puede salir un mewtwo en pueblo paleta»; apagada, «los spawns
+>      son normales». Son los marcados legendarios, singulares o ultraentes en los datos del juego, sin mirar las medallas. Salen
+>      tantos como les toca entre todas las especies elegidas (5 de 151 en la primera), con un máximo de 1 cada 15 salvajes. Solo
+>      cambian los que aparecen al andar, surfear o pescar. Ojo: en Añil `rand` sin nada da 0 o 1; para un decimal, `Random.rand`.
+>   5. **Los mismos salvajes visibles para los dos**, con «ver Pokémon salvajes» prendido: «si le doy batalla a ese pokemon él ya no
+>      puede iniciar batalla con ese pokemon».
+>   6. **Bonus por estar juntos**: «un poquitito más de probabilidad de que salgan shinies».
+>   7. **Gestos**: emojis dibujados desde cero, como Pokémon en pixel art (risa, enojo, llanto, serio…), arriba del personaje.
+>   8. **Reacciones en vivo** de quien mira un combate, «que no sean molestas para el que está en batalla concentrado».
+>   9. **Avisos del otro** (medalla, shiny, captura, muerte).
+>   10. **Disfraces**: «gorros de pokemones, gorros de colores, ropas de colores»; no de entrenadores.
+>   11. **Efectos épicos al caminar**, «ganables solo cuando derrotamos a un entrenador, a cada uno de los jugadores le tiene que
+>       salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)».
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.

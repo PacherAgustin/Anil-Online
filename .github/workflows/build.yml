@@ -309,7 +309,7 @@ jobs:
     name: Prueba automática del motor
     needs: site
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50 # (el servidor de Ubuntu a veces tarda 20 en dar lo que piden los navegadores)
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -395,7 +395,7 @@ jobs:
     name: Prueba de la sala de a dos
     needs: site
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # (instalar el navegador a veces tarda más de 10)
+    timeout-minutes: 50
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -507,7 +507,7 @@ jobs:
     name: Prueba de la página publicada
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7

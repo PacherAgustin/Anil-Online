@@ -16,7 +16,7 @@ module AnilOnline
                 different_movesets_per_form banohko enable_random_tm_compat enable_random_types enable_random_evolutions
                 enable_random_evolutions_similar_bst enable_random_evolutions_respect_restrictions randomize_trainers
                 remember_trainer_teams randomize_trainers_items randomize_items randomize_held_items randomize_starters
-                semi_random_mode].freeze
+                semi_random_mode ultra_random].freeze
     ABILITIES = %w[NO FULLRANDOM MAPABILITIES SAMEINEVOLUTION].freeze
     # Los que son un interruptor del juego
     SWITCHES = { "MODO_VGC" => "Modo VGC (dobles)", "MODO_INVERSO" => "Modo Inverso", "MODO_SIN_GRINDEO" => "Modo Sin Grindeo" }.freeze
@@ -28,6 +28,7 @@ module AnilOnline
     class << self
       def install
         return unless defined?(CustomizationMenu) && defined?(ChallengeModes) && defined?(RandomizedChallenge) && defined?(MonotypeChallenge)
+        Ultra.install
         @ready = AnilWeb.wrap(CustomizationMenu.singleton_class, :start, "online") do |orig, args, blk|
           was = AnilOnline::Rules.now
           r = __send__(orig, *args, &blk)
@@ -75,6 +76,7 @@ module AnilOnline
         l = []
         l << "Modo Nuzlocke" if r["nuzlocke"].any?
         l << "Modo Random" if r["random"].any?
+        l << "UltraRandom" if r["random"].include?("ultra_random")
         l << "Modo Monotype (#{GameData::Type.get(r["monotype"].to_sym).name})" unless r["monotype"].empty?
         l + SWITCHES.values_at(*r["modos"])
       end
