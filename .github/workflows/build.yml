@@ -469,8 +469,8 @@ jobs:
           node scripts/lejos.mjs dist $JUGADOR
 
   lejos-safari:
-    # Lo mismo con el Safari de una Mac, que es el motor del iPhone. Solo si se pide al lanzarla: el 23-dic-2026 no hubo
-    # ninguna Mac libre (ni con chip Apple ni con Intel) y GitHub cancela el trabajo después de 15 minutos en la fila.
+    # Lo mismo con el Safari de una Mac, que es el motor del iPhone. Solo si se pide al lanzarla: el 23 y el 24-dic-2026 no hubo
+    # ninguna Mac libre (macos-latest, macos-26-intel, macos-15-intel) y GitHub cancela el trabajo a los 15 minutos en la fila.
     name: Prueba a distancia con Safari (${{ matrix.maquina }})
     needs: site
     if: inputs.safari

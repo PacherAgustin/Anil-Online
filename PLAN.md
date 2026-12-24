@@ -283,8 +283,9 @@
 >   una en su red, juegan de a dos con los servicios de verdad: una como venga (directo si se puede) y otra solo por el puente.
 >   El 23-dic-2026, 10 minutos cada una: 4800 de 4800 líneas las dos, sin cortes, 30 ms directo y 274 ms por el puente (se
 >   elige cuánto con `minutos` al lanzar el workflow). Con `safari` marcado, otra pareja usa el Safari de una Mac: **todavía no
->   se pudo correr**, ese día no hubo ninguna Mac libre.
->   **Sin probar**: teléfonos reales, y Safari de verdad en el modo de a dos (sí su motor, WebKit, en Linux).
+>   se pudo correr**: ni el 23 ni el 24-dic hubo una libre (`mac`: `macos-latest`, `macos-26-intel` y `macos-15-intel`).
+>   Safari de verdad en el modo de a dos lo probó la primera partida de los dos (iPhone con Chrome en una PC: directa, sin un
+>   corte). Falta verlo por el puente (sí con su motor, WebKit, en Linux).
 > - Un push hecho desde la sesión no inicia Actions: hay que lanzar el workflow a mano (también para `main`).
 >
 > **Cómo están hechas la O2 y la O3**:
