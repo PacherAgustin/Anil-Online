@@ -69,8 +69,8 @@ window.__onlineMeasure = async (on, n = 20, every = 150, wait = 5000) => {
   return echoes.slice(from).map(Math.round);
 };
 
-// "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»w …": qué hacer con el botón 👁. "»n …": dónde
-// está el buzón.
+// "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»w …": qué hacer con el botón 👁. "»a …": aviso de
+// algo que hizo el otro. "»n …": dónde está el buzón.
 export function onlineLine(kind, text, getMemory) {
   if (kind === "o") {
     if (text.startsWith("H\t")) {
@@ -87,6 +87,7 @@ export function onlineLine(kind, text, getMemory) {
     return;
   }
   if (kind === "w") return watchable(Number(text));
+  if (kind === "a") return chat.news(text);
   const [addr, size] = text.split(" ").map(Number);
   try {
     mailbox = new Mailbox(getMemory(), addr, size);

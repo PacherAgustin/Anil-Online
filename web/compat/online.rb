@@ -3,7 +3,7 @@
 #
 # Etapa O1: ver al otro jugador (y al Pokémon que lo sigue) caminando en el mapa.
 # Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
-# Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb).
+# Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb), y los dos juegan con las mismas reglas (online-rules.rb).
 # Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb) y combates amistosos (online-duel.rb).
 # Y además: regalarse objetos y dinero (online-gift.rb), verse en el mapa de la región (online-map.rb) y mirar en vivo el
 # combate del otro (online-watch.rb).
@@ -12,8 +12,9 @@
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
 #     "\n" si no hay nada nuevo. "L\t…" las escribe la página de este teléfono; "R\t…" vienen del otro jugador (no
 #     son de confianza: se revisa cada dato antes de usarlo).
-#   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición) y "»w …"
-#     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando).
+#   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición), "»w …"
+#     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando) y "»a …" (aviso del otro: la página lo
+#     muestra un rato sobre el juego, con su nombre adelante).
 # Mensajes entre jugadores (campos separados por tabulador):
 #   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador> <color>
 #     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida; color: el del
@@ -22,6 +23,7 @@
 #     <mapa> <x> <y> <dirección> <gráfico> <tono>                       lo mismo del Pokémon que sigue (o nada)
 #     <escalera>;<salto>;<montura>;<escalera>;<salto>                   cómo se los dibuja (o nada): ver AnilOnline#look
 #   M <nombre del mapa>
+#   B …                                                                 reglas de la partida (online-rules.rb)
 #   T …                                                                 intercambio (online-trade.rb)
 #   G …                                                                 regalo (online-gift.rb)
 #   D …                                                                 combate juntos (online-duo.rb) o amistoso (online-duel.rb)
@@ -62,6 +64,11 @@ module AnilOnline
       text = fields.map { |f| f.to_s.gsub(/[\t\r\n]/, " ") }.join("\t")
       $stdout.puts("[anil-web] »#{kind} #{text}")
       $stdout.flush rescue nil
+    end
+
+    # Aviso de algo que hizo el otro, sin cortar el juego. Empieza con el verbo: el nombre lo pone la página.
+    def news(text)
+      out("a", text)
     end
 
     # Una vez por cuadro (Graphics.update), en cualquier pantalla del juego
@@ -136,6 +143,7 @@ module AnilOnline
         Duo.greeted
         Watch.greeted
         Gyms.remember if in_game?
+      when "B" then Rules.receive(a)
       when "T" then Trade.receive(a)
       when "G" then Gift.receive(a)
       when "D" then Duo.receive(a)
@@ -153,6 +161,7 @@ module AnilOnline
       @last = nil
       @last_map = nil
       Watch.forget
+      Rules.forget
       dispose_sprites
     end
 
@@ -180,6 +189,7 @@ module AnilOnline
     def hello(reply)
       @said = me
       out("o", "H", PROTO, game_version, @said[0], reply ? 1 : 0, *@said[1..])
+      Rules.tell
       @last = nil
       @last_map = nil
     end
@@ -414,6 +424,7 @@ module AnilOnline
       return if @doing || !in_game?
       return if activity != FREE || $game_player.moving?
       Gyms.on_map
+      Rules.on_map
       Trade.on_map
       Gift.on_map
       Duel.on_map
@@ -524,6 +535,7 @@ module AnilOnline
       end
       AnilWeb.wrap(NPCTrainer, :base_money, "online") { |orig, args, blk| AnilOnline.richer(__send__(orig, *args, &blk)) }
       MapPin.install
+      Rules.install
       Duo.install
       Duel.install
       Watch.install

@@ -20,6 +20,7 @@ import tradeRb from "../compat/online-trade.rb?raw";
 import giftRb from "../compat/online-gift.rb?raw";
 import mapRb from "../compat/online-map.rb?raw";
 import gymsRb from "../compat/online-gyms.rb?raw";
+import rulesRb from "../compat/online-rules.rb?raw";
 import stateRb from "../compat/online-state.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
 import duelRb from "../compat/online-duel.rb?raw";
@@ -56,7 +57,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, stateRb, duoRb, duelRb, watchRb].join("\n"), LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, rulesRb, stateRb, duoRb, duelRb, watchRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -422,13 +423,13 @@ let scriptCount = 0;
 let lastEngineAt = Date.now();
 function quietLine(t) {
   lastEngineAt = Date.now();
-  const m = /\[anil-web\] »([sfpneow]) (.*)$/.exec(t);
+  const m = /\[anil-web\] »([sfpneowa]) (.*)$/.exec(t);
   if (!m) return false;
   if (m[1] === "p") {
     showFps(m[2]);
     return true;
   }
-  if ("neow".includes(m[1])) {
+  if ("neowa".includes(m[1])) {
     onlineLine(m[1], m[2], () => sharedMemory);
     return true;
   }

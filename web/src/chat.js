@@ -79,9 +79,9 @@ function draw() {
 }
 
 // Sobre el juego, unos segundos (más, si es largo). Con la página tapada espera a que se la vuelva a ver.
-function pop({ who, text }) {
+function pop({ who, text, news }) {
   const box = document.createElement("div");
-  box.append(...signed(who, ": " + text));
+  box.append(...signed(who, (news ? " " : ": ") + text));
   const pops = $("chatpops");
   pops.append(box);
   while (pops.childElementCount > POPS) pops.firstElementChild.remove();
@@ -159,6 +159,8 @@ export function setupChat({ wire, who, color, log }) {
 
   return {
     open,
+    /** Aviso de algo que hizo el otro («ganó la Medalla Roca»): se ve igual que un mensaje, y no queda en el historial */
+    news: (text) => pop({ who: who(), text, news: true }),
     state(next) {
       const back = next.connected && !link.connected;
       link = next;
