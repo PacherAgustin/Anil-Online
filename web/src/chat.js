@@ -4,6 +4,7 @@
 // Va por la sala (room.js) y no pasa por el juego: C [número, texto] · c <número> = me llegó. Lo que no llegó a mandarse (se cortó
 // la conexión, o el otro todavía no entró) sale solo cuando vuelve la conexión, y si llega repetido se descarta por el número.
 import { onlineKey } from "./online.js";
+import { outline } from "./me.js";
 
 const $ = (id) => document.getElementById(id);
 const STORE = onlineKey("chat");
@@ -15,6 +16,7 @@ const clean = (t) => String(t).replace(/\p{Cc}+/gu, " ").trim().slice(0, MAX);
 let list = []; // { id, me, who, text, at, ok }
 let unread = 0;
 let link = { inRoom: false, connected: false };
+let colorOf = () => ""; // el del contorno del nombre del otro
 
 function restore() {
   try {
@@ -44,6 +46,14 @@ function when(at) {
   return d.toDateString() === new Date().toDateString() ? time : `${d.getDate()}/${d.getMonth() + 1} ${time}`;
 }
 
+// El nombre del otro, como se lo ve en el juego
+function signed(who, after) {
+  const name = document.createElement("b");
+  name.textContent = who;
+  outline(name, colorOf());
+  return [name, after];
+}
+
 function draw() {
   const isOpen = !$("chatpanel").hidden;
   if (isOpen) unread = 0;
@@ -58,7 +68,7 @@ function draw() {
       const text = document.createElement("span");
       text.textContent = m.text;
       const small = document.createElement("small");
-      small.textContent = m.me ? `${when(m.at)} ${m.ok ? "✓" : "⏳"}` : `${m.who} · ${when(m.at)}`;
+      small.append(...(m.me ? [`${when(m.at)} ${m.ok ? "✓" : "⏳"}`] : signed(m.who, ` · ${when(m.at)}`)));
       row.append(text, small);
       return row;
     }),
@@ -71,9 +81,7 @@ function draw() {
 // Sobre el juego, unos segundos (más, si es largo). Con la página tapada espera a que se la vuelva a ver.
 function pop({ who, text }) {
   const box = document.createElement("div");
-  const name = document.createElement("b");
-  name.textContent = who + ": ";
-  box.append(name, text);
+  box.append(...signed(who, ": " + text));
   const pops = $("chatpops");
   pops.append(box);
   while (pops.childElementCount > POPS) pops.firstElementChild.remove();
@@ -87,8 +95,9 @@ function pop({ who, text }) {
   go();
 }
 
-/** `wire(tipo, texto)` manda por la sala; `who()`: cómo se llama el otro */
-export function setupChat({ wire, who, log }) {
+/** `wire(tipo, texto)` manda por la sala; `who()` y `color()`: cómo se llama el otro, y el color de su nombre */
+export function setupChat({ wire, who, color, log }) {
+  colorOf = color;
   restore();
   const panel = $("chatpanel");
   const input = $("chattext");

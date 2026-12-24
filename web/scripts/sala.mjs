@@ -236,11 +236,24 @@ const controls = (title, browser, options) =>
       await page.click("#ctrlhide");
       await again();
       check("volver a mostrarlos", /Esconder/.test(await page.textContent("#ctrlhide")));
+      await page.click("#ctrlback");
+
+      const me = async () => {
+        await page.click("#emubtn");
+        await page.click("#emume");
+      };
+      await me();
+      await page.click('#mecolors [title="Celeste"]');
+      check("el color del nombre se ve en la muestra", /28, 158, 232/.test(await page.evaluate(() => getComputedStyle(document.getElementById("mename")).textShadow)));
+      await page.reload();
+      await page.waitForSelector("#emubtn");
+      await me();
+      check("el color del nombre queda guardado", (await page.getAttribute('#mecolors [aria-pressed="true"]', "title")) === "Celeste");
     } catch (e) {
       wrong.push(String(e.message || e).split("\n")[0]);
     }
     await context.close();
-    report(wrong.length ? "❌" : "✅", `«Controles» en ${title}: ${wrong.length ? wrong.join(" · ") : "teclas, mando, tamaños y esconder los botones"}`);
+    report(wrong.length ? "❌" : "✅", `«Controles» en ${title}: ${wrong.length ? wrong.join(" · ") : "teclas, mando, tamaños, esconder los botones y color del nombre"}`);
   });
 
 // `query`: para los dos, o [el que crea, el que entra]

@@ -112,7 +112,7 @@ $("emumenu").addEventListener("click", (e) => e.target === $("emumenu") && close
 // «🎮 Controles». El teclado y el mando andan siempre, estén escondidos o no los botones de la pantalla.
 setupControls();
 let presser = null; // el que aprieta los botones del juego, cuando ya empezó
-const busy = () => ["overlay", "emumenu", "ctrlpanel", "roompanel", "chatpanel", "log"].some((id) => !$(id).hidden);
+const busy = () => ["overlay", "emumenu", "mepanel", "ctrlpanel", "roompanel", "chatpanel", "log"].some((id) => !$(id).hidden);
 setupGamepad({
   actionOf: (s) => actionOf("pad", s),
   taken: (s) => taken("pad", s),

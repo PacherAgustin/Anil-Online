@@ -5,6 +5,7 @@ import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM
 import { stayAwake } from "./stay-awake.js";
 import { setupChat } from "./chat.js";
 import { tone } from "./tone.js";
+import { setupMe, myColor } from "./me.js";
 
 const $ = (id) => document.getElementById(id);
 const log = (t) => console.log("[online] " + t);
@@ -45,7 +46,7 @@ let mailbox = null;
 let room = null;
 let chat = null;
 let last = { role: null, connected: false };
-const NOBODY = { name: "", proto: "", version: "", map: "", badges: 0, playing: false };
+const NOBODY = { name: "", proto: "", version: "", map: "", badges: 0, playing: false, color: "" };
 let friend = NOBODY;
 let mine = NOBODY; // lo que dice nuestro juego en su saludo
 let engineOn = false; // al juego ya se le avisó que hay conexión
@@ -92,6 +93,7 @@ export function onlineLine(kind, text, getMemory) {
     log(`buzón del motor listo (${size / 1024} KB)`);
     mailbox.send("L\tE\t" + performance.now());
     if (screenRate) mailbox.send("L\tH\t" + screenRate);
+    tellColor();
     tellGame();
   } catch (e) {
     log("⚠️ no se pudo usar el buzón del motor: " + e.message);
@@ -117,6 +119,8 @@ export function tellScreen(rate) {
   mailbox?.send("L\tH\t" + rate);
 }
 
+const tellColor = () => mailbox?.send("L\tN\t" + myColor());
+
 function tellGame() {
   if (!mailbox || engineOn === last.connected) return;
   engineOn = last.connected;
@@ -124,11 +128,13 @@ function tellGame() {
   mailbox.send("L\tC\t" + (engineOn ? 1 : 0));
 }
 
-// Saludo del juego (online.rb): H <protocolo> <versión del juego> <nombre> <es respuesta> <id> <medallas, un bit cada una>
+// Saludo del juego (online.rb): H <protocolo> <versión del juego> <nombre> <es respuesta> <id> <medallas, un bit cada una> <clase>
+// <color del nombre>
 function hello(who, f) {
   let badges = 0;
   for (let b = Number(f[6]) & 0xff; b; b &= b - 1) badges++;
-  return { ...who, proto: f[1] || "", version: (f[2] || "").slice(0, 20), name: (f[3] || "").slice(0, 16), playing: !!Number(f[5]), badges };
+  const color = /^[\da-f]{6}$/.test(f[8]) ? f[8] : "";
+  return { ...who, proto: f[1] || "", version: (f[2] || "").slice(0, 20), name: (f[3] || "").slice(0, 16), playing: !!Number(f[5]), badges, color };
 }
 
 function fromFriend(line) {
@@ -208,7 +214,8 @@ function onState(s) {
 export const openChat = () => chat.open();
 
 export function setupOnline(params) {
-  chat = setupChat({ wire: (kind, text) => room.sendChat(kind, text), who: () => friend.name || "Tu amigo", log });
+  chat = setupChat({ wire: (kind, text) => room.sendChat(kind, text), who: () => friend.name || "Tu amigo", color: () => friend.color, log });
+  setupMe({ tell: tellColor, name: () => mine.name });
   // Solo para las pruebas: servidor de encuentro (?salas=9000) y puente (?puente=9001,9002) en esta misma máquina, y una
   // red que no deja conectar directo (?directo=0)
   const local = (k) => (["localhost", "127.0.0.1"].includes(location.hostname) ? params.get(k) : null);

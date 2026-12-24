@@ -54,7 +54,8 @@
 >      `anil-web-ajustes.txt`; la página le dice al juego los refrescos con `L\tH\t<hz>`). De fábrica quedan los de siempre, 60.
 >      La velocidad del juego no cambia y la partida no se entera. A menos FPS que la pantalla, los cuadros repetidos no se
 >      vuelven a dibujar (OPTIMIZACIONES.md, E29).
->   2. **Contorno de color en los nombres** de los jugadores, a elegir en «Emulador».
+>   2. **Contorno de color en los nombres** de los jugadores (`me.js`): «Emulador → 🎨 Mi personaje». Cada uno elige el suyo entre 12
+>      y el otro lo ve arriba del personaje y en el chat. Va en el saludo (`H`), en un campo más: el protocolo sigue siendo 5.
 >   3. **Reglas iguales para los dos** («las que elegimos en la pc»): si las elige uno, al otro también «le sale el libro de reglas».
 >   4. **Bonus por estar juntos**: «un poquitito más de probabilidad de que salgan shinies».
 >   5. **Gestos**: emojis dibujados desde cero, como Pokémon en pixel art (risa, enojo, llanto, serio…), arriba del personaje.

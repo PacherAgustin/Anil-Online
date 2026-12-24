@@ -15,8 +15,9 @@
 #   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición) y "»w …"
 #     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando).
 # Mensajes entre jugadores (campos separados por tabulador):
-#   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador>
-#     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida)
+#   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador> <color>
+#     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida; color: el del
+#     contorno de su nombre, RRGGBB, o nada)
 #   P <mapa> <x> <y> <dirección> <gráfico> <tono> <ms por cuadro> <oculto> <actividad>
 #     <mapa> <x> <y> <dirección> <gráfico> <tono>                       lo mismo del Pokémon que sigue (o nada)
 #     <escalera>;<salto>;<montura>;<escalera>;<salto>                   cómo se los dibuja (o nada): ver AnilOnline#look
@@ -105,6 +106,9 @@ module AnilOnline
       when "E" then out("e", a[0])
       when "W" then Watch.clicked
       when "H" then AnilWeb.screen_hz = a[0].to_i
+      when "N"
+        @color = a[0].to_s
+        introduce if @on
       when "C"
         @on = a[0] == "1"
         @session += 1
@@ -120,7 +124,8 @@ module AnilOnline
       when "H"
         ver = a[1].to_s[0, 20]
         type = a[6].to_s =~ /\A\w{1,60}\z/ && GameData::TrainerType.exists?(a[6].to_sym) ? a[6].to_sym : nil
-        @friend = { name: a[2].to_s.delete("\\\\<>")[0, 16], version: ver, proto: a[0].to_i, id: a[4].to_i, badges: a[5] ? a[5].to_i & 0xFF : nil, type: type }
+        @friend = { name: a[2].to_s.delete("\\\\<>")[0, 16], version: ver, proto: a[0].to_i, id: a[4].to_i, badges: a[5] ? a[5].to_i & 0xFF : nil, type: type,
+                    color: a[7].to_s[/\A\h{6}\z/] }
         log("el otro jugador es «#{@friend[:name]}» (juego #{ver}, protocolo #{a[0]}, medallas #{@friend[:badges].to_i.digits(2).sum})")
         log("⚠️ versiones distintas de la página: acá protocolo #{PROTO}, allá #{a[0]}") if @friend[:proto] != PROTO
         log("⚠️ versiones distintas: acá #{game_version}, allá #{ver}") if ver != game_version && !ver.empty? && !game_version.empty?
@@ -162,9 +167,9 @@ module AnilOnline
       !$game_system.menu_disabled && $game_map.map_id != $data_system.start_map_id
     end
 
-    # Quién soy: nombre, id y medallas (sin una partida abierta: nadie)
+    # Quién soy: nombre, id, medallas (sin una partida abierta: nadie) y color de mi nombre (elegido en la página)
     def me
-      in_game? ? [$player.name.to_s, $player.id, Gyms.mask, $player.trainer_type] : ["", 0, 0, ""]
+      (in_game? ? [$player.name.to_s, $player.id, Gyms.mask, $player.trainer_type] : ["", 0, 0, ""]) << @color.to_s
     end
 
     # Si algo cambió desde el último saludo, se saluda ya (el otro contesta con lo que le haya quedado pendiente)
@@ -758,7 +763,9 @@ module AnilOnline
 
   class FigureSprite
     LABEL_W = 160
-    LABEL_H = 22
+    LABEL_H = 26
+    # Contornos del nombre: hasta dónde llega cada uno
+    EDGES = (0..3).map { |r| (-r..r).flat_map { |x| [[x, r - x.abs], [x, x.abs - r]] }.uniq }.freeze
     ACTIVITY = { MENU => " (menú)", BATTLE => " (combate)", TRADING => " (intercambio)", WATCHING => " (mirando)" }
     MOUNTS = { 1 => "base_surf", 2 => "base_dive" }
 
@@ -896,18 +903,23 @@ module AnilOnline
 
     def update_label
       @label.x = @sprite.x
-      @label.y = @sprite.y - @ch * @sprite.zoom_y + 4
-      text = ((AnilOnline.friend || {})[:name].to_s + ACTIVITY[@fig.activity].to_s).strip
+      @label.y = @sprite.y - @ch * @sprite.zoom_y + 6
+      friend = AnilOnline.friend || {}
+      text = (friend[:name].to_s + ACTIVITY[@fig.activity].to_s).strip
       return if text == @text
       @text = text
       b = @label.bitmap
       b.clear
       return if text.empty?
       AnilOnline.small_font(b, 20)
-      b.font.color = Color.new(20, 24, 48)
-      [[-1, 0], [1, 0], [0, -1], [0, 1]].each { |dx, dy| b.draw_text(dx, dy, LABEL_W, LABEL_H, text, 1) }
-      b.font.color = Color.new(255, 255, 255)
-      b.draw_text(0, 0, LABEL_W, LABEL_H, text, 1)
+      dark = Color.new(20, 24, 48)
+      mine = Color.new(*friend[:color].scan(/../).map(&:hex)) if friend[:color]
+      # (el color que eligió, y por fuera uno oscuro para que se lea sobre cualquier fondo)
+      edges = mine ? [[3, dark], [2, mine], [1, mine]] : [[1, dark]]
+      (edges << [0, Color.new(255, 255, 255)]).each do |r, color|
+        b.font.color = color
+        EDGES[r].each { |dx, dy| b.draw_text(dx, dy, LABEL_W, LABEL_H, text, 1) }
+      end
     end
   end
 end

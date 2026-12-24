@@ -59,11 +59,23 @@
       <div class="emubox" role="dialog" aria-label="Emulador">
         <div class="emutitle">Emulador</div>
         <button id="emuroom" type="button">👥 Jugar de a dos</button>
+        <button id="emume" type="button">🎨 Mi personaje</button>
         <button id="emuctrl" type="button">🎮 Controles</button>
         <button id="emulog" type="button">📋 Log</button>
         <pre id="emuversion">Versión: cargando…</pre>
         <button id="emuhome" type="button">🏠 Ir al menú principal</button>
         <button id="emuclose" type="button">Cerrar</button>
+      </div>
+    </div>
+
+    <!-- «Mi personaje» (me.js), pedido del usuario: el color del contorno de su nombre -->
+    <div id="mepanel" hidden>
+      <div class="emubox" role="dialog" aria-label="Mi personaje">
+        <div class="emutitle">🎨 Mi personaje</div>
+        <div class="muted">El color de tu nombre, como lo ve tu amigo:</div>
+        <div id="mename"></div>
+        <div id="mecolors"></div>
+        <button id="meclose" type="button">Cerrar</button>
       </div>
     </div>
 
