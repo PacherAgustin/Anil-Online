@@ -45,8 +45,9 @@
 > run 51325223452), que **la partida no pueda quedar cortada** (abajo), el **tercer servidor del puente**, que además vuelve a
 > entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730), y la **décima tanda** (combates amistosos, chat,
 > «Controles», dinero, y pelear juntos en modo aleatorio; `cee468b`, run 51401444585), y enseguida el arreglo de pelear juntos
-> en nuzlocke (`zz-anil-web.rb` v15; `0ccd6af`, run 51410171905). **Falta que prueben la décima tanda el usuario y su
-> amigo**: los dos tienen que recargar la página (protocolo 4).
+> en nuzlocke (`zz-anil-web.rb` v15; `0ccd6af`, run 51410171905), y la **undécima tanda** (regalos, el amigo en el mapa y
+> mirar combates en vivo; `f4c60f0`, run 51466999685). **Falta que prueben la décima y la undécima el usuario y su amigo**:
+> los dos tienen que recargar la página (protocolo 5).
 > - **Primera partida de los dos** (23-dic-2026, `61f7660`, iPhone + PC con mando, 32 minutos, con el log de cada uno): conexión
 >   directa sin un solo corte, 10–65 ms, sin errores ni trabas. Los dos juegan en **modo aleatorio**, y ahí los combates
 >   juntos estaban apagados. Después de jugar pidieron la **décima tanda** (abajo): combates amistosos, chat, «Controles» y más
