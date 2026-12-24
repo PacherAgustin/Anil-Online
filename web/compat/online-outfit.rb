@@ -248,10 +248,11 @@ module AnilOnline
       end
 
       # Un dibujo más ancho o más angosto: se repite o se saca una columna de cada lado, la que menos cambia respecto de la de al lado
+      # (las dos del medio no: sería borrar una nariz o un pico)
       def widen(lines, extra)
         return lines if extra == 0
         last = 2 * MIDDLE - 1
-        a = (MIDDLE - 6...MIDDLE).min_by { |x| lines.sum { |l| (l[x] == l[x + 1] ? 0 : 1) + (l[last - x] == l[last - x - 1] ? 0 : 1) } }
+        a = (MIDDLE - 6..MIDDLE - 2).min_by { |x| lines.sum { |l| (l[x] == l[x + 1] ? 0 : 1) + (l[last - x] == l[last - x - 1] ? 0 : 1) } }
         lines.map { |l| l[0...a] + [l[a]] * (extra + 1) + l[a + 1...last - a] + [l[last - a]] * (extra + 1) + l[last - a + 1..] }
       end
 
