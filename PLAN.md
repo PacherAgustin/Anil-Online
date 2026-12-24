@@ -71,12 +71,20 @@
 >      iniciar batalla con ese pokemon». Cada juego hace aparecer los suyos y a los que quedan cerca del otro se los cuenta: el
 >      mismo Pokémon entero (shiny, ataques…) en la misma casilla. De cada uno es dueño un solo juego, que lo mueve; el otro tiene
 >      un reflejo que copia los pasos. Pelea el dueño: para pelear un reflejo se lo pide, y de los dos lo consigue uno solo. Si el
->      dueño está en un combate, en el menú o lejos, se lo pasa al otro. Mensaje `V`. Probado con un robot en cada juego y 150 ms
->      de demora: nunca pelearon los dos con el mismo.
->   6. **Bonus por estar juntos**: «un poquitito más de probabilidad de que salgan shinies».
->   7. **Gestos**: emojis dibujados desde cero, como Pokémon en pixel art (risa, enojo, llanto, serio…), arriba del personaje.
->   8. **Reacciones en vivo** de quien mira un combate, «que no sean molestas para el que está en batalla concentrado».
->   9. **Avisos del otro** (medalla, shiny, captura, muerte).
+>      dueño está en un combate, en el menú o lejos, se lo pasa al otro. Mensaje `V`. Probado con un robot en cada juego, 130 ms
+>      de demora y 11 cortes de conexión en 9 minutos: de 344 combates, ninguno fue de los dos con el mismo.
+>   6. **Bonus por estar juntos**: «un poquitito más de probabilidad de que salgan shinies». Conectados y en el mismo mapa, 1,5 veces
+>      más (`LUCK` en `online-wild.rb`: de 1 en 1000 a 1 en 667), se vean o no los salvajes en el mapa. La página muestra un ✨
+>      al lado de los ms.
+>   7. **Gestos**: «emojis desde cero con la temática de pokemon como: risa, enojar, llorar, serio (😐), etc. hazlos como pokemones
+>      pixelarts». Son 18 caras dibujadas a mano en texto (`art-emotes.txt`; las leen `online-art.rb` en el juego y `art.js` en la
+>      página). Salen 3 s arriba del personaje en los dos juegos (`online-emotes.rb`). Se eligen con el botón de la cara al lado
+>      del chat, la tecla G o View/Select del mando (`emotes.js`). Mensaje `E`.
+>   8. **Reacciones en vivo**, «que no sean molestas para el que está en batalla concentrado»: son los mismos gestos. A quien está en
+>      un combate, en el menú o en otro mapa le salen chiquitos en una esquina de la página, sin sonido y sin tapar el combate.
+>   9. **Avisos del otro** (`online-news.rb`, mensaje `N`), con el mismo cartelito que el chat: primera elección, evolución, shiny que
+>      aparece o que atrapa, captura de un legendario o pseudolegendario, muerte en nuzlocke, derrota, medalla y Liga. No quedan
+>      en el historial.
 >   10. **Disfraces**: «gorros de pokemones, gorros de colores, ropas de colores»; no de entrenadores.
 >   11. **Efectos épicos al caminar**, «ganables solo cuando derrotamos a un entrenador, a cada uno de los jugadores le tiene que
 >       salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)».

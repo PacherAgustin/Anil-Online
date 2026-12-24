@@ -6,6 +6,7 @@ import { stayAwake } from "./stay-awake.js";
 import { setupChat } from "./chat.js";
 import { tone } from "./tone.js";
 import { setupMe, myColor } from "./me.js";
+import { setupEmotes } from "./emotes.js";
 
 const $ = (id) => document.getElementById(id);
 const log = (t) => console.log("[online] " + t);
@@ -45,11 +46,13 @@ function whoAmI() {
 let mailbox = null;
 let room = null;
 let chat = null;
+let emotes = null;
 let last = { role: null, connected: false };
 const NOBODY = { name: "", proto: "", version: "", map: "", badges: 0, playing: false, color: "" };
 let friend = NOBODY;
 let mine = NOBODY; // lo que dice nuestro juego en su saludo
 let engineOn = false; // al juego ya se le avisó que hay conexión
+let together = false; // los dos en el mismo mapa (los shiny salen un poquito más seguido)
 
 // Para la prueba automática: manda `n` mediciones seguidas (con el juego andando) y devuelve las demoras en ms.
 // Con `on`, el juego se comporta como conectado (mira el buzón en cada cuadro) aunque no haya nadie.
@@ -70,7 +73,7 @@ window.__onlineMeasure = async (on, n = 20, every = 150, wait = 5000) => {
 };
 
 // "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»w …": qué hacer con el botón 👁. "»a …": aviso de
-// algo que hizo el otro. "»n …": dónde está el buzón.
+// algo que hizo el otro. "»j …": ¿están en el mismo mapa? "»r …": un gesto que no se puede ver en el mapa. "»n …": dónde está el buzón.
 export function onlineLine(kind, text, getMemory) {
   if (kind === "o") {
     if (text.startsWith("H\t")) {
@@ -88,6 +91,8 @@ export function onlineLine(kind, text, getMemory) {
   }
   if (kind === "w") return watchable(Number(text));
   if (kind === "a") return chat.news(text);
+  if (kind === "r") return emotes.corner(text[0] === "1", text.slice(2));
+  if (kind === "j") return (together = text === "1"), render();
   const [addr, size] = text.split(" ").map(Number);
   try {
     mailbox = new Mailbox(getMemory(), addr, size);
@@ -140,6 +145,7 @@ function hello(who, f) {
 
 function fromFriend(line) {
   const f = line.split("\t");
+  if (f[0] === "E" && (document.hidden || !mailbox)) return emotes.corner(false, f[1]);
   if (f[0] === "H") friend = hello(friend, f);
   if (f[0] === "M") friend = { ...friend, map: (f[1] || "").slice(0, 40) };
   if (f[0] === "D" && f[1] === "ask") called();
@@ -177,7 +183,7 @@ function render() {
   $("roomstate").textContent = connected ? `✅ Conectado con ${who}${where}${ping != null ? `\nDemora: ${ping} ms${bridged ? " (a través de un servidor: no se pudo directo)" : ""}` : ""}${mailbox ? "" : "\nFalta empezar el juego acá."}${badges}${mismatch()}` : message || "";
   const chip = $("roomchip");
   chip.hidden = !role;
-  chip.textContent = !connected ? "👥 …" : calling ? `⚔️ ¡${friend.name || "Tu amigo"} te espera!` : `👥 ${ping ?? "…"} ms`;
+  chip.textContent = !connected ? "👥 …" : calling ? `⚔️ ¡${friend.name || "Tu amigo"} te espera!` : `👥${together ? "✨" : ""} ${ping ?? "…"} ms`;
   chip.classList.toggle("calling", !!connected && !!calling);
   // Los mismos colores que los FPS (pedido del usuario); sin conexión todavía, amarillo
   chip.style.color = tone(!connected ? 0.4 : (BAD_MS - (ping ?? GOOD_MS)) / (BAD_MS - GOOD_MS));
@@ -207,16 +213,28 @@ function onState(s) {
   if (was.connected && !s.connected) friend = { ...friend, map: "" };
   if (!s.role) friend = NOBODY;
   if (!was.role !== !s.role) stayAwake(!!s.role);
-  if (was.connected !== s.connected) tellGame();
+  if (was.connected !== s.connected) {
+    tellGame();
+    emotes.ready(s.connected);
+  }
   if (was.role !== s.role || was.connected !== s.connected) chat.state({ inRoom: !!s.role, connected: s.connected });
   render();
 }
 
 export const openChat = () => chat.open();
+export const openEmotes = () => emotes.open();
+export const useEmotes = (action) => emotes.use(action);
 
 export function setupOnline(params) {
   chat = setupChat({ wire: (kind, text) => room.sendChat(kind, text), who: () => friend.name || "Tu amigo", color: () => friend.color, log });
   setupMe({ tell: tellColor, name: () => mine.name });
+  emotes = setupEmotes({
+    send(name) {
+      room.sendLine("E\t" + name);
+      mailbox ? mailbox.send("L\tG\t" + name) : emotes.corner(true, name);
+    },
+    who: (me) => (me ? [mine.name || "Vos", myColor()] : [friend.name || "Tu amigo", friend.color]),
+  });
   // Solo para las pruebas: servidor de encuentro (?salas=9000) y puente (?puente=9001,9002) en esta misma máquina, y una
   // red que no deja conectar directo (?directo=0)
   const local = (k) => (["localhost", "127.0.0.1"].includes(location.hostname) ? params.get(k) : null);

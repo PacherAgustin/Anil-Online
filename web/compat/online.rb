@@ -13,8 +13,8 @@
 #     "\n" si no hay nada nuevo. "L\t…" las escribe la página de este teléfono; "R\t…" vienen del otro jugador (no
 #     son de confianza: se revisa cada dato antes de usarlo).
 #   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición), "»w …"
-#     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando) y "»a …" (aviso del otro: la página lo
-#     muestra un rato sobre el juego, con su nombre adelante).
+#     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando), "»a …" (aviso del otro: la página lo
+#     muestra un rato sobre el juego, con su nombre adelante) "»j …" (1: los dos en el mismo mapa) y "»r …" (un gesto).
 # Mensajes entre jugadores (campos separados por tabulador):
 #   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador> <color>
 #     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida; color: el del
@@ -29,6 +29,8 @@
 #   D …                                                                 combate juntos (online-duo.rb) o amistoso (online-duel.rb)
 #   W …                                                                 mirar el combate del otro (online-watch.rb)
 #   V …                                                                 los salvajes que se ven en el mapa (online-wild.rb)
+#   E <cara>                                                            un gesto (online-emotes.rb)
+#   N …                                                                 algo que le pasó al otro (online-news.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
   PROTO = 5 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
@@ -115,6 +117,7 @@ module AnilOnline
       case kind
       when "E" then out("e", a[0])
       when "W" then Watch.clicked
+      when "G" then Emotes.show(:me, a[0])
       when "H" then AnilWeb.screen_hz = a[0].to_i
       when "N"
         @color = a[0].to_s
@@ -133,6 +136,7 @@ module AnilOnline
       case kind
       when "H"
         ver = a[1].to_s[0, 20]
+        was = @friend
         type = a[6].to_s =~ /\A\w{1,60}\z/ && GameData::TrainerType.exists?(a[6].to_sym) ? a[6].to_sym : nil
         @friend = { name: a[2].to_s.delete("\\\\<>")[0, 16], version: ver, proto: a[0].to_i, id: a[4].to_i, badges: a[5] ? a[5].to_i & 0xFF : nil, type: type,
                     color: a[7].to_s[/\A\h{6}\z/] }
@@ -146,11 +150,14 @@ module AnilOnline
         Duo.greeted
         Watch.greeted
         Gyms.remember if in_game?
+        News.badges(was)
       when "B" then Rules.receive(a)
       when "T" then Trade.receive(a)
       when "G" then Gift.receive(a)
       when "D" then Duo.receive(a)
       when "W" then Watch.receive(a)
+      when "E" then Emotes.show(:player, a[0])
+      when "N" then News.receive(a)
       when "V" then Wild.receive(a)
       when "P"
         look = a.size == 10 || a.size == 16 ? a.pop.split(";") : []
@@ -167,6 +174,7 @@ module AnilOnline
       Watch.forget
       Rules.forget
       Wild.forget
+      Emotes.dispose
       dispose_sprites
     end
 
@@ -354,7 +362,9 @@ module AnilOnline
       when BATTLE then return Watch.offer
       when BUSY, TRADING, WATCHING then return say("#{name} no puede atenderte ahora.")
       end
-      case pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Regalar algo", "Combate amistoso", "Nada"], 4)
+      what = pbMessage("¿Qué quieres hacer con #{name}?", ["Intercambiar Pokémon", "Regalar algo", "Combate amistoso", "Nada"], 4)
+      return say("Se cortó la conexión con #{name}.") if what != 3 && !friend
+      case what
       when 0 then Trade.invite
       when 1 then Gift.offer
       when 2 then Duel.invite
@@ -430,6 +440,7 @@ module AnilOnline
       return if activity != FREE || $game_player.moving?
       Gyms.on_map
       Rules.on_map
+      News.on_map
       Trade.on_map
       Gift.on_map
       Duel.on_map
@@ -502,6 +513,11 @@ module AnilOnline
       f.color = Color.new(255, 255, 255)
     end
 
+    # Dónde termina, arriba, lo que se dibuja del otro jugador (nada: no se lo ve)
+    def figure_top
+      @sprites[:player]&.top
+    end
+
     def dispose_sprites
       @sprites.each_value(&:dispose)
       @sprites.clear
@@ -518,9 +534,11 @@ module AnilOnline
         AnilOnline::Wild.frame if $scene.equal?(self)
         r = __send__(orig, *args, &blk)
         AnilOnline.draw
+        AnilOnline::Emotes.draw if AnilOnline.connected?
         r
       end
       AnilWeb.wrap(Scene_Map, :disposeSpritesets, "online") do |orig, args, blk|
+        AnilOnline::Emotes.dispose
         AnilOnline.dispose_sprites
         __send__(orig, *args, &blk)
       end
@@ -546,6 +564,7 @@ module AnilOnline
       Duel.install
       Watch.install
       Wild.install
+      News.install
       log("listo para mostrar al otro jugador (juego #{game_version})")
     end
   end
@@ -804,6 +823,10 @@ module AnilOnline
 
     def relabel
       @text = nil
+    end
+
+    def top
+      [@sprite.x, @label.y - LABEL_H + 4] if @sprite.visible
     end
 
     def dispose

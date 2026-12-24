@@ -6,6 +6,7 @@
 # mueve; el otro tiene su reflejo, quieto, que repite lo que le cuentan. Pelea el dueño: para darle batalla a un reflejo se
 # lo pide (de los dos lo consigue uno solo) y al otro jugador ese Pokémon se le va del mapa.
 # Si el dueño no puede moverlo (está en un combate, en el menú, o le quedó fuera de la pantalla) se lo pasa al otro.
+# Y con los dos en el mismo mapa, los shiny salen un poquito más seguido (también sin «Ver salvajes»): `luck`.
 # Mensajes: V <tipo> …
 #   here <mapa> <marca> <1: tengo «Ver salvajes» en Sí>
 #                            estoy en ese mapa viendo salvajes (0: no). Vale también para empezar de nuevo: contame los tuyos
@@ -30,6 +31,7 @@ module AnilOnline
     KEEP = 100 # los últimos que ya no están
     LOOKS = ["", "Teleport", "Teleport2"].freeze # los dibujos de los que se teletransportan (Abra…); 0: el suyo
     JUMP = 4
+    LUCK = 1.5 # juntos, los shiny salen tantas veces más seguido
 
     # ev: su evento en mi mapa (nada: falta crearlo) · mine: lo muevo yo · told: el otro lo tiene · seen: lo último que se le
     # contó · steps: lo que falta copiar · since: cuándo apareció · data: para crearlo
@@ -63,7 +65,10 @@ module AnilOnline
 
       # Cada tantos cuadros, en cualquier pantalla del juego
       def tick
-        return unless @ready && AnilOnline.friend && AnilOnline.in_game? && AnilOnline.compatible?
+        return unless AnilOnline.friend && AnilOnline.in_game?
+        fig = AnilOnline.figures[:player]
+        luck(fig && fig.map_id == $game_map.map_id)
+        return unless @ready && AnilOnline.compatible?
         map = seeing? ? $game_map : nil
         start_over(map) unless @said == AnilOnline.session && @map.equal?(map)
         look if @map
@@ -93,8 +98,21 @@ module AnilOnline
         $game_variables[55] >= 5
       end
 
+      # El juego sortea cada shiny con 1 entre SHINYPROBABILITY (1000; menos con la cadena de capturas o el amuleto iris): juntos,
+      # ese número es más chico. La página lo muestra con un ✨ al lado de los ms.
+      def luck(on)
+        on = on ? true : false
+        return if on == (@lucky || false) || !defined?(SHINYPROBABILITY)
+        @lucky = on
+        @odds ||= SHINYPROBABILITY
+        Object.send(:remove_const, :SHINYPROBABILITY)
+        Object.const_set(:SHINYPROBABILITY, on ? (@odds / LUCK).round : @odds)
+        AnilOnline.out("j", on ? 1 : 0)
+      end
+
       # Se cortó la conexión: los reflejos quedan como cualquier otro
       def forget
+        luck(false)
         adopt
         @list.clear
         @map = @said = @there = nil
@@ -166,10 +184,10 @@ module AnilOnline
         tell("at", moved.join(";")) if moved.any?
       end
 
-      # ¿Apareció un salvaje, o venía con el mapa? (false: el que estoy peleando)
+      # ¿Apareció un salvaje, o venía con el mapa? (false: el que estoy peleando; :fight o :gone: se lo llevó el otro)
       def meet(ev, now)
         id = ev.instance_variable_get(:@anil_wild)
-        return if id == false || !ev.pokemon || (id && (w = @list[id]) && w.ev.equal?(ev))
+        return if id == false || id.is_a?(Symbol) || !ev.pokemon || (id && (w = @list[id]) && w.ev.equal?(ev))
         if !id || w || @gone.include?(id)
           id = "#{@tag.to_s(36)}#{(@count += 1).to_s(36)}"
           ev.instance_variable_set(:@anil_wild, id)
@@ -223,20 +241,24 @@ module AnilOnline
       def claim(pk)
         ev = $game_map.events.each_value.find { |e| e.is_a?(Game_PokeEvent) && e.pokemon.equal?(pk) }
         return true unless ev
-        ok = true
-        if (id = ev.instance_variable_get(:@anil_wild)) # (sin id: recién apareció, el otro no lo conoce)
+        id = ev.instance_variable_get(:@anil_wild) # (sin id: recién apareció, el otro no lo conoce)
+        lost = id if id.is_a?(Symbol) # (se lo llevó justo cuando yo lo tocaba)
+        if id.is_a?(String)
           w = @list[id]
-          ok = w.nil? || w.mine || ask(w)
+          lost = ask(w) if w && !w.mine
           @list.delete(id)
-          vanished(id, true) if ok
+          vanished(id, true) unless lost
         end
         ev.instance_variable_set(:@anil_wild, false)
-        ok
+        return true unless lost
+        AnilOnline.say(lost == :fight ? "¡#{AnilOnline.friend_name} se te adelantó! Ya está luchando contra ese Pokémon." : "¡El Pokémon salvaje se fue!")
+        false
       rescue StandardError => e
         AnilOnline.report("salvaje", e)
         true
       end
 
+      # Se lo pido al dueño. Devuelve por qué no se puede, o nada.
       def ask(w)
         @ask = [w.id, nil]
         tell("take", w.id)
@@ -247,9 +269,7 @@ module AnilOnline
           pbUpdateSceneMap
         end
         AnilOnline.log("salvaje: lo pedí (#{@ask[1] || "sin respuesta"}, #{((AnilWeb.wall - t) * 1000).round} ms)")
-        return true unless (r = @ask[1]) && r != :yes
-        AnilOnline.say(r == :fight ? "¡#{AnilOnline.friend_name} se te adelantó! Ya está luchando contra ese Pokémon." : "¡El Pokémon salvaje se fue!")
-        false
+        @ask[1] == :yes ? nil : @ask[1]
       ensure
         @ask = nil
       end
@@ -277,12 +297,14 @@ module AnilOnline
         w = @list[id]
         case kind
         when "new" then known(id, w, rest)
-        when "far" then remove(w, false) if w && !w.mine
+        when "far" then remove(w) if w && !w.mine
         when "out" then gone(id, w, rest[0] == "1")
         when "take" # (si ya no era mío, es que le está llegando mi «mine»)
-          w ? w.mine && hand_over(w) : tell("no", id, @fight == id ? 1 : 0)
+          got = @ask == [id, :yes] # (me lo acaba de dar, y ya empiezo a pelearlo)
+          w && !got ? w.mine && hand_over(w) : tell("no", id, got || @fight == id ? 1 : 0)
         when "mine"
-          return unless w && !w.mine
+          return (tell("out", id, 0) if @map && @there == @map.map_id) unless w
+          return if w.mine
           own(w)
           w.told = true
           @ask[1] ||= :yes if @ask && @ask[0] == id
@@ -340,20 +362,21 @@ module AnilOnline
 
       def gone(id, w, fight)
         bury(id)
-        @ask[1] ||= fight ? :fight : :gone if @ask && @ask[0] == id
-        remove(w, true) if w
+        why = fight ? :fight : :gone
+        @ask[1] ||= why if @ask && @ask[0] == id
+        remove(w, why) if w
       end
 
-      # (el que ya empezó su evento se borra solo, cuando termina)
-      def remove(w, smoke)
+      # (si ya empezó su evento, queda anotado: `claim` no lo deja pelear, y al terminar se borra solo)
+      def remove(w, why = nil)
         @list.delete(w.id)
         ev = w.ev
         return if !ev || !@map.events[ev.id].equal?(ev)
         if ev.starting || (@ask && @ask[0] == w.id) || (pbMapInterpreterRunning? && ev.lock?)
-          return ev.instance_variable_set(:@anil_wild, false)
+          return ev.instance_variable_set(:@anil_wild, why || :gone)
         end
         return @map.events.delete(ev.id) unless drawn?
-        smoke ? ev.removeThisEventfromMap : @map.removeThisEventfromMap(ev.id)
+        why ? ev.removeThisEventfromMap : @map.removeThisEventfromMap(ev.id)
       end
 
       # ¿El mapa está dibujado? (en un combate, el juego borra sus dibujos)

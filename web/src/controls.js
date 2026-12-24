@@ -25,6 +25,7 @@ const ACTIONS = {
   w: ["Tecla W: repelente", "r"],
   // (y lo que hace la página, sin pasar por el juego)
   chat: ["Abrir el chat", ""],
+  emote: ["Gestos", ""],
   watch: ["Mirar el combate de tu amigo", ""],
 };
 
@@ -50,7 +51,8 @@ const KEYS = {
   KeyS: "s",
   KeyD: "d",
   KeyW: "w",
-  KeyT: "chat", // (estas dos no son de Añil)
+  KeyT: "chat", // (estas tres no son de Añil)
+  KeyG: "emote",
   KeyV: "watch",
 };
 
@@ -75,7 +77,10 @@ const PAD = {
   b10: "s",
   b11: "d",
   b5: "w",
+  b8: "emote",
 };
+// Lo que se agregó después: a quien ya había cambiado los controles también le hace falta
+const ADDED = ["emote"];
 
 const KINDS = {
   keys: {
@@ -115,17 +120,20 @@ function save(key, value) {
   }
 }
 
+const added = (first) => Object.fromEntries(Object.entries(first).filter(([, action]) => ADDED.includes(action)));
+
 // Lo que hace cada tecla (o botón del mando) ahora
 const maps = {};
 for (const [kind, { store, first }] of Object.entries(KINDS)) {
-  const mine = Object.entries(load(store) || {}).filter(([, action]) => Object.hasOwn(ACTIONS, action));
+  const saved = load(store);
+  const mine = Object.entries({ ...(saved && added(first)), ...saved }).filter(([, action]) => Object.hasOwn(ACTIONS, action));
   maps[kind] = mine.length ? Object.fromEntries(mine) : { ...first };
 }
 export const actionOf = (kind, source) => (Object.hasOwn(maps[kind], source) ? maps[kind][source] : null);
 
 /** Aprieta los botones de cada acción. `press` y `release` llegan una vez por botón aunque lo aprieten a la vez dos teclas, o
- *  una tecla y el mando. `page`: las acciones que no son botones del juego. */
-export function makePresser({ press, release, page }) {
+ *  una tecla y el mando. `page`: las acciones que no son botones del juego. `use(acción)`: ¿la usó la página para otra cosa? */
+export function makePresser({ press, release, page, use }) {
   const held = new Map(); // tecla o botón → botones del motor que apretó
   const count = new Map(); // botón del motor → cuántos lo aprietan
   const up = (source) => {
@@ -141,7 +149,7 @@ export function makePresser({ press, release, page }) {
   };
   return {
     down(source, action) {
-      if (held.has(source)) return;
+      if (held.has(source) || use(action)) return;
       if (Object.hasOwn(page, action)) return page[action]();
       const buttons = ACTIONS[action][1].split(" ");
       held.set(source, buttons);
@@ -173,7 +181,9 @@ export function taken(kind, source) {
 
 function change(kind, map) {
   maps[kind] = map || { ...KINDS[kind].first };
-  save(KINDS[kind].store, map && JSON.stringify(map));
+  // (lo que se le quitó a esas teclas queda anotado, para no volver a ponérselo)
+  const free = Object.keys(added(KINDS[kind].first)).map((s) => [s, ""]);
+  save(KINDS[kind].store, map && JSON.stringify({ ...Object.fromEntries(free), ...map }));
   console.log(`Controles (${kind}): ${map ? JSON.stringify(map) : "los de siempre"}`);
   waiting = null;
   drawList(kind);

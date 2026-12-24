@@ -169,6 +169,18 @@ body.ctrl-sizes #pad * { pointer-events: none !important; }
 #chatpops div { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; padding: 3px 8px; border-radius: 8px; background: #000b; color: #fff; font: 13px/1.35 system-ui, sans-serif; overflow-wrap: anywhere; transition: opacity .6s; }
 #chatpops b, #chatlist b { padding: 0 2px; letter-spacing: .03em; }
 #chatpops .bye { opacity: 0; }
+/* Los gestos (emotes.js): dibujos de un punto por punto, agrandados sin suavizar */
+#emotebtn canvas, #emotepanel canvas, #emotepops canvas { display: block; image-rendering: pixelated; }
+#topbar #emotebtn { padding: 0 7px; }
+#topbar #emotebtn canvas { width: 26px; height: 24px; }
+#emotepanel { position: fixed; z-index: 11; top: calc(max(4px, env(safe-area-inset-top)) + 34px); left: max(6px, env(safe-area-inset-left)); padding: 5px; border-radius: 12px; background: #0b1026f0; border: 1px solid #fff4; display: grid; grid-template-columns: repeat(6, auto); gap: 2px; }
+#emotepanel button { padding: 4px; border: 2px solid #0000; border-radius: 9px; background: none; }
+#emotepanel button.on, #emotepanel button:active { border-color: #fff; background: #26305a; }
+#emotepanel canvas { width: min(52px, (100vw - 112px) / 6); height: auto; }
+#emotepops { position: fixed; z-index: 9; top: calc(max(4px, env(safe-area-inset-top)) + 32px); right: max(6px, env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+#emotepops div { display: flex; flex-direction: column; align-items: center; font: 700 11px/1.3 system-ui, sans-serif; animation: emote 3.2s ease-out both; }
+#emotepops canvas { width: 52px; height: auto; }
+@keyframes emote { 0% { opacity: 0; transform: translateY(14px) scale(.5); } 6% { opacity: 1; transform: scale(1.12); } 10%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
 /* Con el teléfono acostado hay poco alto: de a dos por fila */
 @media (max-height: 420px) {
   #ctrlmain:not([hidden]), #ctrllist { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
