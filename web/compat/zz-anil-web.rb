@@ -2904,7 +2904,9 @@ module AnilWeb
   @img_px = 0
   @img_st = Hash.new(0)
   IMG_BLT = (Bitmap.instance_method(:blt) rescue nil) # (el de mkxp-z, aunque un script lo redefina después)
-  @img_on &&= !IMG_BLT.nil?
+  IMG_COPY = (Bitmap.instance_method(:initialize_copy) rescue nil)
+  IMG_FREE = (Bitmap.instance_method(:dispose) rescue nil) # (el de BitmapWrapper cuenta cuántos la usan)
+  @img_on &&= !(IMG_BLT && IMG_COPY && IMG_FREE).nil?
 
   def self.img_key(path)
     k = path.tr("\\", "/")
@@ -2928,8 +2930,12 @@ module AnilWeb
       src = e[0]
       if !src.disposed?
         @img[key] = e
-        bmp.__send__(:anil_web_initialize, src.width, src.height)
-        IMG_BLT.bind_call(bmp, 0, 0, src, src.rect)
+        if bmp.instance_of?(src.class)
+          img_copy(bmp, src)
+        else
+          bmp.__send__(:anil_web_initialize, src.width, src.height)
+          IMG_BLT.bind_call(bmp, 0, 0, src, src.rect)
+        end
         @img_st[:hit] += 1
         @img_st[:saved] += e[2]
         @img_st[:last_hit] = key
@@ -2944,19 +2950,25 @@ module AnilWeb
     :miss
   end
 
+  # Una copia así recuerda de qué archivo salió: si el navegador le corta los gráficos al juego, el motor la vuelve a cargar sola
+  # (online-redraw.rb). Pegada con blt sobre una en blanco se perdería.
+  def self.img_copy(bmp, src)
+    IMG_COPY.bind_call(bmp, src)
+    bmp.font = Font.new
+    bmp
+  end
+
   def self.img_store(key, bmp, dt)
     px = bmp.width * bmp.height
     if px > IMG_MAX_ONE || !img_plain?(bmp)
       @img_st[:skip] += 1
       return
     end
-    copy = Bitmap.new(bmp.width, bmp.height)
-    IMG_BLT.bind_call(copy, 0, 0, bmp, bmp.rect)
-    @img[key] = [copy, px, dt]
+    @img[key] = [img_copy(bmp.class.allocate, bmp), px, dt]
     @img_px += px
     while @img_px > IMG_BUDGET && (old = @img.shift)
       @img_px -= old[1][1]
-      old[1][0].dispose unless old[1][0].disposed?
+      IMG_FREE.bind_call(old[1][0]) unless old[1][0].disposed?
       @img_st[:evict] += 1
     end
   rescue StandardError => e
@@ -2978,7 +2990,7 @@ module AnilWeb
   end
 
   def self.img_clear
-    @img.each_value { |e| e[0].dispose unless e[0].disposed? }
+    @img.each_value { |e| IMG_FREE.bind_call(e[0]) unless e[0].disposed? }
     @img.clear
     @img_px = 0
   end
@@ -3143,6 +3155,14 @@ module AnilWeb
     end
   rescue StandardError => e
     log_once("tilex_store:#{e.class}", "laboratorio tiles: no se pudo guardar un tile de evento (#{e.class}: #{e.message})")
+  end
+
+  # Lo guardado que no sale directo de un archivo, porque quedó en blanco (online-redraw.rb)
+  def self.forget_pictures
+    [*@tiles_park.values, @tilex].each do |h|
+      h.each_value { |e| e[0].dispose unless e[0].disposed? }
+      h.clear
+    end
   end
 
   # El tileset ya está en la memoria (es el que dibuja el mapa, o el guardado al cambiar de mapa): devuelve ese

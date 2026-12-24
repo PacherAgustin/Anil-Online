@@ -369,6 +369,12 @@ function thriftyGL(gl) {
     if (target === INDICES && (vao || none).indices) (vao || none).indices.rects = false;
     real.bufferSubData.apply(gl, arguments);
   };
+  gl.readPixels = function (x, y, width, height, format, type, data, at) {
+    if (lost) return data.fill(0, at, at + width * height * 4);
+    settle();
+    change();
+    real.readPixels.apply(gl, arguments);
+  };
   gl.getParameter = (name) => {
     if (name === VAO_BINDING) return vao;
     if (name === INDICES_BINDING) return (vao || none).indices || null;
@@ -412,6 +418,18 @@ function thriftyGL(gl) {
     if (place) setPlace(place, place.asked);
     real.drawElements.call(gl, mode, n, type, offset);
   };
+
+  // --- Si el navegador corta los gráficos (pasa al volver de otra app, o si el proceso que dibuja se cae) ---
+  // Se pierde todo lo que había en la placa. Cuando los devuelve, el motor pide el contexto otra vez y vuelve a cargar todo.
+  let lost = false;
+  gl.canvas.addEventListener("webglcontextlost", () => (lost = true));
+  gl.fresh = () => {
+    lost = again = false;
+    page = news = true;
+    unit = wipe = count = textures.length = asked.length = at = 0;
+    program = vao = vaoNow = buffer = bufferNow = first = joined = joinedBuffer = null;
+    for (const name in none) delete none[name];
+  };
   return gl;
 }
 
@@ -423,8 +441,9 @@ for (const Canvas of [globalThis.OffscreenCanvas, globalThis.HTMLCanvasElement])
   Canvas.prototype.getContext = function (kind, options) {
     if (kind === "webgl2") options = { ...options, depth: false, stencil: false };
     const context = getContext.call(this, kind, options);
-    if (kind !== "webgl2" || !context || context.thrifty) return context;
-    context.thrifty = true;
-    return thriftyGL(context);
+    if (kind !== "webgl2" || !context) return context;
+    if (!context.fresh) return thriftyGL(context);
+    context.fresh();
+    return context;
   };
 }

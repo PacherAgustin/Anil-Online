@@ -361,7 +361,7 @@ module AnilOnline
         r = join(a)
         return :again unless r
         return r if r != 1
-        same = a.key.to_s.sub(/\A\d+:/, "") == keys[0].to_a[2..3].to_a.join(":") # (el evento puede ser otro: ver mark)
+        same = keys[0] && a.key.to_s.sub(/\A\d+:/, "") == keys[0][2..3].join(":") # (el evento puede ser otro: ver mark)
         beaten.delete(mark(keys[0])) if same
         same ? r : :again
       end

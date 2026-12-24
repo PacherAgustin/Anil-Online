@@ -7,6 +7,7 @@
 # Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb) y combates amistosos (online-duel.rb).
 # Y además: regalarse objetos y dinero (online-gift.rb), verse en el mapa de la región (online-map.rb), mirar en vivo el
 # combate del otro (online-watch.rb), los mismos salvajes en el mapa de los dos (online-wild.rb) y disfraces (online-outfit.rb).
+# Si el navegador le corta los gráficos al juego, online-redraw.rb dibuja todo otra vez cuando vuelven.
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
@@ -15,7 +16,8 @@
 #   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición), "»w …"
 #     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando), "»a …" (aviso del otro: la página lo
 #     muestra un rato sobre el juego, con su nombre adelante) "»j …" (1: los dos en el mismo mapa), "»r …" (un gesto),
-#     "»k …" (los efectos al caminar que tengo) y "»v …" (cómo quedo con mi disfraz).
+#     "»k …" (los efectos al caminar que tengo), "»v …" (cómo quedo con mi disfraz) y "»b" (se dibujó todo otra vez con un
+#     menú abierto).
 # Mensajes entre jugadores (campos separados por tabulador):
 #   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador> <color>
 #     <disfraz>
@@ -124,6 +126,7 @@ module AnilOnline
       when "F" then Steps.asked(a)
       when "O" then Outfit.asked(a)
       when "H" then AnilWeb.screen_hz = a[0].to_i
+      when "B" then Redraw.asked
       when "N"
         @color = a[0].to_s
         introduce if @on
@@ -545,7 +548,10 @@ module AnilOnline
       return unless Scene_Map.method_defined?(:updateSpritesets) && Scene_Map.method_defined?(:disposeSpritesets)
       @installed = true
       AnilWeb.wrap(Scene_Map, :updateSpritesets, "online") do |orig, args, blk|
-        AnilOnline::Wild.frame if $scene.equal?(self)
+        if $scene.equal?(self)
+          AnilOnline::Redraw.frame(self)
+          AnilOnline::Wild.frame
+        end
         r = __send__(orig, *args, &blk)
         AnilOnline.draw
         AnilOnline::Steps.draw
@@ -798,15 +804,24 @@ module AnilOnline
     # (z: debajo de los mensajes, los menús y el nombre del mapa)
     def initialize(text, z = 99_000)
       @text = text
-      lines = text.split("\n")
-      w, h = Graphics.width, LINE * lines.size + 8
+      w, h = Graphics.width, LINE * text.split("\n").size + 8
       @viewport = Viewport.new(0, TOP, w, h)
       @viewport.z = z
       @sprite = Sprite.new(@viewport)
-      b = @sprite.bitmap = Bitmap.new(w, h)
-      b.fill_rect(0, 0, w, h, Color.new(20, 24, 48, 200))
+      @sprite.bitmap = Bitmap.new(w, h)
+      draw
+    end
+
+    def draw
+      b = @sprite.bitmap
+      b.clear
+      b.fill_rect(0, 0, b.width, b.height, Color.new(20, 24, 48, 200))
       AnilOnline.small_font(b, 24)
-      lines.each_with_index { |l, i| b.draw_text(0, 4 + i * LINE, w, LINE, l, 1) }
+      @text.split("\n").each_with_index { |l, i| b.draw_text(0, 4 + i * LINE, b.width, LINE, l, 1) }
+    end
+
+    def disposed?
+      @sprite.disposed?
     end
 
     def dispose

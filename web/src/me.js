@@ -100,13 +100,15 @@ export function showView([i, colors, ...rows]) {
   );
 }
 
-// Los efectos: [cuántos hay (0: todavía no abrió la partida), el que uso, y de cada uno que tengo: cuál es, su nombre y su dibujo]
+// Los efectos: [cuántos hay (0: todavía no abrió la partida), cómo me llamo, el que uso, y de cada uno que tengo: cuál es, su nombre
+// y su dibujo]
 const ART = readArt(stepsArt);
 let send = () => {};
 let steps = [0];
 export function showSteps(list) {
   steps = list;
-  const [total, on, ...rest] = list;
+  const [total, called, on, ...rest] = list;
+  $("mename").textContent = called || "Tu nombre";
   const have = [];
   for (let i = 0; i + 2 < rest.length; i += 3) have.push(rest.slice(i, i + 3));
   $("mestepsinfo").textContent = !Number(total)
@@ -143,8 +145,8 @@ function swatches(list, now, pick, none) {
   return all;
 }
 
-/** `tell()`: avisarle al juego mi color (y él, al amigo); `name()`: cómo me llamo en mi partida; `send(línea)`: al juego */
-export function setupMe({ tell, name, send: toGame }) {
+/** `tell()`: avisarle al juego mi color (y él, al amigo); `send(línea)`: al juego */
+export function setupMe({ tell, send: toGame }) {
   send = toGame;
   const panel = $("mepanel");
   const dress = () => {
@@ -157,7 +159,6 @@ export function setupMe({ tell, name, send: toGame }) {
     dress();
   };
   const draw = () => {
-    $("mename").textContent = name() || "Tu nombre";
     outline($("mename"), color);
     $("mecolors").replaceChildren(
       ...swatches(COLORS, color, (value) => {

@@ -16,8 +16,8 @@
 # ghost: siluetas de colores que quedan atrás · pool: luz en el piso.
 #
 # Mensajes entre jugadores:   F <el que usa, o nada> <los que tiene>…   ·   F ! <combate>: ganamos juntos y me salió uno
-# Con la página:   "L\tF" pide la lista; "L\tF\t<efecto, o ->" se pone ese   ·   "»k <cuántos hay (0: sin partida abierta)> <el que uso>
-#   <efecto> <nombre> <dibujo> …"
+# Con la página:   "L\tF" pide la lista; "L\tF\t<efecto, o ->" se pone ese   ·   "»k <cuántos hay (0: sin partida abierta)> <mi nombre>
+#   <el que uso> <efecto> <nombre> <dibujo> …"
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
   module Steps
@@ -225,7 +225,7 @@ module AnilOnline
 
       def show_page
         return AnilOnline.out("k", 0) unless AnilOnline.in_game?
-        AnilOnline.out("k", LIST.size, mine["on"], *mine["list"].filter_map { |id| [id, *LIST[id][0, 2]] if LIST[id] }.flatten)
+        AnilOnline.out("k", LIST.size, $player.name, mine["on"], *mine["list"].filter_map { |id| [id, *LIST[id][0, 2]] if LIST[id] }.flatten)
       end
 
       # Desde la página: que muestre los que tengo, o ponerse uno
@@ -313,6 +313,14 @@ module AnilOnline
       end
 
       # --- Dibujos -----------------------------------------------------------------------------------------------
+
+      # Quedaron en blanco (online-redraw.rb)
+      def forget_pictures
+        [@bitmaps, @lights].compact.each do |h|
+          h.each_value(&:dispose)
+          h.clear
+        end
+      end
 
       # 5: entre -5 y 5 · 3..8: entre 3 y 8 · nada: 0
       def some(v)

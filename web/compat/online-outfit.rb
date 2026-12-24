@@ -375,6 +375,12 @@ module AnilOnline
         @suits.delete_if { |(_, _, look), s| !now.include?(look) && (s.nil? || s.free) }
       end
 
+      # Quedaron en blanco, y ya nadie las tiene puestas (online-redraw.rb)
+      def forget_pictures
+        @suits&.each_value { |s| s&.bitmap&.dispose }
+        @suits = {}
+      end
+
       # Cómo quedo, para la página: de frente, de lado y de atrás
       def show
         name = GameData::PlayerMetadata.get($player.character_ID).walk_charset

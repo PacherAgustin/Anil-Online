@@ -129,6 +129,9 @@ export function tellScreen(rate) {
   mailbox?.send("L\tH\t" + rate);
 }
 
+// El navegador le devolvió los gráficos al juego, vacíos: que dibuje todo otra vez (online-redraw.rb)
+export const drawAgain = () => mailbox?.send("L\tB");
+
 const tellColor = () => mailbox?.send("L\tN\t" + myColor());
 
 function tellGame() {
@@ -231,7 +234,7 @@ export const useEmotes = (action) => emotes.use(action);
 
 export function setupOnline(params) {
   chat = setupChat({ wire: (kind, text) => room.sendChat(kind, text), who: () => friend.name || "Tu amigo", color: () => friend.color, log });
-  setupMe({ tell: tellColor, name: () => mine.name, send: (line) => mailbox?.send("L\t" + line) });
+  setupMe({ tell: tellColor, send: (line) => mailbox?.send("L\t" + line) });
   emotes = setupEmotes({
     send(name) {
       room.sendLine("E\t" + name);

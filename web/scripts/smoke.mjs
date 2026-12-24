@@ -519,6 +519,72 @@ async function canvasSession(browser, query) {
   }
 }
 
+// El navegador le corta los gráficos al juego y se los devuelve (en el celular pasa al volver de otra app): tiene que dibujar otra
+// vez. El juego de prueba escribe sus renglones una vez por segundo: tienen que volver (se cuentan los puntos blancos). El título lo
+// escribe una sola vez: si todavía está, lo que se ve es la imagen de antes.
+async function cutSession(browser, query) {
+  const context = await browser.newContext({ viewport: { width: 926, height: 428 } });
+  try {
+    const page = await context.newPage();
+    const logs = [];
+    page.on("console", (m) => logs.push(m.text()));
+    page.on("pageerror", (e) => logs.push(`[pageerror] ${e.message}`));
+    const saw = async (re, seconds) => {
+      for (let i = 0; i < seconds * 2 && !logs.some((l) => re.test(l)); i++) await page.waitForTimeout(500);
+      return logs.some((l) => re.test(l));
+    };
+    // Va delante del motor (en la página y en el hilo que dibuja): corta y devuelve cuando se lo piden
+    const cutter = () => {
+      for (const Canvas of [globalThis.OffscreenCanvas, globalThis.HTMLCanvasElement]) {
+        if (!Canvas || !globalThis.BroadcastChannel) continue;
+        const { getContext } = Canvas.prototype;
+        Canvas.prototype.getContext = function (kind, options) {
+          const gl = getContext.call(this, kind, options);
+          if (kind === "webgl2" && gl && !globalThis.cuts) {
+            const extension = gl.getExtension("WEBGL_lose_context");
+            globalThis.cuts = new BroadcastChannel("cuts");
+            globalThis.cuts.onmessage = (e) => extension[e.data]();
+          }
+          return gl;
+        };
+      }
+    };
+    await page.route("**/mkxp-z_libretro.js*", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: `(${cutter})();\n${await response.text()}` });
+    });
+    const tell = (order) => page.evaluate((order) => new BroadcastChannel("cuts").postMessage(order), order);
+    const white = async () => {
+      const { w, bpp, px } = decodePng(await page.screenshot());
+      const count = (top, bottom) => {
+        let n = 0;
+        for (let y = top; y < bottom; y++) for (let x = 185; x < 745; x++) n += Math.min(...px.subarray((y * w + x) * bpp, (y * w + x) * bpp + 3)) > 200;
+        return n;
+      };
+      return { title: count(2, 21), text: count(26, 290) };
+    };
+    await page.goto(`http://localhost:8123/play.html?${query}`);
+    await page.waitForFunction(() => !document.getElementById("start").hidden, null, { timeout: 240000, polling: 500 });
+    await page.click("#start");
+    if (!(await saw(/\[juego\] FPS/, 120))) return `❌ gráficos cortados: el juego no arrancó: ${logs.slice(-3).join(" / ").slice(0, 300)}`;
+    await page.waitForTimeout(2000);
+    const before = await white();
+    await tell("loseContext");
+    const lost = await saw(/WebGL context lost/, 10);
+    await page.waitForTimeout(1000);
+    await tell("restoreContext");
+    const back = await saw(/WebGL context restored/, 10);
+    const asked = !/v=threaded/.test(query) || (await saw(/los gráficos volvieron: se dibuja todo otra vez/, 15)); // (el pedido va por el buzón)
+    await page.waitForTimeout(3000);
+    const after = await white();
+    const ok = lost && back && asked && before.title > 100 && before.text > 2000 && after.title === 0 && after.text > before.text * 0.8;
+    return `${ok ? "✅" : "❌"} gráficos cortados y devueltos: el motor ${lost ? "" : "NO "}se enteró, ${back ? "" : "NO "}volvió` +
+      `${asked ? "" : ", al juego NO le llegó el pedido"} · puntos del texto ${before.text} → ${after.text} · del título ${before.title} → ${after.title}`;
+  } finally {
+    await context.close();
+  }
+}
+
 const ONLY = process.env.SMOKE_ONLY ? new RegExp(process.env.SMOKE_ONLY) : null;
 const CASES = [
   ["chromium", chromium, "v=threaded", UPLOAD_ZIP], // juego del usuario: sube el .zip y arranca desde OPFS
@@ -711,19 +777,21 @@ for (const [bname, btype, query] of [
   // (con hilos, como en el iPhone: el WebKit de Linux no arranca así)
   ...(process.platform === "darwin" ? [["webkit", webkit, "v=threaded&opfs=0"]] : []),
 ]) {
-  if (ONLY && !ONLY.test(`${bname} lienzo`)) continue;
-  console.log(`\n==================== ${bname} lienzo ====================`);
-  const browser = await btype.launch();
-  let line;
-  try {
-    line = await canvasSession(browser, query);
-  } catch (e) {
-    line = `❌ lienzo: ${e.message.slice(0, 300)}`;
-  } finally {
-    await browser.close();
+  for (const [what, run] of [["lienzo", canvasSession], ["corte", cutSession]]) {
+    if (ONLY && !ONLY.test(`${bname} ${what}`)) continue;
+    console.log(`\n==================== ${bname} ${what} ====================`);
+    const browser = await btype.launch();
+    let line;
+    try {
+      line = await run(browser, query);
+    } catch (e) {
+      line = `❌ ${what}: ${e.message.slice(0, 300)}`;
+    } finally {
+      await browser.close();
+    }
+    console.log(`RESULTADO ${bname}: ${line}`);
+    results.push(`${bname} ${query}: ${line}`);
   }
-  console.log(`RESULTADO ${bname}: ${line}`);
-  results.push(`${bname} ${query}: ${line}`);
 }
 if (BIG_ZIP && (!ONLY || ONLY.test("chromium v=threaded (juego grande)"))) {
   console.log("\n==================== chromium v=threaded (juego grande) ====================");

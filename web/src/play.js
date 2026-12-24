@@ -30,6 +30,7 @@ import stepsRb from "../compat/online-steps.rb?raw";
 import stepsTxt from "../compat/art-steps.txt?raw";
 import emotesRb from "../compat/online-emotes.rb?raw";
 import outfitRb from "../compat/online-outfit.rb?raw";
+import redrawRb from "../compat/online-redraw.rb?raw";
 import hatsTxt from "../compat/art-hats.txt?raw";
 import newsRb from "../compat/online-news.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
@@ -38,7 +39,7 @@ import watchRb from "../compat/online-watch.rb?raw";
 // Va pegado delante del código del motor: menos órdenes de dibujo para el navegador, con la misma imagen
 import thriftJs from "./gl-thrift.js?raw";
 import { fitCanvas } from "./canvas-fit.js";
-import { setupOnline, onlineLine, openChat, openEmotes, useEmotes, watchFriend, tellScreen } from "./online-ui.js";
+import { setupOnline, onlineLine, openChat, openEmotes, useEmotes, watchFriend, tellScreen, drawAgain } from "./online-ui.js";
 import { tone } from "./tone.js";
 import { setupKeyboard } from "./keyboard.js";
 import { setupGamepad } from "./gamepad.js";
@@ -68,7 +69,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
 const drawings = `AnilOnline::Art.add(<<'ART')\n${emotesTxt}\n${stepsTxt}\n${hatsTxt}\nART`;
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb, stepsRb, outfitRb].join("\n"), LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb, stepsRb, outfitRb, redrawRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -443,10 +444,14 @@ let scriptCount = 0;
 let lastEngineAt = Date.now();
 function quietLine(t) {
   lastEngineAt = Date.now();
-  const m = /\[anil-web\] »([sfpneowajrkv]) (.*)$/.exec(t);
+  const m = /\[anil-web\] »([sfpneowajrkvb]) (.*)$/.exec(t);
   if (!m) return false;
   if (m[1] === "p") {
     showFps(m[2]);
+    return true;
+  }
+  if (m[1] === "b") {
+    notice("El navegador le había cortado los gráficos al juego, y ya volvieron. Si algo quedó en blanco, cerrá ese menú y volvé a abrirlo.", [], 8000);
     return true;
   }
   if ("neowajrkv".includes(m[1])) {
@@ -496,11 +501,37 @@ function onGameEnd(t) {
   );
 }
 
+// El navegador le puede cortar los gráficos al juego, sobre todo en el celular al volver de otra app. El motor se queda quieto
+// hasta que se los devuelve: ahí carga otra vez las imágenes, y el juego dibuja lo demás (online-redraw.rb).
+const GRAPHICS_WAIT = 8; // s a la vista sin que vuelvan
+let graphicsTimer = 0;
+function watchGraphics(t) {
+  if (/WebGL context lost/.test(t)) {
+    console.warn("⚠️ Gráficos: el navegador se los cortó al juego");
+    let dark = 0;
+    clearInterval(graphicsTimer);
+    graphicsTimer = setInterval(() => {
+      if (document.hidden || ++dark < GRAPHICS_WAIT) return;
+      clearInterval(graphicsTimer);
+      console.warn(`⚠️ Gráficos: no volvieron en ${GRAPHICS_WAIT} s`);
+      notice("El navegador le cortó los gráficos al juego y no se los devolvió. Tocá «Recargar» y después «Jugar»: seguís desde donde guardaste.", [
+        { label: "🔄 Recargar", onClick: () => location.reload() },
+        { label: "📋 Log", onClick: openLog },
+      ]);
+    }, 1000);
+  } else if (/WebGL context restored/.test(t)) {
+    console.log("Gráficos: el navegador se los devolvió");
+    clearInterval(graphicsTimer);
+    drawAgain();
+  }
+}
+
 // El lienzo, del tamaño del juego (el motor dice cuánto mide): la misma imagen con mucho menos trabajo por cuadro
 const canvasLine = LAB.lienzo === "0" ? () => {} : fitCanvas($("canvas"), $("stage"));
 function onEngineLine(t) {
   canvasLine(t);
   watchMount(t);
+  watchGraphics(t);
   if (GAME_END.test(t)) onGameEnd(t);
   loadingStep(t);
   const m = /\[mkxp-z msgbox\] ?(.*)$/.exec(t);
@@ -947,7 +978,10 @@ async function main() {
     fail("Falló la descarga: " + e.message, e);
   }
   console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B` + (testGame ? `, juego de prueba ${testGame.size} B` : ""));
-  if (LAB.dibujo !== "0") coreJs = new Blob([thriftJs, "\n", coreJs], { type: "text/javascript" });
+  // RetroArch espera el aviso de que el navegador le cortó los gráficos en el lienzo de la página, pero con hilos le llega al que
+  // dibuja: que lo espere ahí. Sin esto la pantalla quedaba negra para siempre, con el juego andando.
+  const engineText = (await coreJs.text()).replace(/(function _PlatformEmscriptenGLContextEventInit\(\)\{)if\(ENVIRONMENT_IS_PTHREAD\)return proxyToMainThread\([\d,]*\);/, "$1");
+  coreJs = new Blob([LAB.dibujo !== "0" ? thriftJs : "", "\n", engineText], { type: "text/javascript" });
 
   phase("descargas listas");
   if (USE_OPFS) {
