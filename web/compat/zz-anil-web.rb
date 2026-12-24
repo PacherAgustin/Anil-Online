@@ -29,7 +29,7 @@
 #      sin efecto (achicaba la imagen), y en Essentials: sin las opciones de tamaño de pantalla, VSync
 #      y entrada de texto, y los textos (nombres, búsquedas) siempre con la grilla de letras.
 #  12. Botones de la página en el mapa (B no abre el menú y mantenido corre; «Menú» lo abre, como en
-#      Game Boy), opción «Modo ahorro (web)» (30 cuadros por segundo) y perfil del mapa en el log.
+#      Game Boy), opción «FPS (web)» (cuántos cuadros por segundo) y perfil del mapa en el log.
 #  13. Tiles del mapa más rápidos: el mismo dibujo de Essentials v21.1, sin las llamadas al motor que no
 #      cambian nada (releer el mapa quieto, mover en x y en y cuando solo cambió uno, volver a borrar).
 #  14. Tirones: si entre dos cuadros pasan más de 100 ms, anota en el log en qué se fue el tiempo
@@ -43,7 +43,7 @@
 #      y primero en una copia («Partida 1.rxdata.copia»), que se usa si la otra quedó por la mitad.
 
 module AnilWeb
-  VERSION = "17"
+  VERSION = "18"
   @logged = {}
 
   def self.log(msg)
@@ -1597,47 +1597,65 @@ module AnilWeb
     log("no se pudo guardar #{SETTINGS_FILE}: #{e.class}: #{e.message}")
   end
 
-  # Modo ahorro (opción del juego, sección 12): 30 cuadros por segundo
-  SAVER_FPS = 30
-  @saver = (read_settings["ahorro"] == "1" rescue false)
+  # Límite de cuadros por segundo elegido en Opciones (sección 12): un número, 0 (los que dé la pantalla) o nil (los del juego)
+  FPS_LIMITS = [30, 40, 60, 90, 120, 0].freeze
+  @fps_limit = begin
+    s = read_settings
+    limit = s["fps"] ? s["fps"].to_i : s["ahorro"] == "1" ? 30 : nil # («ahorro»: así se llamaba, y era solo 30)
+    limit if FPS_LIMITS.include?(limit)
+  rescue StandardError
+    nil
+  end
+  @screen_hz = 60 # refrescos por segundo de la pantalla (los dice la página)
+  @fps_names = [] # lo que se ve en Opciones
 
-  def self.saver?
-    @saver
+  class << self
+    attr_reader :fps_limit, :screen_hz, :fps_names
   end
 
-  # Cuadros por segundo que se mantienen (nil: los que ponga el juego)
+  # Cuadros por segundo que se mantienen (nil: los que ponga el juego). Más que los que da la pantalla no se pueden ver.
+  # (Si la pantalla va a menos de 60, como el iPhone en bajo consumo, no se toca nada: el juego sigue en 60 y muestra los que puede)
   def self.target_fps
-    return SAVER_FPS if @saver && (FRAME_RATE.nil? || FRAME_RATE > SAVER_FPS)
-    FRAME_RATE
+    return FRAME_RATE unless @fps_limit
+    most = [@screen_hz, 60].max
+    @fps_limit == 0 ? most : [@fps_limit, most].min
+  end
+
+  # Los límites que tienen sentido en esta pantalla. El último es «Máx»
+  def self.fps_limits
+    FPS_LIMITS.select { |n| n <= 60 || n < @screen_hz }.sort_by { |n| n == 0 ? 1000 : n }
   end
 
   def self.apply_frame_rate
+    @fps_names.replace(fps_limits.map { |n| n == 0 ? "Máx" : n.to_s })
     fps = target_fps
     return unless fps && Graphics.respond_to?(:anil_web_set_frame_rate)
     before = (Graphics.frame_rate rescue 0)
+    return if @fps_set == fps && before == fps
+    @fps_set = fps
     Graphics.anil_web_set_frame_rate(fps)
-    if @saver
-      log("cuadros por segundo: #{fps} (modo ahorro activado en Opciones; sin él, #{FRAME_RATE || before})")
-    else
-      log("cuadros por segundo: #{fps} (como en escritorio: \"#{FRAME_RATE_WHY}\" en mkxp.json; el motor web usaba #{before})")
-    end
+    why = @fps_limit ? "elegido en Opciones: #{@fps_limit == 0 ? "todos los de la pantalla" : @fps_limit}" :
+                       "como en escritorio: \"#{FRAME_RATE_WHY}\" en mkxp.json; el motor web usaba #{before}"
+    log("cuadros por segundo: #{fps} (#{why})")
+    perf_reset(wall, (Graphics.frame_count rescue 0)) if @pf
   rescue StandardError => e
     log("no se pudo fijar los cuadros por segundo: #{e.class}: #{e.message}")
   end
 
-  def self.set_saver(on)
-    on = on ? true : false
-    return if on == @saver
-    @saver = on
+  def self.fps_limit=(limit)
+    return if limit == (@fps_limit || 60)
+    @fps_limit = limit
     s = read_settings
-    s["ahorro"] = on ? "1" : "0"
+    s.delete("ahorro")
+    s["fps"] = limit
     write_settings(s)
-    fps = target_fps || ENGINE_FRAME_RATE
-    Graphics.anil_web_set_frame_rate(fps) if Graphics.respond_to?(:anil_web_set_frame_rate)
-    perf_reset(wall, (Graphics.frame_count rescue 0))
-    log("modo ahorro #{on ? 'activado' : 'desactivado'}: #{fps} cuadros por segundo")
-  rescue StandardError => e
-    log("modo ahorro: #{e.class}: #{e.message}")
+    apply_frame_rate
+  end
+
+  def self.screen_hz=(hz)
+    return if hz == @screen_hz || !hz.between?(20, 1000)
+    @screen_hz = hz
+    apply_frame_rate
   end
 
   # --- c) Ajustes a Essentials, una vez cargados los scripts del juego ---
@@ -1655,7 +1673,7 @@ module AnilWeb
   end
 
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
-  ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons saver_option fast_tiles map_profile
+  ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons fps_option fast_tiles map_profile
                    long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_spawn lab_rand lab_dex
                    lab_species lab_paths lab_bag whole_saves].freeze
 
@@ -1755,7 +1773,7 @@ module Graphics
       def frame_rate=(value)
         if (fps = AnilWeb.target_fps)
           if value.to_i != fps
-            why = AnilWeb.saver? ? "modo ahorro" : "como en escritorio con \"#{AnilWeb::FRAME_RATE_WHY}\""
+            why = AnilWeb.fps_limit ? "elegido en Opciones" : "como en escritorio con \"#{AnilWeb::FRAME_RATE_WHY}\""
             AnilWeb.log_once("fr:#{value}", "Graphics.frame_rate = #{value}: se mantiene #{fps} (#{why})")
           end
           return value
@@ -1865,13 +1883,13 @@ Object.const_set(:Bignum, Integer) unless Object.const_defined?(:Bignum)
 Random.const_set(:DEFAULT, Random) unless Random.const_defined?(:DEFAULT, false)
 
 # ---------------------------------------------------------------------------------------------
-# 12. Botones de la página en el mapa, modo ahorro y perfil del mapa
+# 12. Botones de la página en el mapa, cuadros por segundo y perfil del mapa
 #    a) Como en los Pokémon de Game Boy: la página manda «Menú» como BACK + Input::SHIFT (una marca
 #       que los juegos de Essentials no usan) y «B» como BACK solo. En el mapa (Scene_Map#call_menu)
 #       el menú se abre solo con «Menú»; B no lo abre y, mantenido, corre (Game_Player#can_run? lo
 #       toma como ACTION, igual que «Correr»). En menús y combates B y «Menú» siguen siendo BACK.
-#    b) Opción «Modo ahorro (web)» en Opciones: 30 cuadros por segundo (el celular calienta menos).
-#       Essentials v21 mide el tiempo con el reloj: el juego va a la misma velocidad, menos suave.
+#    b) Opción «FPS (web)» en Opciones: 30, 40, 60 y más, hasta los que dé la pantalla. Con menos, el equipo calienta menos.
+#       Essentials v21 mide el tiempo con el reloj (en escritorio corre a lo que dé el monitor): la velocidad del juego no cambia.
 #    c) Perfil del mapa: cada 10 s, si se estuvo en el mapa, el log dice cuánto tarda cada parte del
 #       cuadro (eventos, sprites, jugador…), para saber qué conviene optimizar.
 # ---------------------------------------------------------------------------------------------
@@ -1943,22 +1961,44 @@ module AnilWeb
     end
   end
 
-  # --- b) Modo ahorro ---
-  def self.saver_option
-    return if @adjusted[:saver_opt]
+  # --- b) Cuadros por segundo ---
+  FPS_ABOUT = {
+    30 => "Se ve menos suave, pero tu equipo calienta menos y la batería dura más.",
+    40 => "Entre 30 y 60. En muchas pantallas se ve menos parejo que con 30.",
+    60 => "Los recomendados."
+  }.freeze
+
+  def self.fps_index
+    fps_limits.index(@fps_limit || 60) || fps_limits.size - 1
+  end
+
+  # Lo que dice abajo, según lo que esté elegido
+  def self.fps_about
+    limit = fps_limits[fps_index]
+    text = FPS_ABOUT[limit] || "Se ve más suave, si tu equipo puede. Calienta más y gasta más batería."
+    text = "Tu pantalla muestra hasta #{[@screen_hz, 60].max}. #{text if @screen_hz > 60}" if limit == 0
+    "#{text}\nLa velocidad del juego no cambia."
+  end
+
+  def self.fps_option
+    return if @adjusted[:fps_opt]
     return unless defined?(MenuHandlers) && MenuHandlers.respond_to?(:add) && defined?(EnumOption)
-    @adjusted[:saver_opt] = true
-    MenuHandlers.add(:options_menu, :anil_web_saver, {
-      "name"        => "Modo ahorro (web)",
+    @adjusted[:fps_opt] = true
+    MenuHandlers.add(:options_menu, :anil_web_fps, {
+      "name"        => "FPS (web)",
       "order"       => 135,
       "type"        => EnumOption,
-      "parameters"  => ["No", "Sí"],
-      "description" => "Sí: 30 cuadros por segundo. El celular calienta menos y gasta menos batería.\n" \
-                       "El juego va a la misma velocidad, pero se ve menos suave.",
-      "get_proc"    => proc { next AnilWeb.saver? ? 1 : 0 },
-      "set_proc"    => proc { |value, _scene| AnilWeb.set_saver(value == 1) }
+      "parameters"  => @fps_names,
+      "description" => proc { next AnilWeb.fps_about },
+      "get_proc"    => proc { next AnilWeb.fps_index },
+      "set_proc"    => proc { |value, scene|
+        limit = AnilWeb.fps_limits[value]
+        next if value == AnilWeb.fps_index
+        AnilWeb.fps_limit = limit
+        scene.sprites["textbox"].text = AnilWeb.fps_about if scene
+      }
     })
-    log("opción «Modo ahorro (web)» en Opciones: #{saver? ? 'activado (30 FPS)' : 'desactivado'}")
+    log("opción «FPS (web)» en Opciones: #{@fps_names.join(' · ')}")
   end
 
   # --- c) Perfil del mapa ---

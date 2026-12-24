@@ -27,7 +27,7 @@ import watchRb from "../compat/online-watch.rb?raw";
 // Va pegado delante del código del motor: menos órdenes de dibujo para el navegador, con la misma imagen
 import thriftJs from "./gl-thrift.js?raw";
 import { fitCanvas } from "./canvas-fit.js";
-import { setupOnline, onlineLine, openChat, watchFriend } from "./online-ui.js";
+import { setupOnline, onlineLine, openChat, watchFriend, tellScreen } from "./online-ui.js";
 import { tone } from "./tone.js";
 import { setupKeyboard } from "./keyboard.js";
 import { setupGamepad } from "./gamepad.js";
@@ -507,13 +507,28 @@ function showFps(text) {
   el.style.color = tone((r - 0.5) / 0.45);
   el.title = screenHz ? `pantalla ${screenHz} Hz` : "";
 }
+// Refrescos por segundo de la pantalla, aunque la página haya perdido alguno: el tiempo más común entre dos seguidos
+function refreshRate(gaps) {
+  const common = gaps.sort((a, b) => a - b)[gaps.length >> 1];
+  const like = gaps.filter((g) => Math.abs(g / common - 1) < 0.25);
+  return Math.round((1000 * like.length) / like.reduce((a, b) => a + b, 0));
+}
 function startScreenHzReport() {
   let frames = 0;
   let t0 = performance.now();
   let logged = 0;
+  let last = 0;
+  let gaps = [];
+  let rates = [];
   const tick = (t) => {
     frames++;
+    if (last && t > last) gaps.push(t - last);
+    last = t;
     if (t - t0 >= 5000) {
+      // (hay teléfonos que bajan los refrescos cuando nadie toca la pantalla: vale lo más alto de los últimos 20 s)
+      if (gaps.length > 20) rates = [...rates.slice(-3), refreshRate(gaps)];
+      gaps = [];
+      if (rates.length) tellScreen(Math.max(...rates));
       screenHz = Math.round((frames * 1000) / (t - t0));
       if (Math.abs(screenHz - logged) >= 5) {
         console.log(`Pantalla: ${screenHz} Hz (requestAnimationFrame de la página)`);

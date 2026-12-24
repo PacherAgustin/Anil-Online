@@ -10,7 +10,7 @@ Graphics.frame_rate = 40
 
 # --- Imitación mínima de Essentials v21: las piezas que ajusta la compatibilidad web (sección 12) ---
 #     Scene_Map#call_menu (B solo no abre el menú; «Menú» sí), Game_Player#can_run? (B mantenido corre),
-#     la opción «Modo ahorro (web)» (MenuHandlers + EnumOption) y el perfil del mapa (updateMaps/updateSpritesets).
+#     la opción «FPS (web)» (MenuHandlers + EnumOption) y el perfil del mapa (updateMaps/updateSpritesets).
 class Game_Temp_Prueba
   attr_accessor :menu_calling, :menu_beep, :followers, :in_menu
 end
@@ -497,17 +497,19 @@ loop do
     prueba_teclas[k] = true
     anil_log("#{name}: OK")
   end
-  # Opción «Modo ahorro (web)» que agrega la compatibilidad: 30 cuadros por segundo y vuelta a 60
-  if !$prueba_ahorro && Graphics.frame_count > 90
-    $prueba_ahorro = true
-    anil_log("Modo ahorro (opción de la web): " + anil_check {
-      h = MenuHandlers.get(:options_menu, :anil_web_saver) or raise "no está en Opciones"
-      h["set_proc"].call(1, nil)
-      fr1 = Graphics.frame_rate
-      h["set_proc"].call(0, nil)
-      fr0 = Graphics.frame_rate
-      raise "#{fr1} → #{fr0}" unless fr1 == 30 && fr0 == 60
-      "#{fr1} → #{fr0}"
+  # Opción «FPS (web)» que agrega la compatibilidad: 30, 40, todos los de la pantalla y vuelta a 60
+  if !$prueba_fps && Graphics.frame_count > 90
+    $prueba_fps = true
+    anil_log("FPS (opción de la web): " + anil_check {
+      h = MenuHandlers.get(:options_menu, :anil_web_fps) or raise "no está en Opciones"
+      names = h["parameters"]
+      rates = ["30", "40", "Máx", "60"].map do |name|
+        h["set_proc"].call(names.index(name), nil)
+        raise "«#{name}» no quedó elegido" unless h["get_proc"].call == names.index(name)
+        Graphics.frame_rate
+      end
+      raise rates.inspect unless rates[0, 2] == [30, 40] && rates[2] >= 60 && rates[3] == 60
+      "#{names.join(' ')} → #{rates.join(' ')}"
     })
   end
 

@@ -91,6 +91,7 @@ export function onlineLine(kind, text, getMemory) {
     mailbox = new Mailbox(getMemory(), addr, size);
     log(`buzón del motor listo (${size / 1024} KB)`);
     mailbox.send("L\tE\t" + performance.now());
+    if (screenRate) mailbox.send("L\tH\t" + screenRate);
     tellGame();
   } catch (e) {
     log("⚠️ no se pudo usar el buzón del motor: " + e.message);
@@ -107,6 +108,14 @@ function watchable(state) {
   b.ariaLabel = state === 2 ? "Dejar de mirar" : "Mirar el combate de tu amigo";
 }
 export const watchFriend = () => !$("watchbtn").hidden && mailbox?.send("L\tW");
+
+// Refrescos por segundo de la pantalla, para la opción «FPS (web)» del juego
+let screenRate = 0;
+export function tellScreen(rate) {
+  if (rate === screenRate) return;
+  screenRate = rate;
+  mailbox?.send("L\tH\t" + rate);
+}
 
 function tellGame() {
   if (!mailbox || engineOn === last.connected) return;

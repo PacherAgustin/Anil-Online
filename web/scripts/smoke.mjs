@@ -630,7 +630,7 @@ for (const [bname, btype, query, upload] of CASES) {
     const mapa = [["B solo no abre el menú", /Mapa: B solo no abre el menú: OK/], ["«Menú» abre el menú", /Mapa: «Menú» abre el menú: OK/], ["B mantenido corre", /Mapa: B mantenido corre: OK/]];
     const mapaMal = mapa.filter(([, re]) => !re.test(a.logs)).map(([n]) => n);
     checks.push(`${mapaMal.length ? "❌" : "✅"} mapa: B solo no abre el menú, «Menú» sí, B mantenido corre${mapaMal.length ? " (falla: " + mapaMal.join(", ") + ")" : ""}`);
-    checks.push(`${/Modo ahorro \(opción de la web\): OK 30 → 60/.test(a.logs) ? "✅" : "❌"} modo ahorro (${(a.logs.match(/Modo ahorro \(opción de la web\): [^\n]*/) || ["sin línea"])[0].slice(30, 90)})`);
+    checks.push(`${/FPS \(opción de la web\): OK 30 40 60 /.test(a.logs) ? "✅" : "❌"} opción de FPS (${(a.logs.match(/FPS \(opción de la web\): [^\n]*/) || ["sin línea"])[0].slice(23, 90)})`);
     const perfil = a.logs.match(/\[anil-web\] mapa \(ms de Ruby por cuadro\)[^\n]*/);
     checks.push(`${perfil ? "✅" : "❌"} perfil del mapa${perfil ? " (" + perfil[0].slice(41, 150) + ")" : ""}`);
     // Tiles rápidos (sección 13): el .zip subido trae el TilemapRenderer oficial (lo baja el CI) y compara

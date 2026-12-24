@@ -104,6 +104,7 @@ module AnilOnline
       case kind
       when "E" then out("e", a[0])
       when "W" then Watch.clicked
+      when "H" then AnilWeb.screen_hz = a[0].to_i
       when "C"
         @on = a[0] == "1"
         @session += 1
@@ -365,18 +366,17 @@ module AnilOnline
     # sure: [pregunta, seguir esperando, cancelar], para lo que no se puede cancelar sin querer (hay quien pasa los diálogos
     # apretando B, y se le va un toque de más).
     def wait_for(text, cancel: "cancelar", sure: nil)
-      win = shown = two = nil
-      n = 0
+      win = shown = two = step = nil
       hint = cancel ? "\n(B: #{cancel})" : ""
       loop do
         unless win
           win = pbCreateMessageWindow
           win.letterbyletter = false
           two = win.height
-          n = 0
-          shown = nil
+          step = shown = nil
         end
-        if n % 20 == 0
+        if step != (now = (AnilWeb.wall * 3).to_i)
+          step = now
           now = text.respond_to?(:call) ? text.call : text
           # La ventana del juego muestra dos renglones: si hacen falta más, crece
           if now != shown
@@ -385,9 +385,8 @@ module AnilOnline
             win.height = [win.height, two].max
             win.y = Graphics.height - win.height
           end
-          win.text = now + "." * (n / 20 % 3 + 1) + hint
+          win.text = now + "." * (step % 3 + 1) + hint
         end
-        n += 1
         Graphics.update
         Input.update
         win.update
@@ -864,7 +863,7 @@ module AnilOnline
       w = b.width / 4
       h = b.height / 4
       @mount_sprite.bitmap = b unless @mount_sprite.bitmap.equal?(b)
-      @mount_sprite.src_rect.set(Graphics.frame_count / 60 % 4 * w, (@fig.dir - 2) / 2 * h, w, h)
+      @mount_sprite.src_rect.set((4 * System.uptime / Game_Player::SURF_BOB_DURATION).to_i % 4 * w, (@fig.dir - 2) / 2 * h, w, h)
       @mount_sprite.ox = w / 2
       @mount_sprite.oy = h - 16
       @mount_sprite.x = @sprite.x
