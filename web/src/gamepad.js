@@ -46,8 +46,8 @@ export function setupGamepad({ actionOf, taken, presser, busy, log }) {
   let running = false;
 
   if (!getPads) return;
-  // El motor pregunta por los mandos en cada cuadro
-  Object.defineProperty(navigator, "getGamepads", { configurable: true, writable: true, value: () => [] });
+  // Al motor se le dice que este navegador no maneja mandos. Si no, frena en cada cuadro a esperar que la página le conteste cómo están
+  Object.defineProperty(navigator, "getGamepads", { configurable: true, writable: true, value: undefined });
   const pads = () => [...getPads()].filter((p) => p?.connected);
   const sample = () => {
     const list = pads();

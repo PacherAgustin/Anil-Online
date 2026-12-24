@@ -18,8 +18,9 @@
     <script src="online-coi-serviceworker.min.js"></script>
   </head>
   <body class="play">
-    <!-- Nostalgist le pone id="canvas" sí o sí: usamos ese id desde el principio -->
-    <canvas id="canvas" class="game"></canvas>
+    <!-- Nostalgist le pone id="canvas" sí o sí: usamos ese id desde el principio. #stage es la pantalla entera; el lienzo
+         ocupa ahí adentro el lugar de la imagen (canvas-fit.js) -->
+    <div id="stage"><canvas id="canvas" class="game"></canvas></div>
 
     <div id="overlay">
       <div id="status">Cargando…</div>

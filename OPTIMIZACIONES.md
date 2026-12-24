@@ -88,6 +88,7 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 | `mochila` | `0` (como antes) · `1` | mochila: no volver a dibujar los paneles del equipo ni la lista de objetos que no cambiaron (mismo dibujo) | `laboratorio mochila=1: paneles del equipo sin volver a dibujar N …` |
 | `especies` | `0` (como el juego) · `1` | **cambio del juego pedido por el usuario**: randomizer con todas las especies de las generaciones elegidas desde el principio (legendarios y pseudolegendarios incluidos; mismos niveles) | `laboratorio especies=1: …` |
 | `dibujo` | `0` (como antes) · `1` | filtro entre el motor y el navegador (`web/src/gl-thrift.js`): no repite lo que ya está puesto y junta los cuadritos del piso en una sola orden (misma imagen; al recargar) | — (la línea `Laboratorio: … dibujo=1`) |
+| `lienzo` | `0` (como antes) · `1` | el lienzo mide lo que mide el juego (512 × 384) y lo agranda el navegador, en vez de medir toda la pantalla (`web/src/canvas-fit.js`; misma imagen; al recargar) | `Setting real canvas size: 512 x 384` |
 | `nucleo` | `normal` (como antes) · `rapido` | motor con hilos con Ruby sin controles de límites de memoria (al recargar) | `Laboratorio: motor threaded-rapido` |
 | `banco` | `0` · `1` | banco de medición del juego de prueba (no hace nada en Añil) | `[lab] banco …` |
 
@@ -674,6 +675,51 @@ modo a 30).
 | Ruta 1 (25) | 4,36 ms | **3,38 ms** | 1.420 → 762 |
 
 - **Resultado**: **conservado**, por defecto `eventos=1`.
+
+### E27 · Lienzo del tamaño del juego (`lienzo`)
+- **Qué se vio**: RetroArch pide un lienzo del tamaño de **toda la pantalla** y en el medio agranda la imagen del juego. En el
+  iPhone son 1284 × 2247 = 2,9 millones de puntos por cuadro (3,6 con el teléfono acostado), con los bordes negros incluidos,
+  para un juego de 512 × 384 (0,2). Y no es dibujarlos una vez: con el motor en otro hilo, el navegador copia el lienzo entero
+  una o dos veces por cuadro hasta que llega a la pantalla.
+- **Cambio**: `web/src/canvas-fit.js`. A RetroArch se le contesta que su lienzo mide lo que mide el juego (lo dice el motor en
+  el log: `SET_GEOMETRY: 512x384`), y de agrandarlo se ocupa el navegador al componer la pantalla —algo que hace en cada cuadro
+  de todos modos— con `image-rendering: pixelated`: cada punto repetido, sin suavizar, que es lo mismo que hacía RetroArch. El
+  lienzo va justo donde quedaba la imagen, con la misma cuenta y el mismo redondeo de RetroArch (`placeOf`), en puntos de la
+  pantalla. Lo negro de los costados ahora es la página (`#stage`), que cancela los toques igual que antes. Si la imagen se ve
+  más chica que el juego (una ventana chica de la compu), o si el juego no lleva la proporción de sus puntos, queda como antes.
+- **Misma imagen, comprobado**: la misma escena con un lienzo y con el otro, en Chromium con la densidad de pantalla de verdad,
+  comparando **toda la pantalla punto por punto**: 20 tamaños (iPhone y Android parados y acostados, compu con escala de 100,
+  110, 125, 150 y 200 %, ventanas chicas), también girando el teléfono y como contesta Safari (sin
+  `devicePixelContentBoxSize`). Con una escena del juego y con una pantalla de ruido, donde cada punto es distinto de sus
+  vecinos: **0 distintos**. Lo único que cambia son los puntos que caen **justo en el borde** entre dos del juego (hasta el 1 %
+  en un teléfono o una compu y el 3 % en una ventana chica), donde los dos valen igual y cada placa de video redondea para
+  donde quiere.
+- En WebKit (Safari, y todo navegador del iPhone) el agrandado sin suavizar del lienzo sale del mismo lugar para un lienzo común
+  y para uno manejado por otro hilo (`RenderLayerBacking::updateContentsScalingFilters` → filtro «nearest» de Core Animation).
+- La prueba automática (`smoke.mjs`) compara los dos lienzos en Chromium y en WebKit con el juego de prueba. ¿Se da cuenta? Con
+  el lienzo suavizado a propósito, o corrido un punto, avisa.
+- **Medición** (Chromium de la sesión con una pantalla de 1284 × 2247; no hay placa de video, así que lo que haría la placa se
+  ve como trabajo del procesador; dos vueltas alternadas). En el iPhone lo que baja es lo que se copia: de ≈23 MB a ≈1,6 MB
+  por cuadro, si WebKit hace las dos copias:
+
+| | Lienzo de toda la pantalla | Del tamaño del juego |
+|---|---|---|
+| Ciudad Verde, quieto: procesador por cuadro | 75 ms | **27 ms** |
+| Ciudad Verde, quieto: FPS | 15 | **34** |
+| Ciudad Verde, caminando: procesador por cuadro | 65 ms | **35 ms** |
+| Ciudad Verde, caminando: FPS | 17 | **30** |
+
+- **Resultado**: **conservado**, por defecto `lienzo=1`.
+
+### E28 · El motor ya no frena a preguntar por el mando
+- **Qué se vio**: al leer los controles, RetroArch le pregunta a la página cómo están los mandos, en cada cuadro y **esperando la
+  respuesta**: el hilo del juego quedaba parado hasta que el hilo de la página se despertara y contestara. Desde que del mando se
+  ocupa la página (`gamepad.js`), la respuesta era siempre «no hay ninguno».
+- **Cambio**: al motor se le dice que el navegador no maneja mandos (`navigator.getGamepads` vacío; la página se guarda el
+  verdadero). Es un caso que RetroArch contempla: no registra el mando y no vuelve a preguntar.
+- **Medición** (avisos del motor al hilo de la página, por segundo, en Ciudad Verde): uno por cuadro → **0**. La prueba del mando
+  (cruceta, palanca, cambiar botones, desconectarlo apretado, menú, chat) sigue bien.
+- **Resultado**: **conservado**, sin interruptor.
 
 ## Decisiones tomadas solo (modo autónomo)
 

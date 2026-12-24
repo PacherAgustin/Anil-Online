@@ -470,6 +470,55 @@ async function manifestCheck() {
 
 // LABORATORIO: SMOKE_ONLY=<expresión regular> corre solo los casos cuyo nombre coincide (p. ej. "chromium v=threaded"
 // para probar en una máquina sin el motor sin hilos); SMOKE_BANCO=0 saltea el banco de medición.
+// El lienzo del tamaño del juego (src/canvas-fit.js) tiene que dar la misma imagen que el de toda la pantalla: el juego de prueba
+// con uno y con otro, y se compara punto por punto la franja del título, que está quieta. Los puntos que caen justo en el borde
+// entre dos del juego no cuentan: van para un lado o para el otro según cómo redondea la placa de video.
+async function canvasSession(browser, query) {
+  const context = await browser.newContext({ viewport: { width: 1500, height: 900 } });
+  try {
+    const seen = [];
+    for (const lienzo of [0, 1]) {
+      const page = await context.newPage();
+      const logs = [];
+      page.on("console", (m) => logs.push(m.text()));
+      page.on("pageerror", (e) => logs.push(`[pageerror] ${e.message}`));
+      await page.goto(`http://localhost:8123/play.html?${query}&lab=lienzo:${lienzo}`);
+      await page.waitForFunction(() => !document.getElementById("start").hidden, null, { timeout: 240000, polling: 500 });
+      await page.click("#start");
+      for (let i = 0; i < 240 && !logs.some((l) => l.includes("[juego] FPS")); i++) await page.waitForTimeout(500);
+      if (!logs.some((l) => l.includes("[juego] FPS"))) return `❌ lienzo=${lienzo}: el juego no arrancó: ${logs.slice(-3).join(" / ").slice(0, 300)}`;
+      await page.waitForTimeout(2000);
+      const { box, size } = await page.evaluate(() => {
+        const canvas = document.getElementById("canvas");
+        const { x, y, width, height } = canvas.getBoundingClientRect();
+        return { box: { x, y, width, height }, size: { width: canvas.width, height: canvas.height } };
+      });
+      seen.push({ box, size, png: decodePng(await page.screenshot()) });
+      await page.close();
+    }
+    const [{ png: a, size: before }, { png: b, box, size }] = seen;
+    const onEdge = (i, points, game) => ((2 * i + 1) * game) % (2 * points) === 0;
+    let equal = 0, edge = 0, different = 0, most = 0;
+    for (let y = 0; y < Math.floor((box.height * 26) / size.height); y++) {
+      for (let x = 0; x < box.width; x++) {
+        const i = (box.y + y) * a.w + box.x + x;
+        const d = Math.max(...[0, 1, 2].map((k) => Math.abs(a.px[i * a.bpp + k] - b.px[i * b.bpp + k])));
+        if (!d) equal++;
+        else if (onEdge(x, box.width, size.width) || onEdge(y, box.height, size.height)) edge++;
+        else {
+          different++;
+          most = Math.max(most, d);
+        }
+      }
+    }
+    const small = size.width === 640 && size.height === 480 && before.width === 1500 && before.height === 900;
+    return `${small && !different && equal > 10000 ? "✅" : "❌"} lienzo de ${size.width}×${size.height} en ${box.width}×${box.height} (antes ${before.width}×${before.height}): ` +
+      `puntos iguales ${equal}, en un borde ${edge}, distintos ${different}${different ? ` (hasta ${most})` : ""}`;
+  } finally {
+    await context.close();
+  }
+}
+
 const ONLY = process.env.SMOKE_ONLY ? new RegExp(process.env.SMOKE_ONLY) : null;
 const CASES = [
   ["chromium", chromium, "v=threaded", UPLOAD_ZIP], // juego del usuario: sube el .zip y arranca desde OPFS
@@ -655,6 +704,26 @@ if (process.env.SMOKE_BANCO !== "0") {
   } finally {
     await browser.close();
   }
+}
+for (const [bname, btype, query] of [
+  ["chromium", chromium, "v=threaded&game=prueba"],
+  ["webkit", webkit, "v=unthreaded"],
+  // (con hilos, como en el iPhone: el WebKit de Linux no arranca así)
+  ...(process.platform === "darwin" ? [["webkit", webkit, "v=threaded&opfs=0"]] : []),
+]) {
+  if (ONLY && !ONLY.test(`${bname} lienzo`)) continue;
+  console.log(`\n==================== ${bname} lienzo ====================`);
+  const browser = await btype.launch();
+  let line;
+  try {
+    line = await canvasSession(browser, query);
+  } catch (e) {
+    line = `❌ lienzo: ${e.message.slice(0, 300)}`;
+  } finally {
+    await browser.close();
+  }
+  console.log(`RESULTADO ${bname}: ${line}`);
+  results.push(`${bname} ${query}: ${line}`);
 }
 if (BIG_ZIP && (!ONLY || ONLY.test("chromium v=threaded (juego grande)"))) {
   console.log("\n==================== chromium v=threaded (juego grande) ====================");

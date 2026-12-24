@@ -47,8 +47,8 @@
 > «Controles», dinero, y pelear juntos en modo aleatorio; `cee468b`, run 51401444585), y enseguida el arreglo de pelear juntos
 > en nuzlocke (`zz-anil-web.rb` v15; `0ccd6af`, run 51410171905), y la **undécima tanda** (regalos, el amigo en el mapa y
 > mirar combates en vivo; `f4c60f0`, run 51466999685), y **menos calor** en el teléfono en dos partes: el dibujo (`a73ff22`,
-> run 51477551132) y el mapa (`b5956f2`, probado en la rama en el run 51501893874). **Falta que prueben la décima y la undécima
-> el usuario y su amigo**: los dos tienen que recargar la página (protocolo 5).
+> run 51477551132) y el mapa (`4432248`, run 51504225420). **Falta que prueben la décima y la undécima el usuario y su
+> amigo**: los dos tienen que recargar la página (protocolo 5).
 > - **Primera partida de los dos** (23-dic-2026, `61f7660`, iPhone + PC con mando, 32 minutos, con el log de cada uno): conexión
 >   directa sin un solo corte, 10–65 ms, sin errores ni trabas. Los dos juegan en **modo aleatorio**, y ahí los combates
 >   juntos estaban apagados. Después de jugar pidieron la **décima tanda** (abajo): combates amistosos, chat, «Controles» y más
@@ -75,7 +75,11 @@
 >   - **El juego** (`zz-anil-web.rb` v17, sección 16 f, E26): los eventos quietos y los personajes a los que no les cambió nada ya
 >     no repiten su recorrido entero en cada cuadro: en los pueblos y las cuevas, un 30–40 % menos de trabajo del mapa.
 >     Interruptor `eventos`.
->   - Si algo se viera raro, se apaga sin publicar nada: `play.html?lab=dibujo:0,eventos:0` (o en «🧪 Laboratorio»).
+>   - **La pantalla** (`canvas-fit.js`, E27): RetroArch dibujaba en un lienzo de toda la pantalla (1284 × 2247 en el iPhone) aunque
+>     el juego sea de 512 × 384, y el navegador lo copiaba entero en cada cuadro. Ahora el lienzo mide lo que el juego y lo
+>     agranda el navegador, sin suavizar y en el mismo lugar: misma imagen punto por punto. Interruptor `lienzo`.
+>   - El motor ya no frena en cada cuadro a preguntarle a la página por el mando (E28): del mando se ocupa la página.
+>   - Si algo se viera raro, se apaga sin publicar nada: `play.html?lab=dibujo:0,eventos:0,lienzo:0` (o en «🧪 Laboratorio»).
 >   - **Cómo se comprueba que un atajo no cambia el juego** (sirve para cualquier otro): dos partidas gemelas sin pantalla, con y
 >     sin el atajo, el mismo azar y el mismo robot, comparando todo el estado en cada cuadro, en todos los mapas; después, con
 >     cambios al azar («caos»); y rompiendo el atajo a propósito, para saber que la comparación se da cuenta. El banco usa los

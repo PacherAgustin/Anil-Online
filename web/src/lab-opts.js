@@ -90,6 +90,12 @@ export const LAB_SWITCHES = [
     values: { 0: "no (como antes)", 1: "sí" },
   },
   {
+    id: "lienzo",
+    name: "Lienzo del tamaño del juego, que agranda el navegador (misma imagen, menos calor; se aplica al recargar la página)",
+    def: "1",
+    values: { 0: "no: de toda la pantalla (como antes)", 1: "sí" },
+  },
+  {
     id: "nucleo",
     name: "Motor (se aplica al recargar la página)",
     def: "normal",

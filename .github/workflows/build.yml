@@ -14,7 +14,7 @@ on:
         description: Minutos que juegan seguido en la prueba a distancia
         default: "1"
       safari:
-        description: Prueba a distancia también con Safari, en una Mac
+        description: Pruebas también en una Mac (a distancia con Safari, y la del motor en WebKit)
         type: boolean
         default: false
 
@@ -354,6 +354,40 @@ jobs:
           npm install --no-save playwright@1.66.1
           npx playwright install --with-deps chromium webkit
           node scripts/smoke.mjs dist "$RUNNER_TEMP/anil-prueba-subir.zip" "$RUNNER_TEMP/anil-prueba-grande.zip"
+
+  smoke-mac:
+    # Lo mismo en el WebKit de una Mac, que es lo más parecido al iPhone: dibuja por el mismo camino (Core Animation) y deja usar
+    # el motor con hilos, que en el de Linux no arranca. Solo si se pide al lanzarla (ver «lejos-safari»).
+    name: Prueba automática del motor en una Mac
+    needs: site
+    if: inputs.safari
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Descargar el sitio armado
+        uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: pages-artifact
+
+      - name: Probar en WebKit
+        working-directory: web
+        env:
+          SMOKE_ONLY: ^webkit
+          SMOKE_BANCO: "0"
+        run: |
+          mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
+          npm install --no-save playwright@1.66.1
+          npx playwright install webkit
+          node scripts/smoke.mjs dist
 
   sala:
     # La sala de a dos con el servicio real que usan los jugadores (la red de las sesiones no deja probarlo).

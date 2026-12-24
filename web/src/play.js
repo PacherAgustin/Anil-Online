@@ -26,6 +26,7 @@ import duelRb from "../compat/online-duel.rb?raw";
 import watchRb from "../compat/online-watch.rb?raw";
 // Va pegado delante del código del motor: menos órdenes de dibujo para el navegador, con la misma imagen
 import thriftJs from "./gl-thrift.js?raw";
+import { fitCanvas } from "./canvas-fit.js";
 import { setupOnline, onlineLine, openChat, watchFriend } from "./online-ui.js";
 import { tone } from "./tone.js";
 import { setupKeyboard } from "./keyboard.js";
@@ -154,7 +155,7 @@ document.addEventListener("dblclick", (e) => outsideLog(e) && e.preventDefault()
 // eso viene de los eventos táctiles "nativos" (no alcanza con cancelar los de puntero). Sobre los
 // controles y la imagen del juego se cancelan touchstart/touchmove/touchend; los eventos de puntero
 // (que usa la cruceta y los botones) siguen llegando igual.
-const onGame = (e) => e.target?.closest?.("#pad, canvas.game");
+const onGame = (e) => e.target?.closest?.("#pad, #stage");
 for (const ev of ["touchstart", "touchmove", "touchend"]) {
   document.addEventListener(ev, (e) => onGame(e) && e.cancelable && e.preventDefault(), { passive: false });
 }
@@ -473,7 +474,10 @@ function onGameEnd(t) {
   );
 }
 
+// El lienzo, del tamaño del juego (el motor dice cuánto mide): la misma imagen con mucho menos trabajo por cuadro
+const canvasLine = LAB.lienzo === "0" ? () => {} : fitCanvas($("canvas"), $("stage"));
 function onEngineLine(t) {
+  canvasLine(t);
   watchMount(t);
   if (GAME_END.test(t)) onGameEnd(t);
   loadingStep(t);
