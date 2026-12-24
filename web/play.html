@@ -76,13 +76,25 @@
     <div id="mepanel" hidden>
       <div class="emubox" role="dialog" aria-label="Mi personaje">
         <div class="emutitle">🎨 Mi personaje</div>
-        <div id="mebody">
-          <div class="muted">El color de tu nombre, como lo ve tu amigo:</div>
+        <div id="mepreview">
           <div id="mename"></div>
-          <div id="mecolors"></div>
+          <div id="meviews" hidden></div>
+        </div>
+        <div id="mebody">
+          <div class="muted">Así te ve tu amigo.</div>
+          <div class="metitle">🏷️ Color de tu nombre</div>
+          <div id="mecolors" class="mecolors"></div>
+          <div class="metitle">🧢 Gorro</div>
+          <div id="mehats" class="megrid"></div>
+          <div id="mehatcolors" class="mecolors"></div>
+          <div id="mepokehats" class="megrid"></div>
+          <div class="metitle">👕 Remera</div>
+          <div id="meshirts" class="mecolors"></div>
+          <div class="metitle">👖 Pantalón</div>
+          <div id="mepants" class="mecolors"></div>
           <div class="metitle">✨ Efecto al caminar</div>
           <div class="muted" id="mestepsinfo"></div>
-          <div id="mesteps"></div>
+          <div id="mesteps" class="megrid"></div>
         </div>
         <button id="meclose" type="button">Cerrar</button>
       </div>
@@ -153,6 +165,7 @@
             <p><b>Reglas</b>: las que elija uno en la PC del cuarto (nuzlocke, random…) le quedan también al otro, con el libro de reglas. Si el otro ya tiene Pokémon, el juego le pregunta antes.</p>
             <p><b>Gestos</b>: el botón con la cara, arriba (en la compu, la tecla G). La que elijas aparece sobre tu personaje. Si tu amigo está en un combate le sale chiquita en una esquina, para reaccionar mientras lo mirás sin molestarlo.</p>
             <p><b>Efectos al caminar</b>: a veces, al vencer a un entrenador, ganás uno (llamas, rayos, alas…). Los líderes siempre dan. Nunca les sale el mismo a los dos, y si pelean juntos ganan los dos. El que usás se elige en Emulador → Mi personaje.</p>
+            <p><b>Disfraces</b>: en Emulador → Mi personaje se eligen un gorro (de colores o de Pokémon) y el color de la remera y del pantalón. Los ven los dos.</p>
             <p><b>Avisos</b>: si a tu amigo le pasa algo importante (una medalla, un shiny, una captura rara, una evolución, una muerte en nuzlocke), te sale un cartelito arriba.</p>
             <p><b>Chat</b>: con el botón 💬 de arriba (en la compu, también con la tecla T).</p>
             <p><b>Gimnasios</b>: a cada líder le gana cada uno por su cuenta. Para el siguiente, los dos tienen que tener la medalla anterior.</p>

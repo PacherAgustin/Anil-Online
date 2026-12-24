@@ -88,7 +88,14 @@
 >      Los puntos 5 a 9, publicados el 24-dic-2026 (`8e99a65`, corrida 51537367923, página publicada verificada). De paso se arregló
 >      algo que encontró la prueba: por el puente, un mensaje del chat podía quedar «sin entregar» aunque hubiera llegado, porque
 >      los primeros mensajes podían adelantarse a la respuesta al saludo (`begin` en `bridge.js`).
->   10. **Disfraces**: «gorros de pokemones, gorros de colores, ropas de colores»; no de entrenadores.
+>   10. **Disfraces** (`online-outfit.rb`): «gorros de pokemones, gorros de colores, ropas de colores»; no de entrenadores. Son 6
+>       gorros de 14 colores y 25 de Pokémon, dibujados a mano de frente, de lado y de atrás (`art-hats.txt`), y 14 colores para la
+>       remera y el pantalón. Se eligen en «Emulador → 🎨 Mi personaje», que muestra cómo queda, y se guardan en el navegador, como
+>       el color del nombre. No agregan trabajo por cuadro: se arma una sola vez una hoja del personaje ya vestida y el juego la
+>       usa en lugar de la suya. La cabeza y la ropa se buscan en la hoja de cualquier personaje, también corriendo, en bicicleta,
+>       surfeando y pescando; el log dice qué encontró en cada una (`disfraz: …`). Viaja en el saludo (`H`), en un campo más.
+>       **Falta verlo con los personajes de verdad del juego**: se le pidieron al usuario los `POKEMONTRAINER*` de
+>       `Graphics/Characters` (se usan solo para probar; no van al repositorio).
 >   11. **Efectos épicos al caminar** (`online-steps.rb`), «ganables solo cuando derrotamos a un entrenador, a cada uno de los
 >       jugadores le tiene que salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)». Son
 >       51 recetas que combinan 140 dibujos hechos a mano (`art-steps.txt`). El primer entrenador vencido da uno seguro, y también
@@ -96,7 +103,8 @@
 >       entrenadores, más o menos). Si pelean juntos y a uno le sale, le sale también al otro. Cada uno elige primero de su mitad de
 >       la lista, así no les toca el mismo aunque ganen a la vez o sin conexión; si igual se repite (lo ganaron antes de
 >       encontrarse), al que no es dueño de esa mitad le toca otro. Quedan en la partida. El que se usa se elige en «Emulador → 🎨
->       Mi personaje». Mensaje `F`. Cada uno agrega entre 0,3 y 1 ms de Ruby por cuadro al caminar, y nada quieto.
+>       Mi personaje». Mensaje `F`. Cada uno agrega entre 0,3 y 1 ms de Ruby por cuadro al caminar, y nada quieto. Publicados el
+>       24-dic-2026 (`e096d20`, corrida 51541962102, página publicada verificada).
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.

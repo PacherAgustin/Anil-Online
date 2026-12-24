@@ -5,7 +5,7 @@ import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM
 import { stayAwake } from "./stay-awake.js";
 import { setupChat } from "./chat.js";
 import { tone } from "./tone.js";
-import { setupMe, myColor, showSteps } from "./me.js";
+import { setupMe, myColor, myOutfit, showSteps, showView } from "./me.js";
 import { setupEmotes } from "./emotes.js";
 
 const $ = (id) => document.getElementById(id);
@@ -94,6 +94,7 @@ export function onlineLine(kind, text, getMemory) {
   if (kind === "a") return chat.news(text);
   if (kind === "r") return emotes.corner(text[0] === "1", text.slice(2));
   if (kind === "k") return showSteps(text.split("\t"));
+  if (kind === "v") return showView(text.split("\t"));
   if (kind === "j") return (together = text === "1"), render();
   const [addr, size] = text.split(" ").map(Number);
   try {
@@ -102,6 +103,7 @@ export function onlineLine(kind, text, getMemory) {
     mailbox.send("L\tE\t" + performance.now());
     if (screenRate) mailbox.send("L\tH\t" + screenRate);
     tellColor();
+    mailbox.send("L\tO\t" + myOutfit());
     tellGame();
   } catch (e) {
     log("⚠️ no se pudo usar el buzón del motor: " + e.message);

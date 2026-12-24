@@ -6,7 +6,7 @@
 # Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb), y los dos juegan con las mismas reglas (online-rules.rb).
 # Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb) y combates amistosos (online-duel.rb).
 # Y además: regalarse objetos y dinero (online-gift.rb), verse en el mapa de la región (online-map.rb), mirar en vivo el
-# combate del otro (online-watch.rb) y los mismos salvajes en el mapa de los dos (online-wild.rb).
+# combate del otro (online-watch.rb), los mismos salvajes en el mapa de los dos (online-wild.rb) y disfraces (online-outfit.rb).
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
@@ -14,12 +14,13 @@
 #     son de confianza: se revisa cada dato antes de usarlo).
 #   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición), "»w …"
 #     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando), "»a …" (aviso del otro: la página lo
-#     muestra un rato sobre el juego, con su nombre adelante) "»j …" (1: los dos en el mismo mapa), "»r …" (un gesto) y
-#     "»k …" (los efectos al caminar que tengo).
+#     muestra un rato sobre el juego, con su nombre adelante) "»j …" (1: los dos en el mismo mapa), "»r …" (un gesto),
+#     "»k …" (los efectos al caminar que tengo) y "»v …" (cómo quedo con mi disfraz).
 # Mensajes entre jugadores (campos separados por tabulador):
 #   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador> <color>
+#     <disfraz>
 #     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida; color: el del
-#     contorno de su nombre, RRGGBB, o nada)
+#     contorno de su nombre, RRGGBB, o nada; disfraz: gorro,su color,remera,pantalón)
 #   P <mapa> <x> <y> <dirección> <gráfico> <tono> <ms por cuadro> <oculto> <actividad>
 #     <mapa> <x> <y> <dirección> <gráfico> <tono>                       lo mismo del Pokémon que sigue (o nada)
 #     <escalera>;<salto>;<montura>;<escalera>;<salto>                   cómo se los dibuja (o nada): ver AnilOnline#look
@@ -121,6 +122,7 @@ module AnilOnline
       when "W" then Watch.clicked
       when "G" then Emotes.show(:me, a[0])
       when "F" then Steps.asked(a)
+      when "O" then Outfit.asked(a)
       when "H" then AnilWeb.screen_hz = a[0].to_i
       when "N"
         @color = a[0].to_s
@@ -142,7 +144,7 @@ module AnilOnline
         was = @friend
         type = a[6].to_s =~ /\A\w{1,60}\z/ && GameData::TrainerType.exists?(a[6].to_sym) ? a[6].to_sym : nil
         @friend = { name: a[2].to_s.delete("\\\\<>")[0, 16], version: ver, proto: a[0].to_i, id: a[4].to_i, badges: a[5] ? a[5].to_i & 0xFF : nil, type: type,
-                    color: a[7].to_s[/\A\h{6}\z/] }
+                    color: a[7].to_s[/\A\h{6}\z/], look: Outfit::Look.read(a[8].to_s.split(",")) }
         log("el otro jugador es «#{@friend[:name]}» (juego #{ver}, protocolo #{a[0]}, medallas #{@friend[:badges].to_i.digits(2).sum})")
         log("⚠️ versiones distintas de la página: acá protocolo #{PROTO}, allá #{a[0]}") if @friend[:proto] != PROTO
         log("⚠️ versiones distintas: acá #{game_version}, allá #{ver}") if ver != game_version && !ver.empty? && !game_version.empty?
@@ -194,9 +196,9 @@ module AnilOnline
       !$game_system.menu_disabled && $game_map.map_id != $data_system.start_map_id
     end
 
-    # Quién soy: nombre, id, medallas (sin una partida abierta: nadie) y color de mi nombre (elegido en la página)
+    # Quién soy: nombre, id, medallas (sin una partida abierta: nadie) y, elegidos en la página, el color de mi nombre y mi disfraz
     def me
-      (in_game? ? [$player.name.to_s, $player.id, Gyms.mask, $player.trainer_type] : ["", 0, 0, ""]) << @color.to_s
+      (in_game? ? [$player.name.to_s, $player.id, Gyms.mask, $player.trainer_type] : ["", 0, 0, ""]) << @color.to_s << Outfit.mine.to_a.join(",")
     end
 
     # Si algo cambió desde el último saludo, se saluda ya (el otro contesta con lo que le haya quedado pendiente)
@@ -579,6 +581,7 @@ module AnilOnline
       Watch.install
       Wild.install
       News.install
+      Outfit.install
       log("listo para mostrar al otro jugador (juego #{game_version})")
     end
   end
@@ -859,9 +862,11 @@ module AnilOnline
     end
 
     def load_graphic
-      return if @name == @fig.name && @hue == @fig.hue
+      look = (AnilOnline.friend || {})[:look] if @label
+      return if @name == @fig.name && @hue == @fig.hue && @look == look
       @name = @fig.name
       @hue = @fig.hue
+      @look = look
       @bush&.dispose
       @bush = nil
       @bush_depth = 0
@@ -873,7 +878,9 @@ module AnilOnline
       unless pbResolveBitmap(path)
         return AnilWeb.log_once("online:gr:#{@name}", "online: falta el gráfico «#{@name}» del otro jugador")
       end
-      @anim = AnimatedBitmap.new(path, @hue)
+      suit = Outfit.suit(@name, @hue, look)
+      @anim = suit || AnimatedBitmap.new(path, @hue)
+      @over = suit ? suit.over : 4 # lo que queda vacío arriba de la cabeza (o del gorro): ahí va el nombre
       @cw = @anim.width / 4
       @ch = @anim.height / 4
       @sprite.ox = @cw / 2
@@ -963,7 +970,7 @@ module AnilOnline
 
     def update_label
       @label.x = @sprite.x
-      @label.y = @sprite.y - @ch * @sprite.zoom_y + 6
+      @label.y = @sprite.y - (@sprite.oy - @over) * @sprite.zoom_y + 2
       friend = AnilOnline.friend || {}
       text = (friend[:name].to_s + ACTIVITY[@fig.activity].to_s).strip
       return if text == @text

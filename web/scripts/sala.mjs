@@ -250,15 +250,19 @@ const controls = (title, browser, options) =>
       await me();
       await page.click('#mecolors [title="Celeste"]');
       check("el color del nombre se ve en la muestra", /28, 158, 232/.test(await page.evaluate(() => getComputedStyle(document.getElementById("mename")).textShadow)));
+      await page.click('#mepokehats button:has-text("Pikachu")');
+      await page.click('#meshirts [title="Verde"]');
       await page.reload();
       await page.waitForSelector("#emubtn");
       await me();
       check("el color del nombre queda guardado", (await page.getAttribute('#mecolors [aria-pressed="true"]', "title")) === "Celeste");
+      const worn = await page.evaluate(() => ["mehats", "mepokehats", "meshirts", "mepants"].map((id) => [...document.querySelectorAll(`#${id} [aria-pressed="true"]`)].map((b) => b.title || b.textContent).join()).join("|"));
+      check(`el disfraz queda guardado (${worn})`, worn === "|Pikachu|Verde|Original");
     } catch (e) {
       wrong.push(String(e.message || e).split("\n")[0]);
     }
     await context.close();
-    report(wrong.length ? "❌" : "✅", `«Controles» en ${title}: ${wrong.length ? wrong.join(" · ") : "teclas, mando, tamaños, esconder los botones y color del nombre"}`);
+    report(wrong.length ? "❌" : "✅", `«Controles» en ${title}: ${wrong.length ? wrong.join(" · ") : "teclas, mando, tamaños, esconder los botones, color del nombre y disfraz"}`);
   });
 
 // `query`: para los dos, o [el que crea, el que entra]
