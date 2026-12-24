@@ -94,6 +94,8 @@
 >       el color del nombre. No agregan trabajo por cuadro: se arma una sola vez una hoja del personaje ya vestida y el juego la
 >       usa en lugar de la suya. La cabeza y la ropa se buscan en la hoja de cualquier personaje, también corriendo, en bicicleta,
 >       surfeando y pescando; el log dice qué encontró en cada una (`disfraz: …`). Viaja en el saludo (`H`), en un campo más.
+>       Probado con dos robots haciendo de todo 7 minutos (75 cambios de ropa, 21 combates) sin errores. Publicados el 24-dic-2026
+>       (`468bb0b`, corrida 51549167627, página publicada verificada).
 >       **Falta verlo con los personajes de verdad del juego**: se le pidieron al usuario los `POKEMONTRAINER*` de
 >       `Graphics/Characters` (se usan solo para probar; no van al repositorio).
 >   11. **Efectos épicos al caminar** (`online-steps.rb`), «ganables solo cuando derrotamos a un entrenador, a cada uno de los
