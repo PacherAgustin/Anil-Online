@@ -46,9 +46,26 @@
 > entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730), y la **décima tanda** (combates amistosos, chat,
 > «Controles», dinero, y pelear juntos en modo aleatorio; `cee468b`, run 51401444585), y enseguida el arreglo de pelear juntos
 > en nuzlocke (`zz-anil-web.rb` v15; `0ccd6af`, run 51410171905), y la **undécima tanda** (regalos, el amigo en el mapa y
-> mirar combates en vivo; `f4c60f0`, run 51466999685), y **menos calor** en el teléfono en dos partes: el dibujo (`a73ff22`,
-> run 51477551132) y el mapa (`4432248`, run 51504225420). **Falta que prueben la décima y la undécima el usuario y su
-> amigo**: los dos tienen que recargar la página (protocolo 5).
+> mirar combates en vivo; `f4c60f0`, run 51466999685), y **menos calor** en el teléfono en tres partes: el dibujo (`a73ff22`,
+> run 51477551132), el mapa (`4432248`, run 51504225420) y la pantalla (`1930c92`, run 51516143041). **Falta que prueben la
+> décima y la undécima el usuario y su amigo**: los dos tienen que recargar la página (protocolo 5).
+> - **Pedidos del 24-dic-2026** (el usuario: «Sigue indefinidamente hasta terminar todos los pedidos»). En orden de trabajo:
+>   1. **«FPS (web)»** en Opciones, en lugar de «Modo ahorro (web)»: 30, 40, 60 y más, hasta los que dé la pantalla (`fps=` en
+>      `anil-web-ajustes.txt`; la página le dice al juego los refrescos con `L\tH\t<hz>`). De fábrica quedan los de siempre, 60.
+>      La velocidad del juego no cambia y la partida no se entera. A menos FPS que la pantalla, los cuadros repetidos no se
+>      vuelven a dibujar (OPTIMIZACIONES.md, E29).
+>   2. **Contorno de color en los nombres** de los jugadores, a elegir en «Emulador».
+>   3. **Reglas iguales para los dos** («las que elegimos en la pc»): si las elige uno, al otro también «le sale el libro de reglas».
+>   4. **Bonus por estar juntos**: «un poquitito más de probabilidad de que salgan shinies».
+>   5. **Gestos**: emojis dibujados desde cero, como Pokémon en pixel art (risa, enojo, llanto, serio…), arriba del personaje.
+>   6. **Reacciones en vivo** de quien mira un combate, «que no sean molestas para el que está en batalla concentrado».
+>   7. **Avisos del otro** (medalla, shiny, captura, muerte).
+>   8. **Disfraces**: «gorros de pokemones, gorros de colores, ropas de colores»; no de entrenadores.
+>   9. **Efectos épicos al caminar**, «ganables solo cuando derrotamos a un entrenador, a cada uno de los jugadores le tiene que
+>      salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)».
+>   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
+>     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
+>     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
 > - **Primera partida de los dos** (23-dic-2026, `61f7660`, iPhone + PC con mando, 32 minutos, con el log de cada uno): conexión
 >   directa sin un solo corte, 10–65 ms, sin errores ni trabas. Los dos juegan en **modo aleatorio**, y ahí los combates
 >   juntos estaban apagados. Después de jugar pidieron la **décima tanda** (abajo): combates amistosos, chat, «Controles» y más
@@ -84,7 +101,6 @@
 >     sin el atajo, el mismo azar y el mismo robot, comparando todo el estado en cada cuadro, en todos los mapas; después, con
 >     cambios al azar («caos»); y rompiendo el atajo a propósito, para saber que la comparación se da cuenta. El banco usa los
 >     archivos del juego y queda afuera del repositorio.
->   - Idea sin empezar: en las pantallas quietas, no volver a mandar un cuadro idéntico al anterior.
 > - **Límite de este motor, para no volver a tropezar**: si `Marshal.load` falla y el error se atrapa ahí mismo, la pila queda
 >   desalineada y el motor se cae en la siguiente función propia (`b.stack_ptr % WASMSTACKALIGN == 0`). De 25 errores
 >   distintos, pasa solo con ese. No pasa si el error sale por un cierre hecho en C (`File.open` o `StringIO.open` con
@@ -1119,7 +1135,7 @@ Resumen de los errores 1–12 de arriba, como reglas:
     orden y se sueltan al revés). En la precarga (sección 12), `Scene_Map#call_menu` se cancela si BACK se apretó
     sin la marca; `Game_Player#can_run?` toma B mantenido (sin la marca) como ACTION. En menús y combates B y
     «Menú» siguen siendo BACK. `Input::SHIFT` no lo usa Añil en el juego (solo el compilador de DBK).
-  - **Opción «Modo ahorro (web)»** en Opciones (`MenuHandlers`, `EnumOption`): 30 cuadros por segundo. Essentials
+  - **Opción «Modo ahorro (web)»** en Opciones (`MenuHandlers`, `EnumOption`; desde la v18 es «FPS (web)»): 30 cuadros por segundo. Essentials
     v21 y el turbo de Añil (`425_Turbo`: escala `System.uptime`) miden el tiempo con el reloj, así que el juego va
     a la misma velocidad, solo menos suave. Se guarda en la carpeta de partidas (`anil-web-ajustes.txt`,
     `ahorro=1`; Multi Save solo mira `Partida N.rxdata`) y se aplica desde el arranque.

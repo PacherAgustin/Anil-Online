@@ -6,7 +6,8 @@
 //   - se recuerda cómo quedó todo y solo pasa lo que cambia algo;
 //   - los dibujos seguidos que son un rectángulo derecho y que comparten todo lo demás (los cuadritos del piso con la misma
 //     lámina) se juntan y salen en una sola orden, en el mismo orden. Solo si sus esquinas caen justo en el borde de un
-//     píxel: así la cuenta da exactamente lo mismo que haciéndola la placa.
+//     píxel: así la cuenta da exactamente lo mismo que haciéndola la placa;
+//   - los cuadros repetidos no se dibujan otra vez (abajo, «Cuadros repetidos»).
 // Cualquier otra orden primero saca lo que estaba juntado y después pasa como vino.
 //
 // play.js pega este archivo, tal cual, delante del código del motor: el motor pide su contexto WebGL y le llega ya envuelto.
@@ -23,11 +24,14 @@ function thriftyGL(gl) {
   const CORNERS_BINDING = 0x8894;
   const INDICES_BINDING = 0x8895;
   const VAO_BINDING = 0x85b5;
+  const READ_FRAMEBUFFER = 0x8ca8;
   const RECT = [0, 1, 2, 2, 3, 0]; // las esquinas de los dos triángulos de un rectángulo, como las numera el motor
   const RECT_BYTES = 128; // un rectángulo del motor: 4 esquinas de 8 números (lugar, lugar en la textura y color)
   const MOST = 1024; // rectángulos juntos
   // Órdenes a las que no les importan ni el VAO ni los búferes
   const ALONE = /^(uniform|blend|clear|texImage|texSubImage|texStorage|copyTex|pixelStorei|stencil|depth|color|framebuffer|bindFramebuffer|bindRenderbuffer|viewport|scissor|enable$|disable$)/;
+  // Órdenes que por sí solas no cambian lo que se ve
+  const QUIET = /^(viewport|clearColor$|disable$|blend|enableVertexAttribArray|get|is)/;
   const real = {};
   for (let proto = gl; proto && proto !== Object.prototype; proto = Object.getPrototypeOf(proto)) {
     for (const name of Object.getOwnPropertyNames(proto)) {
@@ -56,6 +60,31 @@ function thriftyGL(gl) {
   let joined = null; // nuestro VAO
   let joinedBuffer = null;
   const STILL = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+
+  // Cuadros repetidos: si el juego va a menos FPS que la pantalla, entre un cuadro y el siguiente RetroArch vuelve a dibujar
+  // el mismo en la página. Si desde el último no cambió nada y lo pide exactamente igual, no se manda: la página sigue
+  // mostrando el que tiene, y ni la placa ni el navegador tienen que volver a armar la pantalla.
+  let page = true; // lo que se dibuja va a la página (y no a una lámina)
+  let news = true; // cambió algo desde el último cuadro que se mandó
+  let wipe = 0; // la página está por borrarse: se manda junto con el dibujo
+  let again = false; // este cuadro era repetido
+  const asked = []; // cómo pidió RetroArch el último
+  let at = 0;
+  const note = (...values) => {
+    for (const value of values) {
+      if (asked[at] !== value) {
+        asked[at] = value;
+        news = true;
+      }
+      at++;
+    }
+  };
+  const change = () => {
+    news = true;
+    if (wipe === 0) return;
+    real.clear.call(gl, wipe);
+    wipe = 0;
+  };
 
   const useVao = (v) => v !== vaoNow && real.bindVertexArray.call(gl, (vaoNow = v));
   const useBuffer = (b) => b !== bufferNow && real.bindBuffer.call(gl, CORNERS, (bufferNow = b));
@@ -95,6 +124,7 @@ function thriftyGL(gl) {
     if (count === 0) return;
     const n = count;
     count = 0;
+    change();
     if (n === 1) {
       // (uno solo: como lo pidió el motor)
       setPlace(program.place, firstPlace);
@@ -120,15 +150,63 @@ function thriftyGL(gl) {
   for (const name in real) {
     const call = real[name];
     if (name === "isContextLost") continue;
-    gl[name] = ALONE.test(name)
-      ? function () {
-          if (count !== 0) flush();
-          return call.apply(gl, arguments);
-        }
-      : function () {
-          settle();
-          return call.apply(gl, arguments);
-        };
+    const before = ALONE.test(name) ? flush : settle;
+    const quiet = QUIET.test(name);
+    gl[name] = function () {
+      before();
+      if (!quiet) change();
+      else if (page) note(name, ...arguments);
+      return call.apply(gl, arguments);
+    };
+  }
+
+  // --- La página ---
+  gl.bindFramebuffer = (target, f) => {
+    flush();
+    if (wipe !== 0) change();
+    if (target !== READ_FRAMEBUFFER) {
+      page = !f;
+      again = false;
+      at = 0;
+    }
+    real.bindFramebuffer.call(gl, target, f);
+  };
+  gl.clear = (mask) => {
+    flush();
+    if (wipe !== 0 || !page) change();
+    if (page) wipe = mask;
+    else real.clear.call(gl, mask);
+  };
+  gl.drawArrays = (mode, from, n) => {
+    const whole = page && wipe !== 0;
+    if (whole) {
+      note(mode, from, n, wipe, program, textures[unit]);
+      if (!news) {
+        wipe = 0;
+        again = true;
+        return;
+      }
+    }
+    if (again) {
+      news = true; // (un cartel de RetroArch encima de un repetido: salen los dos en el próximo)
+      return;
+    }
+    settle();
+    change();
+    real.drawArrays.call(gl, mode, from, n);
+    if (whole) news = false;
+  };
+  // Cambiarle el tamaño a la página, aunque sea al mismo, la borra
+  for (const side of ["width", "height"]) {
+    const { get, set } = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(gl.canvas), side);
+    Object.defineProperty(gl.canvas, side, {
+      configurable: true,
+      get,
+      set(size) {
+        set.call(this, size);
+        news = true;
+      },
+    });
   }
 
   // --- Texturas ---
@@ -160,12 +238,14 @@ function thriftyGL(gl) {
       known[name] = value;
     }
     flush();
+    change();
     real.texParameteri.call(gl, target, name, value);
   };
   gl.texParameterf = (target, name, value) => {
     const t = target === TEXTURE_2D && textures[unit];
     if (t && t.known) delete t.known[name];
     flush();
+    change();
     real.texParameterf.call(gl, target, name, value);
   };
 
@@ -186,13 +266,14 @@ function thriftyGL(gl) {
     }
     return place;
   };
-  gl.uniformMatrix4fv = function (place, transpose, data, at, length) {
+  gl.uniformMatrix4fv = function (place, transpose, data, from, length) {
     if (place && place.asked && place === program?.place && !transpose && length === 16) {
       const asked = place.asked;
-      for (let i = 0; i < 16; i++) asked[i] = data[at + i];
+      for (let i = 0; i < 16; i++) asked[i] = data[from + i];
       return;
     }
     flush();
+    change();
     if (place && program && place === program.place) program.place = null; // (puesta de otra forma: ese programa queda afuera)
     real.uniformMatrix4fv.apply(gl, arguments);
   };
@@ -203,11 +284,13 @@ function thriftyGL(gl) {
       place.y = y;
     }
     flush();
+    change();
     real.uniform2f.call(gl, place, x, y);
   };
   gl.uniform2fv = function (place) {
     if (place) place.x = undefined;
     flush();
+    change();
     real.uniform2fv.apply(gl, arguments);
   };
 
@@ -222,6 +305,7 @@ function thriftyGL(gl) {
   };
   gl.vertexAttribPointer = (index, size, type, normalized, stride, offset) => {
     settle();
+    if (page) note(buffer, index, size, type, stride, offset);
     real.vertexAttribPointer.call(gl, index, size, type, normalized, stride, offset);
     if (!vao || index > 1) return;
     const fits = size === 2 && type === FLOAT && stride === 32 && offset === index * 8;
@@ -256,6 +340,7 @@ function thriftyGL(gl) {
   };
   gl.bufferData = function (target, data, usage, at, length) {
     settle();
+    change();
     real.bufferData.apply(gl, arguments);
     if (target === CORNERS && buffer) {
       buffer.rect = data === RECT_BYTES ? new Float32Array(RECT_BYTES / 4) : null;
@@ -280,6 +365,7 @@ function thriftyGL(gl) {
       settle();
       buffer.rect = null; // (cambiado de a pedazos: ese rectángulo queda afuera)
     } else settle();
+    change();
     if (target === INDICES && (vao || none).indices) (vao || none).indices.rects = false;
     real.bufferSubData.apply(gl, arguments);
   };
@@ -322,6 +408,7 @@ function thriftyGL(gl) {
       }
     }
     settle();
+    change();
     if (place) setPlace(place, place.asked);
     real.drawElements.call(gl, mode, n, type, offset);
   };

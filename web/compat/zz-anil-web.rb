@@ -1976,7 +1976,7 @@ module AnilWeb
   def self.fps_about
     limit = fps_limits[fps_index]
     text = FPS_ABOUT[limit] || "Se ve más suave, si tu equipo puede. Calienta más y gasta más batería."
-    text = "Tu pantalla muestra hasta #{[@screen_hz, 60].max}. #{text if @screen_hz > 60}" if limit == 0
+    text = "Tu pantalla muestra hasta #{[@screen_hz, 60].max}.#{" Más suave, pero calienta más." if @screen_hz > 60}" if limit == 0
     "#{text}\nLa velocidad del juego no cambia."
   end
 

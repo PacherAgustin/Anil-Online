@@ -721,6 +721,18 @@ modo a 30).
   (cruceta, palanca, cambiar botones, desconectarlo apretado, menú, chat) sigue bien.
 - **Resultado**: **conservado**, sin interruptor.
 
+### E29 · Cuadros repetidos: no se vuelven a dibujar (`dibujo`)
+- **Para qué**: la opción «FPS (web)» deja elegir 30 o 40. RetroArch da una vuelta por cada refresco de la pantalla y, cuando al
+  juego todavía no le toca un cuadro nuevo, vuelve a dibujar el mismo en la página; el navegador arma otra vez toda la pantalla
+  para mostrar exactamente lo mismo. Pasa también con el juego a 60 en una pantalla de 90, 120 o 144.
+- **Cambio** (`gl-thrift.js`): si desde el último cuadro que se mandó no se dibujó ni se cargó nada, y RetroArch lo pide igual (la
+  misma lámina, el mismo lugar, el mismo tamaño), no se manda ni el borrado ni el dibujo. La página sigue mostrando el que tiene.
+  Si cambia el tamaño del lienzo (al girar el teléfono), el próximo se dibuja siempre.
+- **Comprobación**: 85 fotos seguidas de Ciudad Verde a 30, quieto y girando la pantalla cinco veces: ninguna en negro.
+- **Medición** (máquina de la sesión, juego de prueba, límite en 30, pantalla de 60 Hz): proceso gráfico 32 % → 26 % de un
+  procesador; el del juego, 21 % → 17 %.
+- **Resultado**: **conservado**, con el mismo interruptor que el filtro (`dibujo`).
+
 ## Decisiones tomadas solo (modo autónomo)
 
 - Prefijo «lab» con carpeta `lab/` en OPFS (y no `lab-…` en la raíz): así el laboratorio ocupa una sola entrada en
