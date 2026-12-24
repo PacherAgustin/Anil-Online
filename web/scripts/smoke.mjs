@@ -585,6 +585,83 @@ async function cutSession(browser, query) {
   }
 }
 
+// «Mi personaje» y «Controles» en la pantalla de un celular (con el motor de Safari es lo más parecido al iPhone que hay en Linux): los
+// cuadros entran enteros, los dibujos están, lo elegido queda guardado y nada da error. No hace falta que ande el juego.
+async function menusSession(browser, query) {
+  const context = await browser.newContext({ viewport: { width: 428, height: 780 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
+  const bad = [];
+  const check = (name, ok) => ok || bad.push(name);
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", (e) => bad.push(`error: ${e.message}`));
+    const open = async () => {
+      await page.goto(`http://localhost:8123/play.html?${query}`);
+      await page.waitForFunction(() => !document.getElementById("start").hidden, null, { timeout: 240000, polling: 500 });
+    };
+    const enter = async (button) => {
+      await page.tap("#emubtn");
+      await page.tap(button);
+    };
+    const fits = (sel) =>
+      page.evaluate((sel) => {
+        const r = document.querySelector(sel + " .emubox").getBoundingClientRect();
+        return r.width > 200 && r.height > 100 && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      }, sel);
+    const pressed = (row) => page.evaluate((row) => [...document.querySelectorAll(row + " button")].findIndex((b) => b.ariaPressed === "true"), row);
+    const chosen = () => Promise.all(["#mecolors", "#mehats", "#mehatcolors", "#mepokehats", "#meshirts", "#mepants"].map(pressed));
+
+    await open();
+    await enter("#emume");
+    check("«Mi personaje» no entra en la pantalla", await fits("#mepanel"));
+    // (cada dibujo tiene que tener puntos pintados)
+    const drawn = await page.evaluate(() =>
+      [...document.querySelectorAll("#mehats canvas, #mepokehats canvas")].filter((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data.some((v) => v)).length,
+    );
+    check(`gorros dibujados: ${drawn}`, drawn === 31);
+    for (const sel of ["#mecolors button:nth-child(4)", "#mehats button:nth-child(3)", "#mehatcolors button:nth-child(5)", "#meshirts button:nth-child(4)", "#mepants button:nth-child(6)"]) await page.tap(sel);
+    const color = await chosen();
+    await page.tap("#mepokehats button:nth-child(2)");
+    const pokemon = await chosen();
+    check(`lo elegido: ${color} / ${pokemon}`, `${color}` === "3,2,4,-1,3,5" && `${pokemon}` === "3,-1,4,1,3,5");
+    await page.tap("#meclose");
+    await enter("#emuctrl");
+    check("«Controles» no entra en la pantalla", await fits("#ctrlpanel"));
+    for (const [button, name] of [["#ctrlkeys", "teclado"], ["#ctrlpad", "mando"]]) {
+      await page.tap(button);
+      check(`${name}: no entra en la pantalla`, await fits("#ctrlpanel"));
+      check(`${name}: sin renglones`, (await page.locator("#ctrllist .ctrlrow").count()) >= 10);
+      await page.tap("#ctrlback");
+    }
+    await page.tap("#ctrlsize");
+    const size = () => page.evaluate(() => document.getElementById("pad").style.getPropertyValue("--actions"));
+    const grow = (n) =>
+      page.evaluate((n) => {
+        const range = document.querySelector("[data-size=actions]");
+        range.value = n;
+        range.dispatchEvent(new Event("input", { bubbles: true }));
+      }, n);
+    await grow(80);
+    const small = await size();
+    check(`tamaño de los botones: ${small}`, small === "0.8");
+    await page.tap("#ctrlback");
+    await page.tap("#ctrlhide");
+    const hidden = () => page.evaluate(() => document.body.classList.contains("with-keyboard"));
+    check("«Esconder los botones» no los esconde", await hidden());
+
+    await open(); // de nuevo: ¿quedó todo guardado?
+    check("los botones no quedaron escondidos", await hidden());
+    check(`el tamaño no quedó guardado: ${await size()}`, (await size()) === small);
+    await enter("#emume");
+    const again = await chosen();
+    check(`el disfraz no quedó guardado: ${again}`, `${again}` === `${pokemon}`);
+    return `${bad.length ? "❌" : "✅"} menús en un celular: «Mi personaje» (${drawn} gorros) y «Controles»${bad.length ? ": " + bad.join(" · ") : ", y lo elegido queda guardado"}`;
+  } catch (e) {
+    return `❌ menús en un celular: ${[...bad, e.message.split("\n")[0]].join(" · ")}`;
+  } finally {
+    await context.close();
+  }
+}
+
 const ONLY = process.env.SMOKE_ONLY ? new RegExp(process.env.SMOKE_ONLY) : null;
 const CASES = [
   ["chromium", chromium, "v=threaded", UPLOAD_ZIP], // juego del usuario: sube el .zip y arranca desde OPFS
@@ -777,7 +854,7 @@ for (const [bname, btype, query] of [
   // (con hilos, como en el iPhone: el WebKit de Linux no arranca así)
   ...(process.platform === "darwin" ? [["webkit", webkit, "v=threaded&opfs=0"]] : []),
 ]) {
-  for (const [what, run] of [["lienzo", canvasSession], ["corte", cutSession]]) {
+  for (const [what, run] of [["lienzo", canvasSession], ["corte", cutSession], ["menús", menusSession]]) {
     if (ONLY && !ONLY.test(`${bname} ${what}`)) continue;
     console.log(`\n==================== ${bname} ${what} ====================`);
     const browser = await btype.launch();

@@ -422,7 +422,7 @@ function thriftyGL(gl) {
   // --- Si el navegador corta los gráficos (pasa al volver de otra app, o si el proceso que dibuja se cae) ---
   // Se pierde todo lo que había en la placa. Cuando los devuelve, el motor pide el contexto otra vez y vuelve a cargar todo.
   let lost = false;
-  gl.canvas.addEventListener("webglcontextlost", () => (lost = true));
+  gl.canvas?.addEventListener?.("webglcontextlost", () => (lost = true));
   gl.fresh = () => {
     lost = again = false;
     page = news = true;

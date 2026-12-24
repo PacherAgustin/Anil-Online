@@ -980,7 +980,7 @@ async function main() {
   console.log(`Descargado: js ${coreJs.size} B, wasm ${coreWasm.size} B` + (testGame ? `, juego de prueba ${testGame.size} B` : ""));
   // RetroArch espera el aviso de que el navegador le cortó los gráficos en el lienzo de la página, pero con hilos le llega al que
   // dibuja: que lo espere ahí. Sin esto la pantalla quedaba negra para siempre, con el juego andando.
-  const engineText = (await coreJs.text()).replace(/(function _PlatformEmscriptenGLContextEventInit\(\)\{)if\(ENVIRONMENT_IS_PTHREAD\)return proxyToMainThread\([\d,]*\);/, "$1");
+  const engineText = (await coreJs.text()).replace(/(function _PlatformEmscriptenGLContextEventInit\(\)\{if\(ENVIRONMENT_IS_PTHREAD)\)/, "$1&&!Module.canvas?.addEventListener)");
   coreJs = new Blob([LAB.dibujo !== "0" ? thriftJs : "", "\n", engineText], { type: "text/javascript" });
 
   phase("descargas listas");
