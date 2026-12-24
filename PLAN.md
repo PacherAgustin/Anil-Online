@@ -107,6 +107,23 @@
 >       encontrarse), al que no es dueño de esa mitad le toca otro. Quedan en la partida. El que se usa se elige en «Emulador → 🎨
 >       Mi personaje». Mensaje `F`. Cada uno agrega entre 0,3 y 1 ms de Ruby por cuadro al caminar, y nada quieto. Publicados el
 >       24-dic-2026 (`e096d20`, corrida 51541962102, página publicada verificada).
+>   12. **Repaso general** («Sigue hasta dejar todo súper bien hecho»), con todos los pedidos ya publicados:
+>       - **Si el navegador le corta los gráficos al juego, vuelve a dibujarse** (`online-redraw.rb`). En un celular puede pasar al
+>         volver de otra app: la pantalla quedaba negra para siempre, con el juego andando. El motor ya sabía recuperarse, pero con
+>         hilos no se enteraba: esperaba el aviso en el lienzo de la página y llega al hilo que dibuja (se corrige al cargarlo, en
+>         `play.js`). Vuelve a cargar solo las imágenes que salen de un archivo; lo que el juego armó mientras se jugaba queda en
+>         blanco, y se dibuja otra vez cuando la página avisa (`L\tB`): el mapa entero, los textos, los datos y menús de un combate,
+>         el equipo, la mochila, las cajas, los disfraces y los efectos. El menú de pausa se cierra y se abre solo. Si los gráficos
+>         no vuelven en 8 s, un aviso ofrece «Recargar». Si el corte cae justo en el medio segundo en que el motor arma sus
+>         programas de dibujo (al abrir), no se puede recuperar: a los 35 s sale el aviso de siempre. Comprobado cortándolos en 11
+>         pantallas: vuelve la misma imagen, salvo un cartelito del equipo y otro de la mochila (hasta reabrirlos) y los textos de
+>         las cajas (hasta mover el cursor); y de a dos: en el mapa, en un combate doble y mirando el del otro. La prueba automática
+>         lo controla siempre (`smoke.mjs`, «corte»).
+>       - **Aviso con «Recargar» si el juego se traba en cualquier parte de la carga** (35 s sin novedades), no solo al montar el
+>         disco. Se buscó la causa de la única vez que no abrió: 294 aperturas seguidas, ninguna falló.
+>       - **Aguante**: media hora de los dos jugando con robots, con 18 cortes de conexión: sin errores, y la memoria no crece.
+>       - De paso: «Mi personaje» muestra el nombre del jugador, y un combate que no salió de un evento del mapa ya no falla si los
+>         dos se invitan a la vez.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
