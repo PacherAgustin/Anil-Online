@@ -1,0 +1,991 @@
+# AÑIL ONLINE: los dibujos de los efectos al caminar (online-steps.rb), hechos a mano para este proyecto. Formato: ver online-art.rb.
+=llama1 r:e83818 o:f88020 y:f8d038 w:fff8c0
+....r...
+...rr...
+.r.rrr..
+.rroorr.
+rrooooor
+rooyyoor
+royywyor
+royywyor
+.royyor.
+..rrrr..
+=llama2 r:e83818 o:f88020 y:f8d038 w:fff8c0
+...r....
+...rr.r.
+..rrrrr.
+.rroorr.
+.roooorr
+rooyyoor
+royywyor
+royywyor
+.royyor.
+..rrrr..
+=llama3 r:e83818 o:f88020 y:f8d038 w:fff8c0
+.....r..
+.r..rr..
+.rrrrr..
+.rroorr.
+rroooorr
+rooyyoor
+royywyor
+royywyor
+.royyor.
+..rrrr..
+=azul1 @llama1 r:3048d8 o:4890f8 y:98d8f8 w:ffffff
+=azul2 @llama2 r:3048d8 o:4890f8 y:98d8f8 w:ffffff
+=azul3 @llama3 r:3048d8 o:4890f8 y:98d8f8 w:ffffff
+=morada1 @llama1 r:481878 o:8030b8 y:c860e8 w:f8c8f8
+=morada2 @llama2 r:481878 o:8030b8 y:c860e8 w:f8c8f8
+=morada3 @llama3 r:481878 o:8030b8 y:c860e8 w:f8c8f8
+=chispa1 y:f8e040 w:ffffff
+..y..
+..y..
+yywyy
+..y..
+..y..
+=chispa2 y:f8e040 w:ffffff
+y...y
+.y.y.
+..w..
+.y.y.
+y...y
+=brasa o:f88020
+o
+=brasa2 y:f8d038 o:f88020
+yo
+oo
+=gota b:3078e0 l:88c8f8 w:ffffff
+..b..
+.blb.
+.blb.
+blwlb
+bllbb
+.bbb.
+=onda1| l:a8dcf8
+...lll
+.ll...
+l.....
+.ll...
+...lll
+=onda2| l:a8dcf8
+.....lllll
+..lll.....
+.l........
+l.........
+.l........
+..lll.....
+.....lllll
+=burbuja1 b:58a8f0 w:ffffff l:c0e8ff
+..bbb..
+.b...b.
+b.w...b
+b.....b
+b....lb
+.b..lb.
+..bbb..
+=burbuja2 b:58a8f0 w:ffffff
+.bb.
+bw.b
+b..b
+.bb.
+=pop b:a8dcf8
+b..b..b
+.......
+.b...b.
+b.....b
+.b...b.
+.......
+b..b..b
+=hoja1 g:389830 l:78d048 d:205820
+...dd.
+.ddlgd
+dlllgd
+dgglld
+.dggd.
+d.dd..
+=hoja2 g:389830 l:78d048 d:205820
+.dd...
+dlld..
+dgllld
+dggggd
+.dddd.
+=flor1| g:409838
+...
+..g
+.gg
+..g
+=flor2| p:f070a0 g:409838 y:f8d838
+.p.
+ppp
+.pg
+.gg
+..g
+=flor3| p:f070a0 q:f8b0d0 y:f8d838 g:409838 G:286820
+.pp.
+pqqp
+pqpp
+.ppy
+pqpp
+pqqp
+.ppg
+..Gg
+=flor4| @flor3 p:4870e0 q:a0c0f8
+=rayo1 y:f8e040 w:ffffff o:f0a020
+.......yyy.
+......ywwy.
+......yww..
+.....ywwy..
+.....yww...
+....ywwy...
+....yww....
+...ywwyyyy.
+...ywwwwwy.
+...yyyywwy.
+......ywwy.
+......yww..
+.....ywwy..
+.....yww...
+....ywwy...
+....yww....
+...ywwyyy..
+...ywwwwy..
+...yyywwy..
+.....ywwy..
+.....yww...
+....ywwy...
+....yww....
+...ywwy....
+...yww.....
+..ywwy.....
+..yww......
+.ywwy......
+.yww.......
+.ywy.......
+.yw........
+yy.........
+=rayo2 y:f8e040 w:ffffff o:f0a020
+.yyy.......
+.ywwy......
+..wwy......
+..ywwy.....
+...wwy.....
+...ywwy....
+....wwy....
+.yyyywwy...
+.ywwwwwy...
+.ywwyyyy...
+.ywwy......
+..wwy......
+..ywwy.....
+...wwy.....
+...ywwy....
+....wwy....
+..yyywwy...
+..ywwwwy...
+..ywwyyy...
+..ywwy.....
+...wwy.....
+...ywwy....
+....wwy....
+....ywwy...
+.....wwy...
+.....ywwy..
+......wwy..
+......ywwy.
+.......wwy.
+.......ywy.
+........wy.
+.........yy
+=arco1 y:f8e040 w:ffffff
+yy.......
+ywy...yy.
+.ywyyywwy
+..ywwwyyy
+...yyy...
+=arco2 y:f8e040 w:ffffff
+......yy.
+.yy..ywy.
+ywwyywy..
+yyywwwy..
+...yyy...
+=copo1 l:d8f0ff w:ffffff
+..w..
+w.w.w
+.wlw.
+w.w.w
+..w..
+=copo2 l:a8d8f8 w:ffffff
+...w...
+.w.w.w.
+..wlw..
+wwl.lww
+..wlw..
+.w.w.w.
+...w...
+=copo3 w:ffffff
+.w.
+www
+.w.
+=hielo1 b:60a8e0 l:b8e8ff w:ffffff
+...b...
+..bwb..
+..blb..
+.bwlb..
+.bllb..
+.bbbb..
+=hielo2 b:60a8e0 l:b8e8ff w:ffffff
+.....b.....
+....bwb....
+....bwb....
+....blb..b.
+.b..blb.bwb
+bwb.blb.blb
+blb.blbbllb
+bllbbllbllb
+.bbbbbbbbb.
+=hielo3 b:60a8e0 l:b8e8ff w:ffffff
+......b......
+.....bwb.....
+.....bwb.....
+....bwlb.....
+....bwlb..b..
+.b..bllb.bwb.
+bwb.bwlb.bwb.
+blb.bllbbllb.
+bwlbbllbbwlb.
+bllbbllbbllbb
+bllllllllllwb
+.bbbbbbbbbbb.
+=placa l:c8f0ff b:88c8f0 w:ffffff
+...lllllllll...
+.lllwwlllllbbl.
+llwwlllllllllbl
+lwlllllllwwllll
+llllllbllllwlll
+.llbllllllllll.
+...lllllllll...
+=golpe w:ffffff y:f8e040 o:f08020
+o...o...o
+.o.ooo.o.
+..oyyyo..
+.oyywyyo.
+ooywwwyoo
+.oyywyyo.
+..oyyyo..
+.o.ooo.o.
+o...o...o
+=grieta1 d:382818 D:604830
+....d.....d....
+.....d...d.....
+..dd..d.d......
+....dddddddd...
+...d..dd....dd.
+..d..d..d......
+....d....d.....
+=grieta2 d:382818 D:604830
+......d........d...
+.dd....d......d....
+...dd..dd....d.....
+.....dddddddd......
+...ddddddddddddd...
+.dd...ddDdd....ddd.
+d...dd...dd.......d
+...d......dd.......
+..d.........d......
+=nube1| a:e8e8e8 b:b8b8c0
+..aa.
+.aaaa
+aaaaa
+baaaa
+.bbab
+=nube2| a:e8e8e8 b:b8b8c0
+...aa..
+..aaaaa
+.aaaaaa
+aaaaaaa
+aaaaaaa
+baaaaaa
+.bbaabb
+..bbb..
+=nube3| a:e8e8e8 b:b8b8c0
+....aaa..
+..aaaaaaa
+.aaaaaaaa
+.aaaaaaaa
+aaaaaaaaa
+aaaaaaaaa
+baaaaaaaa
+bbaaabaaa
+.bbbabbaa
+...bb.bbb
+=negra1| @nube1 a:483858 b:201828
+=negra2| @nube2 a:483858 b:201828
+=negra3| @nube3 a:483858 b:201828
+=arena1| @nube1 a:e8d090 b:c0a060
+=arena2| @nube2 a:e8d090 b:c0a060
+=arena3| @nube3 a:e8d090 b:c0a060
+=grano d:e8d090
+dd
+=charco| p:9040c0 l:d090f0 d:602890
+...dddd
+.ddpppp
+dpplllp
+dpppppp
+.ddpppp
+...dddd
+=burbujat1 @burbuja1 b:a050d0 l:e0b0f8 w:ffffff
+=burbujat2 @burbuja2 b:a050d0 w:ffffff
+=popt @pop b:d090f0
+=pluma1 w:ffffff g:c8d0e8 d:8890b0
+....ww
+...www
+..wwgw
+.wwgww
+.wgwgg
+wwgwg.
+wgwgg.
+gwgg..
+dgg...
+d.....
+=pluma2 w:ffffff g:c8d0e8 d:8890b0
+ww........
+wwwww.....
+gwgwwwww..
+.gwgggwwww
+..ggwwwggg
+....gggggd
+=ala1 w:ffffff g:c8d8f0 d:8898c0
+..........dd..
+........ddwwd.
+......ddwwwwd.
+.....dwwwwwwwd
+....dwwwwwwgwd
+...dwwwgwwgwwd
+..dwwwgwwgwwd.
+..dwwgwwgwwgd.
+.dwwgwwgwwgd..
+.dwgwwgwwgd...
+dwgdwgdwgd....
+dgd.dgddgd....
+.d...d..d.....
+=ala2 w:ffffff g:c8d8f0 d:8898c0
+..............
+..............
+...ddd........
+.ddwwwddd.....
+dwwwwwwwwdd...
+dwwgwwwwwwwd..
+.dggwwgwwwwwd.
+.dwwggwwgwwwd.
+..dgwwggwwgwwd
+...ddgwwggwwwd
+.....ddgwwgwd.
+.......ddggd..
+.........dd...
+=viento1 w:ffffff l:c8e8f0
+.....wwwwwwww.....
+..www........www..
+.w..............w.
+w................l
+.................l
+................l.
+.....l........ll..
+......llllllll....
+=viento2 w:ffffff l:c8e8f0
+......wwwwww......
+...www......ww....
+..w...........w...
+.w.............l..
+l..............l..
+l.............l...
+.l........llll....
+..llllllll........
+=anillo1| p:f878d0
+..pppp
+pp....
+p.....
+pp....
+..pppp
+=anillo2| p:f878d0 q:c050e0
+.....pppppp
+..ppp......
+.p.........
+p..........
+.p.........
+..qqq......
+.....qqqqqq
+=anillo3| p:f878d0 q:c050e0
+........pppppppp
+....pppp........
+..pp............
+.p..............
+p...............
+p...............
+.q..............
+..qq............
+....qqqq........
+........qqqqqqqq
+=runa1 w:e8f8ff d:283048
+.ddddd.
+dwwwwwd
+dwdddwd
+dwdwdwd
+dwdddwd
+dwwwwwd
+.dwdwd.
+.dwdwd.
+.dd.dd.
+=runa2 w:e8f8ff d:283048
+..ddd..
+.dwwwd.
+dwdwdwd
+dwdddwd
+.dwwwd.
+..dwd..
+.dwwwd.
+.dwdwd.
+.dd.dd.
+=runa3 w:e8f8ff d:283048
+ddd.ddd
+dwd.dwd
+dwwdwwd
+.dwwwd.
+dwdwdwd
+.dwwwd.
+dwwdwwd
+dwd.dwd
+ddd.ddd
+=runa4 w:e8f8ff d:283048
+...d...
+..dwd..
+.dwwwd.
+dwdddwd
+dwdwdwd
+dwdddwd
+.dwwwd.
+..dwd..
+...d...
+=mariposa1 o:f08020 y:f8d038 d:402010 b:58a8f8
+.dd...dd.
+doyd.dyod
+dyyydyyyd
+.dyydyyd.
+.doododod
+doydddyod
+dyod.doyd
+.dd...dd.
+=mariposa2 o:f08020 y:f8d038 d:402010
+...d.d...
+..dd.dd..
+..dydyd..
+..dydyd..
+..dodod..
+..dydyd..
+..dydyd..
+...d.d...
+=mariposaa1 @mariposa1 o:3858d8 y:80c0f8 d:182048
+=mariposaa2 @mariposa2 o:3858d8 y:80c0f8 d:182048
+=luz1 y:f8f880 w:ffffff
+.y.
+ywy
+.y.
+=luz2 y:c8e840 w:ffffff l:f8f880
+..y..
+.yly.
+ylwly
+.yly.
+..y..
+=roca1 g:a09080 l:c8b8a0 d:584838
+..dddd..
+.dllggd.
+dllggggd
+dlgggggd
+dggggdgd
+.dggddd.
+..dddd..
+=roca2 g:a09080 l:c8b8a0 d:584838
+.ddd..
+dllgd.
+dlgggd
+dgggdd
+.dddd.
+=gema1 p:e858b0 q:f8a8d8 w:ffffff d:802060
+..d..
+.dqd.
+.dpd.
+dqppd
+dppdd
+.ddd.
+=gema2 p:e858b0 q:f8a8d8 w:ffffff d:802060
+....d....
+...dqd...
+...dwd...
+...dqpd..
+.d.dqpd.d
+dqddqpddq
+dqpdqpdqp
+dqpdqpdpp
+dqppqpppd
+.ddddddd.
+=gema3 p:e858b0 q:f8a8d8 w:ffffff d:802060
+......d......
+.....dqd.....
+.....dwd.....
+....dqqpd....
+....dqwpd..d.
+.d..dqqpd.dqd
+dqd.dqqpd.dwd
+dwd.dqwpddqpd
+dqpddqqpddqpd
+dqpddqqpdqppd
+dqqpdqqpdqppd
+.dqppqqppppd.
+..ddddddddd..
+=gemac1 @gema1 p:38b8c8 q:a0f0f0 d:185868
+=gemac2 @gema2 p:38b8c8 q:a0f0f0 d:185868
+=gemac3 @gema3 p:38b8c8 q:a0f0f0 d:185868
+=meteoro r:e03818 o:f88020 y:f8d038 w:fff8c0 d:583020
+..........o.r.
+........o.r...
+.......yo..o..
+.....yyoo.r...
+...ddyyoor....
+..dddyyo.r....
+.dddddyo......
+ddydddd.......
+dyyyddd.......
+.dyyddd.......
+..dddd........
+=murci1 d:281838 p:583878 r:f83838
+d....d.d....d
+dd...ddd...dd
+dpd.drdrd.dpd
+dppdddddddppd
+.dppdpppdppd.
+..dd.ddd.dd..
+......d......
+=murci2 d:281838 p:583878 r:f83838
+.....d.d.....
+.....ddd.....
+.dd.drdrd.dd.
+dppdddddddppd
+dppddpppddppd
+dpd..ddd..dpd
+dd....d....dd
+=luna y:f8e888 w:fffff0 o:d8b048
+...yyyy..
+..ywwo...
+.ywwo....
+ywwo.....
+ywwo.....
+ywwo.....
+ywwwo...y
+.ywwwyyy.
+..yywwyy.
+....yyy..
+=engranaje g:a8b0c0 l:e0e8f0 d:485060
+....ddd....
+.dd.dld.dd.
+dlddlgddlgd
+.dllgggggd.
+.ddgdddgdd.
+dllgd.dgggd
+.ddgdddgdd.
+.dggggggld.
+dlgddgddlgd
+.dd.dgd.dd.
+....ddd....
+=espada w:ffffff l:c0d0e8 d:384058 y:f8c830 o:a06818
+...d...
+..dwd..
+..dwd..
+..dwld.
+..dwld.
+..dwld.
+..dwld.
+..dwld.
+..dwld.
+..dwld.
+dddwldd
+dyyyyyd
+ddoyodd
+..dod..
+..dod..
+..dyd..
+...d...
+=estrella y:f8d030 w:fff8c0 o:b87008
+....oo....
+...oyyo...
+...oyyo...
+ooooyyoooo
+oywwyyyyyo
+.oywyyyyo.
+..oyyyyo..
+.oyyyyyyo.
+.oyyooyyo.
+oyoo..ooyo
+oo......oo
+=estrella2 y:f8d030 w:fff8c0
+..y..
+.ywy.
+yywyy
+.yyy.
+.y.y.
+=corazon r:b82050 p:f06090 w:ffffff
+.rr...rr.
+rppr.rppr
+rpwprpppr
+rpwpppppr
+rpppppppr
+.rpppppr.
+..rpppr..
+...rpr...
+....r....
+=corazon2 p:f06090 w:ffd0e0
+.p.p.
+pwppp
+ppppp
+.ppp.
+..p..
+=nota1 k:3858e0
+....k..
+....kk.
+....kkk
+....k.k
+....k..
+.kkkk..
+kkkkk..
+kkkkk..
+.kkk...
+=nota2 k:e83880
+..kkkkkk
+..kkkkkk
+..k....k
+..k....k
+..k....k
+.kk...kk
+kkk..kkk
+kkk..kkk
+.k....k.
+=nota3 @nota1 k:28a050
+=moneda1 o:a86008 y:f8c828 w:fff8c0 s:d89810
+..oooo..
+.oywwyo.
+oywyyyyo
+oywyssyo
+oyysyyyo
+oyyyyyyo
+oyyyyyso
+.oyysso.
+..oooo..
+=moneda2 o:a86008 y:f8c828 w:fff8c0 s:d89810
+.oooo.
+oywyyo
+oywyyo
+oywsyo
+oyysyo
+oyyyyo
+oyyyso
+oyysso
+.oooo.
+=moneda3 o:a86008 y:f8c828 w:fff8c0
+.oo.
+oywo
+oywo
+oywo
+oywo
+oywo
+oyyo
+oyyo
+.oo.
+=conf1 c:e83838
+cc.
+ccc
+.cc
+=conf2 @conf1 c:3878f0
+=conf3 @conf1 c:f8c828
+=conf4 @conf1 c:38b848
+=conf5 @conf1 c:e858c0
+=saturno o:e89838 y:f8c868 d:884818 r:f8f0d0
+....ddddd....
+...dyyyood..r
+..dyyyooood.r
+..dyyooooodrr
+..dyoooorrrr.
+..dorrrrrood.
+rrrrroooood..
+r..doooood...
+r...ddddd....
+=tierra b:3878e8 g:48b848 d:183068 w:c0e0f8
+..ddd..
+.dwggd.
+dwggbbd
+dbggbgd
+dbbbggd
+.dbbgd.
+..ddd..
+=marte r:d84828 o:f89868 d:702018
+.ddd.
+dorrd
+drrrd
+drrdd
+.ddd.
+=pokebola d:282830 r:e83030 w:ffffff p:f89090 g:c8c8d0
+..ddddd..
+.drrrrrd.
+drprrrrrd
+drrdddrrd
+dddwwwddd
+dwwdddwwd
+dwwwwwwgd
+.dwwwggd.
+..ddddd..
+=fantasma l:f0e8ff d:6858a0 e:282040 m:d06890
+..ddddd..
+.dllllld.
+dllllllld
+dlellelld
+dlellelld
+dllllllld
+dllmmllld
+dllllllld
+dldlldldd
+.d.dd.d..
+=glitch1 k:181820 w:f0f0f0 p:a878c8 o:e8a050
+kkwwpp..
+kkwwpp..
+ppkkwwoo
+ppkkwwoo
+..ookkpp
+..ookkpp
+wwpp..kk
+wwpp..kk
+=glitch2 k:181820 w:f0f0f0 p:a878c8 o:e8a050
+..kkppww
+..kkppww
+oo..kkpp
+oo..kkpp
+kkwwoo..
+kkwwoo..
+ppkk..ww
+ppkk..ww
+=glitch3 k:181820 w:f0f0f0 p:a878c8 o:e8a050
+ppoo..kk
+ppoo..kk
+wwkkpp..
+wwkkpp..
+kk..wwoo
+kk..wwoo
+oopp..kk
+oopp..kk
+=geiser1| b:3078e0 l:88c8f8 w:ffffff
+...w.
+..wlw
+.wllw
+wlwll
+.bbll
+=geiser2| b:3078e0 l:88c8f8 w:ffffff
+.w..w
+..w.l
+.wwlw
+wlwlw
+..bll
+...bl
+...bl
+...bw
+..bbl
+.bbll
+=geiser3| b:3078e0 l:88c8f8 w:ffffff
+w..w.
+..w.w
+.w.ww
+wwlwl
+wllwl
+.bbll
+...bl
+...bl
+...bw
+...bl
+...bl
+...bl
+...bw
+...bl
+..bbl
+.bbll
+bbbll
+=iris1 r:f04848 o:f89838 y:f8e048 g:48c858 b:4890f8 v:a060e8
+rrrrrrrr
+oooooooo
+yyyyyyyy
+gggggggg
+bbbbbbbb
+vvvvvvvv
+=iris2 r:f04848 o:f89838 y:f8e048 g:48c858 b:4890f8 v:a060e8
+roygbv
+roygbv
+roygbv
+roygbv
+roygbv
+roygbv
+roygbv
+roygbv
+=pata c:80f0f8 w:e8ffff
+..c.c..
+c.c.c.c
+c.....c
+..www..
+.cwwwc.
+.ccccc.
+..c.c..
+=vapor1 y:f8d840 w:fff8d0
+..y..
+..y..
+.yy..
+.yw..
+.yw..
+.yyw.
+..wy.
+..yy.
+...y.
+=vapor2 y:f8d840 w:fff8d0
+...y.
+...y.
+..yy.
+..wy.
+.yyw.
+.yw..
+.yw..
+.yy..
+..y..
+=caramelo p:f05898 w:ffffff d:903060 l:f8b8d8
+d...ddd...d
+pd.dpwpd.dp
+lpdpwppwdpl
+pldwppwpdlp
+lpdppwppdpl
+pd.dwppd.dp
+d...ddd...d
+=lazo1| p:9858f0 q:58b8f8
+......pppp
+...ppp....
+..p....qqq
+.p...qq...
+.p..q.....
+.p...qq...
+..p....qqq
+...ppp....
+......pppp
+=lazo2| q:9858f0 p:58b8f8
+......pppp
+...ppp....
+..p....qqq
+.p...qq...
+.p..q.....
+.p...qq...
+..p....qqq
+...ppp....
+......pppp
+=dragon1 d:38101c r:b82838 o:e86048 l:f8a070
+............dddd.
+........ddddlllld
+.......dllllrrrrd
+......doorrrrrrrd
+....ddooorrrrrrrd
+...doorororrrrrd.
+..dorrrororrrrrd.
+.dorrrorrorrrrrd.
+doddrrorrordrrrd.
+.d.drrodrordddrd.
+....droddrod..d..
+....dod.drod.....
+....dod..dod.....
+.....d....d......
+=dragon2 d:38101c r:b82838 o:e86048 l:f8a070
+..ddddd...........
+.dooooodddd.......
+..drrrrooold......
+...drrrrooold.....
+..drrrrororld.....
+..drroorrorrld....
+.drrorrrorrrld....
+.doorrrrorrrrld...
+dodddrrrorrrrrld..
+.d..drrordrrrrld..
+.....drod.drrrrld.
+.....dord.drrrrld.
+.....dod...drrrrld
+......d.....drddd.
+.............d....
+=telarana w:ffffff g:d0d8e0
+........w........
+..w.....w.....w..
+...w..ggwgg..w...
+....wg..w..gw....
+...g.w..w..w.g...
+..g...w.w.w...g..
+.g...g.www.g...g.
+wwwwwwwwwwwwwwwww
+.g...g.www.g...g.
+..g...w.w.w...g..
+...g.w..w..w.g...
+....wg..w..gw....
+...w..ggwgg..w...
+..w.....w.....w..
+........w........
+=otono1 @hoja1 g:d87020 l:f8b048 d:803810
+=otono2 @hoja2 g:c83828 l:f07850 d:702018
+=petalo p:f8b0d0 q:f070a0
+.pp
+ppq
+qq.
+=shuriken g:a0a8b8 w:f0f4f8 d:303848
+...d...
+..dwd..
+.ddwgd.
+dwwdggd
+.dgwdd.
+..dgd..
+...d...
+=vaporo1 @vapor1 y:7028b0 w:d090f8
+=vaporo2 @vapor2 y:7028b0 w:d090f8
+=caramelo2 @caramelo p:3888f0 w:ffffff d:1c4898 l:a8d0f8
+=caramelo3 @caramelo p:48b848 w:ffffff d:206828 l:b0e8a8
+=luzv @luz2 y:9048e8 l:c890f8 w:ffffff
+=luzc @luz2 y:3890e8 l:98d8f8 w:ffffff
+=pata2 @pata c:f8a0e0 w:fff0fa
+=pata3 @pata c:f8e080 w:fffbe8
+=pata4 @pata c:98f0a0 w:f0fff0
+=lava1 d:802008 o:f87018 y:f8d840
+....d....d.....
+.....o...o.....
+..dd..o.o.d....
+...oooyyyooo...
+...d..oy....do.
+..o..o..o......
+....d....d.....
+=lava2 d:802008 o:f87018 y:f8d840
+......d........d...
+.dd....o......d....
+...oo..oo....o.....
+....dooyyyyoo......
+...ooyyyyyyyyoooo..
+.oo...ooyyoo....dd.
+d...oo...oo.......d
+...o......oo.......
+..d.........d......
+=haz| a:f8e088 b:fff4c8 w:ffffff
+aabbw
+aabbw
+=arana d:282030 r:c83030 w:c8d0d8
+.....w.....
+.....w.....
+.....w.....
+.....w.....
+.....w.....
+.....w.....
+d...ddd...d
+.d.ddddd.d.
+..ddrdrdd..
+.d.ddddd.d.
+d...ddd...d

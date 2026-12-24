@@ -5,7 +5,7 @@ import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM
 import { stayAwake } from "./stay-awake.js";
 import { setupChat } from "./chat.js";
 import { tone } from "./tone.js";
-import { setupMe, myColor } from "./me.js";
+import { setupMe, myColor, showSteps } from "./me.js";
 import { setupEmotes } from "./emotes.js";
 
 const $ = (id) => document.getElementById(id);
@@ -73,7 +73,8 @@ window.__onlineMeasure = async (on, n = 20, every = 150, wait = 5000) => {
 };
 
 // "»o …": del juego para el otro jugador. "»e …": respuesta de la medición. "»w …": qué hacer con el botón 👁. "»a …": aviso de
-// algo que hizo el otro. "»j …": ¿están en el mismo mapa? "»r …": un gesto que no se puede ver en el mapa. "»n …": dónde está el buzón.
+// algo que hizo el otro. "»j …": ¿están en el mismo mapa? "»r …": un gesto que no se puede ver en el mapa. "»k …": los efectos al
+// caminar que gané. "»n …": dónde está el buzón.
 export function onlineLine(kind, text, getMemory) {
   if (kind === "o") {
     if (text.startsWith("H\t")) {
@@ -92,6 +93,7 @@ export function onlineLine(kind, text, getMemory) {
   if (kind === "w") return watchable(Number(text));
   if (kind === "a") return chat.news(text);
   if (kind === "r") return emotes.corner(text[0] === "1", text.slice(2));
+  if (kind === "k") return showSteps(text.split("\t"));
   if (kind === "j") return (together = text === "1"), render();
   const [addr, size] = text.split(" ").map(Number);
   try {
@@ -227,7 +229,7 @@ export const useEmotes = (action) => emotes.use(action);
 
 export function setupOnline(params) {
   chat = setupChat({ wire: (kind, text) => room.sendChat(kind, text), who: () => friend.name || "Tu amigo", color: () => friend.color, log });
-  setupMe({ tell: tellColor, name: () => mine.name });
+  setupMe({ tell: tellColor, name: () => mine.name, send: (line) => mailbox?.send("L\t" + line) });
   emotes = setupEmotes({
     send(name) {
       room.sendLine("E\t" + name);

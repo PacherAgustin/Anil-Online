@@ -85,9 +85,18 @@
 >   9. **Avisos del otro** (`online-news.rb`, mensaje `N`), con el mismo cartelito que el chat: primera elección, evolución, shiny que
 >      aparece o que atrapa, captura de un legendario o pseudolegendario, muerte en nuzlocke, derrota, medalla y Liga. No quedan
 >      en el historial.
+>      Los puntos 5 a 9, publicados el 24-dic-2026 (`8e99a65`, corrida 51537367923, página publicada verificada). De paso se arregló
+>      algo que encontró la prueba: por el puente, un mensaje del chat podía quedar «sin entregar» aunque hubiera llegado, porque
+>      los primeros mensajes podían adelantarse a la respuesta al saludo (`begin` en `bridge.js`).
 >   10. **Disfraces**: «gorros de pokemones, gorros de colores, ropas de colores»; no de entrenadores.
->   11. **Efectos épicos al caminar**, «ganables solo cuando derrotamos a un entrenador, a cada uno de los jugadores le tiene que
->       salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)».
+>   11. **Efectos épicos al caminar** (`online-steps.rb`), «ganables solo cuando derrotamos a un entrenador, a cada uno de los
+>       jugadores le tiene que salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)». Son
+>       51 recetas que combinan 140 dibujos hechos a mano (`art-steps.txt`). El primer entrenador vencido da uno seguro, y también
+>       los líderes, el Alto Mando y el campeón; con los demás la suerte crece con cada victoria sin premio (`ODDS`: uno cada 12
+>       entrenadores, más o menos). Si pelean juntos y a uno le sale, le sale también al otro. Cada uno elige primero de su mitad de
+>       la lista, así no les toca el mismo aunque ganen a la vez o sin conexión; si igual se repite (lo ganaron antes de
+>       encontrarse), al que no es dueño de esa mitad le toca otro. Quedan en la partida. El que se usa se elige en «Emulador → 🎨
+>       Mi personaje». Mensaje `F`. Cada uno agrega entre 0,3 y 1 ms de Ruby por cuadro al caminar, y nada quieto.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.

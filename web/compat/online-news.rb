@@ -15,7 +15,9 @@ module AnilOnline
       def install
         AnilWeb.wrap(Battle, :pbStartBattle, "news") do |orig, args, blk|
           AnilOnline::News.met(self)
-          __send__(orig, *args, &blk)
+          r = __send__(orig, *args, &blk)
+          AnilOnline::Steps.beat(self) if r == 1 && @internalBattle && trainerBattle? # (los amistosos y los de instalaciones no cuentan)
+          r
         end
         [Battle, SafariBattle].each do |klass|
           AnilWeb.wrap(klass, :pbRecordAndStoreCaughtPokemon, "news") do |orig, args, blk|
@@ -84,6 +86,7 @@ module AnilOnline
       def say(what = "", species = "", shiny = "", level = "", nick = "", was = "", *)
         return "se quedó sin Pokémon y volvió al último Centro Pokémon" if what == "lost"
         return "ganó la Liga Pokémon 🏆" if what == "champion"
+        return ("ganó un efecto para caminar: #{Steps::LIST[what[5..]][0]} ✨" if Steps::LIST[what[5..]]) if what.start_with?("step ")
         name = name_of(species) or return
         name += SHINY[AnilOnline.int(shiny, 0..2) || 0]
         nick = nick.delete("\\\\<>")[0, 16]

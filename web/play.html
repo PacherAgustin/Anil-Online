@@ -72,13 +72,18 @@
       </div>
     </div>
 
-    <!-- «Mi personaje» (me.js), pedido del usuario: el color del contorno de su nombre -->
+    <!-- «Mi personaje» (me.js), pedidos del usuario: el color del contorno de su nombre y el efecto al caminar -->
     <div id="mepanel" hidden>
       <div class="emubox" role="dialog" aria-label="Mi personaje">
         <div class="emutitle">🎨 Mi personaje</div>
-        <div class="muted">El color de tu nombre, como lo ve tu amigo:</div>
-        <div id="mename"></div>
-        <div id="mecolors"></div>
+        <div id="mebody">
+          <div class="muted">El color de tu nombre, como lo ve tu amigo:</div>
+          <div id="mename"></div>
+          <div id="mecolors"></div>
+          <div class="metitle">✨ Efecto al caminar</div>
+          <div class="muted" id="mestepsinfo"></div>
+          <div id="mesteps"></div>
+        </div>
         <button id="meclose" type="button">Cerrar</button>
       </div>
     </div>
@@ -147,6 +152,7 @@
             <p><b>Juntos, más suerte</b>: mientras están los dos en el mismo mapa, los Pokémon shiny aparecen un poquito más seguido. Se nota en el ✨ que sale arriba, al lado de los ms.</p>
             <p><b>Reglas</b>: las que elija uno en la PC del cuarto (nuzlocke, random…) le quedan también al otro, con el libro de reglas. Si el otro ya tiene Pokémon, el juego le pregunta antes.</p>
             <p><b>Gestos</b>: el botón con la cara, arriba (en la compu, la tecla G). La que elijas aparece sobre tu personaje. Si tu amigo está en un combate le sale chiquita en una esquina, para reaccionar mientras lo mirás sin molestarlo.</p>
+            <p><b>Efectos al caminar</b>: a veces, al vencer a un entrenador, ganás uno (llamas, rayos, alas…). Los líderes siempre dan. Nunca les sale el mismo a los dos, y si pelean juntos ganan los dos. El que usás se elige en Emulador → Mi personaje.</p>
             <p><b>Avisos</b>: si a tu amigo le pasa algo importante (una medalla, un shiny, una captura rara, una evolución, una muerte en nuzlocke), te sale un cartelito arriba.</p>
             <p><b>Chat</b>: con el botón 💬 de arriba (en la compu, también con la tecla T).</p>
             <p><b>Gimnasios</b>: a cada líder le gana cada uno por su cuenta. Para el siguiente, los dos tienen que tener la medalla anterior.</p>

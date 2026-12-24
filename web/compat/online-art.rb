@@ -10,6 +10,7 @@ module AnilOnline
 
     class << self
       # «=nombre letra:color …» y debajo los renglones. Con «|» al final del nombre están dibujados hasta la mitad: el resto es el reflejo.
+      # Con «@otro» son los renglones de ese otro dibujo, con estos colores.
       def add(text)
         rows = half = nil
         text.each_line(chomp: true) do |l|
@@ -17,8 +18,10 @@ module AnilOnline
           next rows << (half ? l + l.reverse : l) unless l.start_with?("=")
           name, *colors = l[1..].split
           half = name.end_with?("|")
-          rows = []
-          @list[name.chomp("|")] = [colors.to_h { |c| c.split(":") }, rows]
+          like = @list[colors.shift[1..]] if colors[0]&.start_with?("@")
+          rows = like ? like[1] : []
+          @list[name.chomp("|")] = [(like ? like[0] : {}).merge(colors.to_h { |c| c.split(":") }), rows]
+          like = nil
         end
       end
 

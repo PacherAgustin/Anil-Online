@@ -138,7 +138,14 @@ body.ctrl-sizes #pad, body.ctrl-sizes #pad[hidden] { display: block !important; 
 body.ctrl-sizes #pad * { pointer-events: none !important; }
 /* (con pasto de fondo: así se ve en el juego) */
 #mename { padding: 10px; border-radius: 8px; background: #6fb95c; font: 700 22px/1.3 system-ui, sans-serif; overflow-wrap: anywhere; }
-#mecolors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+#mebody { min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; display: flex; flex-direction: column; gap: 8px; }
+#mebody > * { flex-shrink: 0; }
+.metitle { margin-top: 6px; padding-top: 10px; border-top: 1px solid #fff2; font-weight: 700; }
+#mesteps { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; padding: 3px; }
+#mepanel #mesteps button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 76px; padding: 6px 4px; border: 2px solid #fff3; font-size: 12px; line-height: 1.15; }
+#mesteps canvas { height: 34px; max-width: 60px; object-fit: contain; image-rendering: pixelated; margin: auto; }
+#mepanel #mesteps button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px #fff; }
+#mecolors { padding: 3px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 #mepanel #mecolors button { height: 40px; padding: 0; border: 2px solid #fff3; }
 #mepanel #mecolors button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 2px #0b1026, 0 0 0 4px #fff; }
 /* El chat: con el teclado del teléfono abierto, chat.js lo achica a lo que queda a la vista */

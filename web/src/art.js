@@ -12,7 +12,8 @@ export function readArt(text) {
       continue;
     }
     const [name, ...colors] = line.slice(1).split(" ");
-    last = { half: name.endsWith("|"), colors: Object.fromEntries(colors.map((c) => c.split(":"))), rows: [] };
+    const like = colors[0]?.[0] === "@" && list.get(colors.shift().slice(1)); // los mismos puntos, con otros colores
+    last = { half: name.endsWith("|"), colors: { ...like?.colors, ...Object.fromEntries(colors.map((c) => c.split(":"))) }, rows: like?.rows || [] };
     list.set(name.replace("|", ""), last);
   }
   return list;

@@ -14,7 +14,8 @@
 #     son de confianza: se revisa cada dato antes de usarlo).
 #   - de Ruby a la página: líneas del log "[anil-web] »o …" (van al otro jugador), "»e …" (respuesta de medición), "»w …"
 #     (botón 👁: 0 no hay nada para mirar, 1 el otro está en un combate, 2 mirando), "»a …" (aviso del otro: la página lo
-#     muestra un rato sobre el juego, con su nombre adelante) "»j …" (1: los dos en el mismo mapa) y "»r …" (un gesto).
+#     muestra un rato sobre el juego, con su nombre adelante) "»j …" (1: los dos en el mismo mapa), "»r …" (un gesto) y
+#     "»k …" (los efectos al caminar que tengo).
 # Mensajes entre jugadores (campos separados por tabulador):
 #   H <protocolo> <versión del juego> <nombre> <1 si es respuesta> <id de entrenador> <medallas> <clase de entrenador> <color>
 #     saludo; se repite si cambia algo (medallas: un bit por cada una; id 0: todavía no abrió su partida; color: el del
@@ -31,6 +32,7 @@
 #   V …                                                                 los salvajes que se ven en el mapa (online-wild.rb)
 #   E <cara>                                                            un gesto (online-emotes.rb)
 #   N …                                                                 algo que le pasó al otro (online-news.rb)
+#   F …                                                                 los efectos al caminar (online-steps.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
   PROTO = 5 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
@@ -118,6 +120,7 @@ module AnilOnline
       when "E" then out("e", a[0])
       when "W" then Watch.clicked
       when "G" then Emotes.show(:me, a[0])
+      when "F" then Steps.asked(a)
       when "H" then AnilWeb.screen_hz = a[0].to_i
       when "N"
         @color = a[0].to_s
@@ -158,6 +161,7 @@ module AnilOnline
       when "W" then Watch.receive(a)
       when "E" then Emotes.show(:player, a[0])
       when "N" then News.receive(a)
+      when "F" then Steps.receive(a)
       when "V" then Wild.receive(a)
       when "P"
         look = a.size == 10 || a.size == 16 ? a.pop.split(";") : []
@@ -175,6 +179,7 @@ module AnilOnline
       Rules.forget
       Wild.forget
       Emotes.dispose
+      Steps.forget
       dispose_sprites
     end
 
@@ -203,6 +208,7 @@ module AnilOnline
       @said = me
       out("o", "H", PROTO, game_version, @said[0], reply ? 1 : 0, *@said[1..])
       Rules.tell
+      Steps.tell
       @last = nil
       @last_map = nil
     end
@@ -441,6 +447,7 @@ module AnilOnline
       Gyms.on_map
       Rules.on_map
       News.on_map
+      Steps.on_map
       Trade.on_map
       Gift.on_map
       Duel.on_map
@@ -518,6 +525,11 @@ module AnilOnline
       @sprites[:player]&.top
     end
 
+    # Su dibujo y sus pies, para lo que lo acompaña (online-steps.rb)
+    def figure_body
+      @sprites[:player]&.body
+    end
+
     def dispose_sprites
       @sprites.each_value(&:dispose)
       @sprites.clear
@@ -534,11 +546,13 @@ module AnilOnline
         AnilOnline::Wild.frame if $scene.equal?(self)
         r = __send__(orig, *args, &blk)
         AnilOnline.draw
+        AnilOnline::Steps.draw
         AnilOnline::Emotes.draw if AnilOnline.connected?
         r
       end
       AnilWeb.wrap(Scene_Map, :disposeSpritesets, "online") do |orig, args, blk|
         AnilOnline::Emotes.dispose
+        AnilOnline::Steps.dispose
         AnilOnline.dispose_sprites
         __send__(orig, *args, &blk)
       end
@@ -827,6 +841,10 @@ module AnilOnline
 
     def top
       [@sprite.x, @label.y - LABEL_H + 4] if @sprite.visible
+    end
+
+    def body
+      Steps::Trail.body(@sprite, @sprite.x, @sprite.y + @fig.lift, @fig.dir, $game_map) if @sprite.visible && @sprite.bitmap
     end
 
     def dispose

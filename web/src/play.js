@@ -26,6 +26,8 @@ import stateRb from "../compat/online-state.rb?raw";
 import wildRb from "../compat/online-wild.rb?raw";
 import artRb from "../compat/online-art.rb?raw";
 import emotesTxt from "../compat/art-emotes.txt?raw";
+import stepsRb from "../compat/online-steps.rb?raw";
+import stepsTxt from "../compat/art-steps.txt?raw";
 import emotesRb from "../compat/online-emotes.rb?raw";
 import newsRb from "../compat/online-news.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
@@ -63,8 +65,8 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const drawings = `AnilOnline::Art.add(<<'ART')\n${emotesTxt}\nART`;
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb].join("\n"), LAB);
+const drawings = `AnilOnline::Art.add(<<'ART')\n${emotesTxt}\n${stepsTxt}\nART`;
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb, stepsRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -430,13 +432,13 @@ let scriptCount = 0;
 let lastEngineAt = Date.now();
 function quietLine(t) {
   lastEngineAt = Date.now();
-  const m = /\[anil-web\] »([sfpneowajr]) (.*)$/.exec(t);
+  const m = /\[anil-web\] »([sfpneowajrk]) (.*)$/.exec(t);
   if (!m) return false;
   if (m[1] === "p") {
     showFps(m[2]);
     return true;
   }
-  if ("neowajr".includes(m[1])) {
+  if ("neowajrk".includes(m[1])) {
     onlineLine(m[1], m[2], () => sharedMemory);
     return true;
   }
