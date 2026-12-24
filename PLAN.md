@@ -46,8 +46,9 @@
 > entrar solo, y **«📤 Mandar log»** (los tres en `61f7660`, run 51355448730), y la **décima tanda** (combates amistosos, chat,
 > «Controles», dinero, y pelear juntos en modo aleatorio; `cee468b`, run 51401444585), y enseguida el arreglo de pelear juntos
 > en nuzlocke (`zz-anil-web.rb` v15; `0ccd6af`, run 51410171905), y la **undécima tanda** (regalos, el amigo en el mapa y
-> mirar combates en vivo; `f4c60f0`, run 51466999685). **Falta que prueben la décima y la undécima el usuario y su amigo**:
-> los dos tienen que recargar la página (protocolo 5).
+> mirar combates en vivo; `f4c60f0`, run 51466999685), y **menos calor** en el teléfono en dos partes: el dibujo (`a73ff22`,
+> run 51477551132) y el mapa (`b5956f2`, probado en la rama en el run 51501893874). **Falta que prueben la décima y la undécima
+> el usuario y su amigo**: los dos tienen que recargar la página (protocolo 5).
 > - **Primera partida de los dos** (23-dic-2026, `61f7660`, iPhone + PC con mando, 32 minutos, con el log de cada uno): conexión
 >   directa sin un solo corte, 10–65 ms, sin errores ni trabas. Los dos juegan en **modo aleatorio**, y ahí los combates
 >   juntos estaban apagados. Después de jugar pidieron la **décima tanda** (abajo): combates amistosos, chat, «Controles» y más
@@ -66,6 +67,20 @@
 >   larga, a la partida le falta el final y se usa la copia (una partida completa nunca es el comienzo de otra). De paso,
 >   guardar tarda la cuarta parte (237 → 61 ms con 254 KB). Probado en el motor real: 12 de 12 cortadas a propósito, y
 >   recargando en pleno guardado.
+> - **Menos calor** (pedido del usuario, 23-dic-2026: el iPhone se calienta; «si no tiene arreglo mejor déjalo así no más, si se
+>   puede arreglar sin romper el juego mejor»). **No quiere bajar a 30**: «me gusta jugar a 60 o por lo menos lo más alto que se
+>   pueda». Entonces, mismo dibujo, mismo juego y 60 cuadros, haciendo menos trabajo por cuadro (OPTIMIZACIONES.md, ronda 6):
+>   - **El dibujo** (`gl-thrift.js`, E25): un filtro entre el motor y el navegador que no repite las órdenes que ya están puestas y
+>     junta los cuadritos del piso: ≈4.700 órdenes por cuadro → 160–650. Interruptor `dibujo`.
+>   - **El juego** (`zz-anil-web.rb` v17, sección 16 f, E26): los eventos quietos y los personajes a los que no les cambió nada ya
+>     no repiten su recorrido entero en cada cuadro: en los pueblos y las cuevas, un 30–40 % menos de trabajo del mapa.
+>     Interruptor `eventos`.
+>   - Si algo se viera raro, se apaga sin publicar nada: `play.html?lab=dibujo:0,eventos:0` (o en «🧪 Laboratorio»).
+>   - **Cómo se comprueba que un atajo no cambia el juego** (sirve para cualquier otro): dos partidas gemelas sin pantalla, con y
+>     sin el atajo, el mismo azar y el mismo robot, comparando todo el estado en cada cuadro, en todos los mapas; después, con
+>     cambios al azar («caos»); y rompiendo el atajo a propósito, para saber que la comparación se da cuenta. El banco usa los
+>     archivos del juego y queda afuera del repositorio.
+>   - Idea sin empezar: en las pantallas quietas, no volver a mandar un cuadro idéntico al anterior.
 > - **Límite de este motor, para no volver a tropezar**: si `Marshal.load` falla y el error se atrapa ahí mismo, la pila queda
 >   desalineada y el motor se cae en la siguiente función propia (`b.stack_ptr % WASMSTACKALIGN == 0`). De 25 errores
 >   distintos, pasa solo con ese. No pasa si el error sale por un cierre hecho en C (`File.open` o `StringIO.open` con

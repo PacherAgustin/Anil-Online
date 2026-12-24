@@ -81,7 +81,7 @@ empezar `Laboratorio: gc=… · img=… · banco=…` y la precarga `[anil-web] 
 | `pre` | `0` (como antes) · `1` | precalentar efectos de dibujo en el primer cuadro, sin que se vea | `laboratorio pre=1: efectos precalentados en N ms` |
 | `tiles` | `0` (como antes) · `1` · `2` | guardar el tileset y los autotiles ya armados de 1 o 2 mapas anteriores (puertas, vuelta de los combates) | `laboratorio tiles=…: tileset «X» reutilizado / leído del archivo en N ms` y `autotiles reutilizados N …` |
 | `oscuro` | `0` (como antes) · `1` | círculos de luz de la oscuridad de los mapas oscuros (Túnel Roca) con las mismas llamadas a `fill_rect` pero sin rehacer las cuentas | `laboratorio oscuro=1: círculos de luz rápidos N (x ms c/u) …` |
-| `eventos` | `0` (como antes) · `1` | mapas con muchos eventos (Ciudad Celeste, Túnel Roca): sombras ocultas, huellas, escaleras laterales y personajes ocultos sin trabajo que no se ve (mismo resultado) | `laboratorio eventos=1: atajos con el mismo resultado …` al empezar; el tiempo en `mapa (ms de Ruby por cuadro)` |
+| `eventos` | `0` (como antes) · `1` | el mapa: sombras ocultas, huellas, escaleras laterales y personajes ocultos sin trabajo que no se ve; eventos quietos y personajes a los que no les cambió nada, sin repetir el recorrido entero en cada cuadro (E19 y E26; mismo resultado) | `laboratorio eventos=1: atajos con el mismo resultado …` al empezar; el tiempo en `mapa (ms de Ruby por cuadro)` |
 | `aleatorio` | `0` (como antes) · `1` | randomizer: el sorteo de movimientos de cada especie nueva con la lista ya armada (mismo sorteo, mismo movimiento) | `laboratorio aleatorio=…: movimientos al azar N (x ms c/u) …` (cada 10 s) |
 | `pokedex` | `0` (como antes) · `1` | página de datos de la Pokédex: las listas de cada especie sin recorrer la Pokédex miles de veces (mismas listas) | `laboratorio pokedex=1: listas de la página de datos N (x ms c/u)` |
 | `rutas` | `0` (como antes) · `1` | recordar qué imágenes y sonidos de `Graphics/` y `Audio/` existen (se olvida ante cualquier escritura) | `laboratorio rutas=1: imágenes y sonidos ya buscados N (sin ir al disco) …` |
@@ -475,7 +475,8 @@ eso es comportamiento del juego y no se toca.
 
 ### Lo que queda en los eventos
 - `Game_Event#update` (~40 µs por evento y por cuadro) es lógica del juego: movimiento, disparadores, procesos en
-  paralelo. Saltear eventos lejanos cambiaría el comportamiento. No se toca.
+  paralelo. Saltear eventos lejanos cambiaría el comportamiento. No se toca. (En la ronda 6, E26, los eventos **quietos**
+  dejaron de repetir su recorrido entero; hacen lo mismo, y ninguno se saltea.)
 
 ## Ronda 5 · Menús (Pokédex, mochila, equipo, resumen), randomizer completo y sonido al volver
 
@@ -626,6 +627,53 @@ modo a 30).
   más proceso que dibuja: 34,8 → 30,9 y 39,4 → 34,4 ms quieto · 37,7 → 28,6 ms caminando; solo el que recibe las órdenes:
   **102 → 47 ms por segundo**. En Chromium una orden es barata (memoria compartida): en Safari debería notarse más.
 - **Resultado**: **conservado**, por defecto `dibujo=1`.
+
+### E26 · Eventos y personajes quietos (`eventos`, tres atajos más)
+- **Qué se vio**: en el log del iPhone, Ciudad Verde andaba a 38,9 FPS con 12,9 ms de Ruby por cuadro. En un pueblo casi
+  todo está quieto, pero cada evento y cada personaje repite en cada cuadro su recorrido entero (cuatro capas en
+  `Game_Event#update` y siete en `Sprite_Character#update`, de Essentials y de los plugins) para volver a poner en cada
+  propiedad el valor que ya tiene: con 71 eventos quietos, ≈2.600 llamadas al motor y 2.400 objetos por cuadro.
+- **Cambio** (sección 16 f, atajos 5 a 7):
+  - **Eventos quietos** (ni caminan, ni saltan, ni esperan; sin ruta obligada ni proceso paralelo; con «ruta propia», solo
+    entre un paso y el siguiente): hacen de corrido lo único que el original hace en ese caso, que es sumar el tiempo, animar
+    el dibujo y mirar si el jugador los pisa o si están parados en una escalera de costado. La hora se pide una vez para
+    todos. `Game_Map#update` se saltea la vuelta de «Auto Weather» si ningún evento del mapa tiene un nombre de clima.
+  - **Personajes a los que no les cambió nada**: después de pasar entero por el original se guarda lo que ese recorrido miró
+    (26 valores: lugar, dirección, cuadro de la animación, gráfico, opacidad, hierba, sombra, cámara, tono del día…). Mientras
+    todo siga igual no se toca nada; si solo se movió la cámara, se cambia su lugar en la pantalla (y nada, si estaba afuera y
+    sigue afuera). Con una animación encima, reflejo, sombra dirigida, dibujo de varias imágenes, o si es el jugador o el
+    Pokémon que te sigue: siempre el original.
+  - **¿Lleva sombra?** (`shows_shadow?(true)`): buscaba 25 palabras en los nombres armando una expresión regular por palabra y
+    por vez; el Pokémon que te sigue lo pide en cada cuadro. La respuesta para los mismos nombres se recuerda.
+  - Cada uno se instala solo si es exactamente el código de Añil: 68 huellas en total (el método y todo de lo que depende).
+- **Mismo resultado, comprobado** (con Añil real, solo en la sesión):
+  - **Dos partidas gemelas**: el juego entero sin pantalla, con un robot que camina, habla y pisa; una partida con los atajos y
+    otra sin ellos, con las mismas teclas y el mismo azar, comparando **en cada cuadro** todos los datos de eventos, jugador,
+    seguidores, mapas, pantalla, interruptores, variables, el azar y cada dibujo a la vista. 426 lugares de 215 mapas, 63.239
+    cuadros: **iguales**.
+  - **Con «caos»**: lo mismo, cambiando al azar cada pocos cuadros algo de algún evento (rutas obligadas, saltos, gráfico,
+    transparencia, páginas, tamaño, animaciones, escaleras, procesos), la cámara, el tono del día y el reloj (cuadros largos y
+    pausas); todos los lugares, y una parte también con el turbo del juego (×2 y ×2,5): 86.567 cuadros, **iguales**.
+  - **¿Lleva sombra?**: los 4.562 gráficos de personaje y los 497 nombres de evento del juego, 757.260 preguntas: **la misma
+    respuesta**.
+  - **¿La comparación ve los errores?** Se rompieron los atajos a propósito, 79 veces (casi siempre sacando una condición): las
+    que pueden cambiar algo se notaron todas; las que no se notaron son dobles (otra condición ya las cubre).
+  - **En el motor de verdad**, recorriendo 69 lugares y recalculando con el original lo que hizo cada atajo: 56.912 eventos,
+    82.224 dibujos y 22.545 sombras, **0 diferencias**. (La primera pasada mostró una: en un cuadro de más de 0,1 s, al entrar a
+    un mapa, la hora avanza adentro del cuadro y los eventos quietos veían una más vieja. En esos cuadros ahora van todos por
+    el original.)
+- **Medición** (dentro del motor, Chromium, alternando cada 60 cuadros en el mismo lugar; `Scene_Map#update` por cuadro; el
+  «antes» ya tiene los cuatro atajos de E19):
+
+| | Antes | Ahora | Objetos por cuadro |
+|---|---|---|---|
+| Ciudad Verde, quieto (71 eventos) | 6,58 ms | **4,19 ms** | 2.402 → 964 |
+| Ciudad Verde, caminando | 7,73 ms | **5,25 ms** | 2.741 → 1.192 |
+| Ciudad Celeste (112) | 8,60 ms | **5,80 ms** | 3.335 → 1.513 |
+| Túnel Roca, 1.er piso (143) | 12,33 ms | **6,56 ms** | 4.743 → 1.629 |
+| Ruta 1 (25) | 4,36 ms | **3,38 ms** | 1.420 → 762 |
+
+- **Resultado**: **conservado**, por defecto `eventos=1`.
 
 ## Decisiones tomadas solo (modo autónomo)
 
