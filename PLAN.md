@@ -124,6 +124,15 @@
 >       - **Aguante**: media hora de los dos jugando con robots, con 18 cortes de conexión: sin errores, y la memoria no crece.
 >       - De paso: «Mi personaje» muestra el nombre del jugador, y un combate que no salió de un evento del mapa ya no falla si los
 >         dos se invitan a la vez.
+>       - **Las 26 pruebas de a dos otra vez, con lo que se publicó**: todas bien (combates juntos y amistosos turno por turno,
+>         intercambios, regalos, mirar, salvajes, reglas, UltraRandom, gestos, avisos, efectos, historia, guardar y volver).
+>       - **Rendimiento**: lo agregado después de «menos calor» no se nota al comparar las dos versiones (varía más una medición a
+>         otra). Medido adentro: todo el modo de a dos se lleva unos 2 ms de los 14 de Ruby por cuadro de la máquina de pruebas
+>         (mandar mi estado 0,5 · leer el buzón 0,3 · dibujar al otro y a su Pokémon 0,9), de los que gestos, avisos, salvajes,
+>         disfraces y efectos sin poner son 0,2; con un efecto puesto cada uno, 0,8 más. Ojo con el banco: reemplaza
+>         `pbResolveBitmap`, eso apaga el atajo de rutas (`lab_paths`) y el Pokémon que sigue tarda ~60 ms por paso cerca del agua;
+>         en el juego de verdad el atajo está prendido (se ve en el log del iPhone) y son 2 ms.
+>       - Publicado el 24-dic-2026 (`8a63134`, corrida 51599056192), con la página publicada verificada de a dos.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
