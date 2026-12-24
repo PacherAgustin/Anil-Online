@@ -533,22 +533,27 @@ async function cutSession(browser, query) {
       for (let i = 0; i < seconds * 2 && !logs.some((l) => re.test(l)); i++) await page.waitForTimeout(500);
       return logs.some((l) => re.test(l));
     };
-    // Va delante del motor (en la página y en el hilo que dibuja): corta y devuelve cuando se lo piden
+    // En la página y, delante del motor, en el hilo que dibuja: corta y devuelve cuando se lo piden
     const cutter = () => {
       for (const Canvas of [globalThis.OffscreenCanvas, globalThis.HTMLCanvasElement]) {
-        if (!Canvas || !globalThis.BroadcastChannel) continue;
+        if (!Canvas) continue;
         const { getContext } = Canvas.prototype;
         Canvas.prototype.getContext = function (kind, options) {
           const gl = getContext.call(this, kind, options);
           if (kind === "webgl2" && gl && !globalThis.cuts) {
             const extension = gl.getExtension("WEBGL_lose_context");
+            console.log(`corte: ${extension ? "listo" : "falta WEBGL_lose_context"}`);
             globalThis.cuts = new BroadcastChannel("cuts");
-            globalThis.cuts.onmessage = (e) => extension[e.data]();
+            globalThis.cuts.onmessage = (e) => {
+              console.log(`corte: ${e.data}`);
+              extension[e.data]();
+            };
           }
           return gl;
         };
       }
     };
+    await page.addInitScript(cutter);
     await page.route("**/mkxp-z_libretro.js*", async (route) => {
       const response = await route.fetch();
       await route.fulfill({ response, body: `(${cutter})();\n${await response.text()}` });
@@ -579,7 +584,8 @@ async function cutSession(browser, query) {
     const after = await white();
     const ok = lost && back && asked && before.title > 100 && before.text > 2000 && after.title === 0 && after.text > before.text * 0.8;
     return `${ok ? "✅" : "❌"} gráficos cortados y devueltos: el motor ${lost ? "" : "NO "}se enteró, ${back ? "" : "NO "}volvió` +
-      `${asked ? "" : ", al juego NO le llegó el pedido"} · puntos del texto ${before.text} → ${after.text} · del título ${before.title} → ${after.title}`;
+      `${asked ? "" : ", al juego NO le llegó el pedido"} · puntos del texto ${before.text} → ${after.text} · del título ${before.title} → ${after.title}` +
+      (ok ? "" : ` · ${logs.filter((l) => /corte: |pageerror|context/.test(l)).slice(-6).join(" / ").slice(0, 500) || "sin noticias"}`);
   } finally {
     await context.close();
   }
