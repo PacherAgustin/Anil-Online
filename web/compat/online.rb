@@ -5,8 +5,8 @@
 # Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
 # Etapa O3: nadie pasa de gimnasio sin el otro (online-gyms.rb), y los dos juegan con las mismas reglas (online-rules.rb).
 # Etapa O4: batallas dobles juntos (online-duo.rb y online-state.rb) y combates amistosos (online-duel.rb).
-# Y además: regalarse objetos y dinero (online-gift.rb), verse en el mapa de la región (online-map.rb) y mirar en vivo el
-# combate del otro (online-watch.rb).
+# Y además: regalarse objetos y dinero (online-gift.rb), verse en el mapa de la región (online-map.rb), mirar en vivo el
+# combate del otro (online-watch.rb) y los mismos salvajes en el mapa de los dos (online-wild.rb).
 #
 # Canal con la página (ella maneja la conexión con el otro teléfono; acá no hay red):
 #   - de la página a Ruby: «buzón» del motor (core-patches/mkxp-z-0003): $stdin.sysread(65536) devuelve líneas, o
@@ -28,6 +28,7 @@
 #   G …                                                                 regalo (online-gift.rb)
 #   D …                                                                 combate juntos (online-duo.rb) o amistoso (online-duel.rb)
 #   W …                                                                 mirar el combate del otro (online-watch.rb)
+#   V …                                                                 los salvajes que se ven en el mapa (online-wild.rb)
 # ---------------------------------------------------------------------------------------------
 module AnilOnline
   PROTO = 5 # si cambia lo que se mandan, los dos tienen que tener la misma versión de la página
@@ -78,7 +79,9 @@ module AnilOnline
       Watch.tick
       return if !@on && @n % IDLE_EVERY != 1
       receive
-      send_state if @on
+      return unless @on
+      send_state
+      Wild.tick if @n % Wild::EVERY == 0
     rescue StandardError => e
       AnilWeb.log_once("online:#{e.class}:#{e.message}", "online: #{e.class}: #{e.message} (#{(e.backtrace || [])[0]})")
     end
@@ -148,6 +151,7 @@ module AnilOnline
       when "G" then Gift.receive(a)
       when "D" then Duo.receive(a)
       when "W" then Watch.receive(a)
+      when "V" then Wild.receive(a)
       when "P"
         look = a.size == 10 || a.size == 16 ? a.pop.split(";") : []
         place(:player, a[0, 9], look[0, 3])
@@ -162,6 +166,7 @@ module AnilOnline
       @last_map = nil
       Watch.forget
       Rules.forget
+      Wild.forget
       dispose_sprites
     end
 
@@ -510,6 +515,7 @@ module AnilOnline
       return unless Scene_Map.method_defined?(:updateSpritesets) && Scene_Map.method_defined?(:disposeSpritesets)
       @installed = true
       AnilWeb.wrap(Scene_Map, :updateSpritesets, "online") do |orig, args, blk|
+        AnilOnline::Wild.frame if $scene.equal?(self)
         r = __send__(orig, *args, &blk)
         AnilOnline.draw
         r
@@ -539,6 +545,7 @@ module AnilOnline
       Duo.install
       Duel.install
       Watch.install
+      Wild.install
       log("listo para mostrar al otro jugador (juego #{game_version})")
     end
   end

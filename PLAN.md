@@ -65,8 +65,14 @@
 >      son normales». Son los marcados legendarios, singulares o ultraentes en los datos del juego, sin mirar las medallas. Salen
 >      tantos como les toca entre todas las especies elegidas (5 de 151 en la primera), con un máximo de 1 cada 15 salvajes. Solo
 >      cambian los que aparecen al andar, surfear o pescar. Ojo: en Añil `rand` sin nada da 0 o 1; para un decimal, `Random.rand`.
->   5. **Los mismos salvajes visibles para los dos**, con «ver Pokémon salvajes» prendido: «si le doy batalla a ese pokemon él ya no
->      puede iniciar batalla con ese pokemon».
+>      Los puntos 1 a 4, publicados el 24-dic-2026 (`5891a68`, corrida 51524390668, página publicada verificada).
+>   5. **Los mismos salvajes visibles para los dos** (`online-wild.rb`), con «Ver salvajes» en Sí en los dos: «si me sale un
+>      charmander en un cuadro, a mi amigo también le tiene que salir lo mismo, si le doy batalla a ese pokemon él ya no puede
+>      iniciar batalla con ese pokemon». Cada juego hace aparecer los suyos y a los que quedan cerca del otro se los cuenta: el
+>      mismo Pokémon entero (shiny, ataques…) en la misma casilla. De cada uno es dueño un solo juego, que lo mueve; el otro tiene
+>      un reflejo que copia los pasos. Pelea el dueño: para pelear un reflejo se lo pide, y de los dos lo consigue uno solo. Si el
+>      dueño está en un combate, en el menú o lejos, se lo pasa al otro. Mensaje `V`. Probado con un robot en cada juego y 150 ms
+>      de demora: nunca pelearon los dos con el mismo.
 >   6. **Bonus por estar juntos**: «un poquitito más de probabilidad de que salgan shinies».
 >   7. **Gestos**: emojis dibujados desde cero, como Pokémon en pixel art (risa, enojo, llanto, serio…), arriba del personaje.
 >   8. **Reacciones en vivo** de quien mira un combate, «que no sean molestas para el que está en batalla concentrado».

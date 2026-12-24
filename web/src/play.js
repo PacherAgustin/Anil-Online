@@ -23,6 +23,7 @@ import gymsRb from "../compat/online-gyms.rb?raw";
 import ultraRb from "../compat/online-ultra.rb?raw";
 import rulesRb from "../compat/online-rules.rb?raw";
 import stateRb from "../compat/online-state.rb?raw";
+import wildRb from "../compat/online-wild.rb?raw";
 import duoRb from "../compat/online-duo.rb?raw";
 import duelRb from "../compat/online-duel.rb?raw";
 import watchRb from "../compat/online-watch.rb?raw";
@@ -58,7 +59,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb].join("\n"), LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
