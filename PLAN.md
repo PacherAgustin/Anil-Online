@@ -224,6 +224,8 @@
 >       - **El de siempre (A y B) sigue siendo el que viene puesto** hasta que el usuario diga cuál le gusta más. Cuando lo diga: que
 >         `make-icons.mjs` haga con ese dibujo `apple-touch-icon`, `icon-192` e `icon-512`, y que el de A y B pase a tener su nombre en la lista.
 >   - Los puntos 19 a 21 se publicaron el 26-dic-2026 (`6699daf`, corrida 51915951098, página publicada verificada).
+>     Después, el mismo día, los gorros sin tirones con los servidores nuevos del puente (`ff702e0`, corrida 51920964555) y la ropa que
+>     anda con cualquier personaje (`d6eabd8`, corrida 51926142299).
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
