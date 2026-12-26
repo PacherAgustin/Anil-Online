@@ -759,7 +759,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${!a.ui.topbar.length && a.ui.emubtn > 0 && a.ui.emuLeft < 40 && /^Emulador( \d+ fps)?/.test(a.ui.topText) ? "✅" : "❌"} barra de arriba: solo «Emulador» arriba a la izquierda (donde estaba la ✕) y los FPS («${a.ui.topText}»${a.ui.topbar.length ? " · sobran " + a.ui.topbar.join(" ") : ""})`);
     checks.push(`${/\[anil-web\] compatibilidad v\d+ cargada/.test(a.logs) ? "✅" : "❌"} precarga zz-anil-web.rb`);
     // Añil Online: «buzón» de la página al juego (la página manda una línea y Ruby la contesta por el log). Sin
-    // hilos o con la memoria del core no hay memoria compartida: ahí no se juega de a dos.
+    // hilos o con la memoria del core no hay memoria compartida: ahí no se juega en cooperativo.
     // Conectado, el juego lo mira en cada cuadro; sin conexión, cada 15.
     if (/v=threaded/.test(query) && !/wasmmem=0/.test(query)) {
       const median = (l) => (l?.length ? [...l].sort((x, y) => x - y)[l.length >> 1] : NaN);

@@ -197,6 +197,8 @@
 >       siempre prendidas, con el valor que midió mejor (`web/src/lab-opts.js`). Se fueron también los valores guardados en el
 >       navegador y el motor «rápido» (`nucleo`), que solo se elegía desde ahí. Las pruebas automáticas las apagan por la
 >       dirección (`?lab=…`) para comparar.
+>   18. **El modo «de a dos» se llama «Cooperativo»** (pedido del 26-dic-2026): en el menú «Emulador», en la sala y en la invitación.
+>       Lo anterior de este archivo lo sigue nombrando como antes.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
@@ -365,7 +367,7 @@
 >   en verde aunque haya ❌: **leer siempre el RESUMEN** antes de publicar.
 > - Probado en la sesión con los scripts de Añil y gráficos inventados (nada de eso está en el repositorio): dos páginas
 >   conectadas, cada una ve al otro, su nombre y su Pokémon en la casilla correcta.
-> - El CI tiene la **«Prueba de la sala de a dos»** (`web/scripts/sala.mjs`) con los servicios de verdad (la red de las
+> - El CI tiene la **«Prueba de la sala cooperativa»** (`web/scripts/sala.mjs`) con los servicios de verdad (la red de las
 >   sesiones no deja pasar WebSocket): Chromium y WebKit, un tercero rechazado, volver solo después de recargar y el puente,
 >   servidor por servidor. Al publicar corre además la **«Prueba de la página publicada»** (`web/scripts/publicada.mjs`): dos
 >   navegadores en la dirección real, con el juego de prueba andando. Quedan en verde aunque haya ❌: leer su RESUMEN.

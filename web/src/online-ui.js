@@ -1,4 +1,4 @@
-// AÑIL ONLINE: «👥 Jugar de a dos» (en el menú «Emulador») y el paso de mensajes entre el juego y la sala.
+// AÑIL ONLINE: «👥 Cooperativo» (en el menú «Emulador») y el paso de mensajes entre el juego y la sala.
 import { Mailbox } from "./mailbox.js";
 import { Room, newCode } from "./room.js";
 import { onlineKey, cleanCode, invitation, CODE_LENGTH, FRIEND_CODE, ACTIVE_ROOM, WHO } from "./online.js";

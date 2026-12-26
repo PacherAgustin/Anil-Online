@@ -413,9 +413,9 @@ jobs:
           retention-days: 3
 
   sala:
-    # La sala de a dos con el servicio real que usan los jugadores (la red de las sesiones no deja probarlo).
+    # La sala cooperativa con el servicio real que usan los jugadores (la red de las sesiones no deja probarlo).
     # Tampoco demora la publicación; el resultado se lee en el log.
-    name: Prueba de la sala de a dos
+    name: Prueba de la sala cooperativa
     needs: site
     runs-on: ubuntu-latest
     timeout-minutes: 50
@@ -480,7 +480,7 @@ jobs:
         if: runner.os == 'macOS'
         run: sudo safaridriver --enable
 
-      - name: Jugar de a dos con la otra máquina
+      - name: Jugar en cooperativo con la otra máquina
         working-directory: web
         env:
           MINUTOS: ${{ inputs.minutos || '1' }}
@@ -540,7 +540,7 @@ jobs:
         with:
           node-version: 24
 
-      - name: Jugar de a dos en la página publicada
+      - name: Jugar en cooperativo en la página publicada
         working-directory: web
         run: |
           npm install --no-save playwright@1.66.1

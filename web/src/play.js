@@ -19,7 +19,7 @@ import { ditto, randomPokemon } from "./hatchling.js";
 import { measureLoad } from "./load-progress.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
-// AÑIL ONLINE: jugar de a dos (los scripts van pegados al final del de compatibilidad)
+// AÑIL ONLINE: el modo cooperativo (los scripts van pegados al final del de compatibilidad)
 import onlineRb from "../compat/online.rb?raw";
 import tradeRb from "../compat/online-trade.rb?raw";
 import giftRb from "../compat/online-gift.rb?raw";

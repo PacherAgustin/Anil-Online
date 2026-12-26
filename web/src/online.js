@@ -10,7 +10,7 @@
 export const ONLINE_DIR = "online";
 export const onlineKey = (name) => `online-${name}`;
 
-// Código de una sala de a dos, y la invitación: un enlace al Inicio que ya lo lleva (…/Anil-Online/#sala=ABCDE)
+// Código de una sala, y la invitación: un enlace al Inicio que ya lo lleva (…/Anil-Online/#sala=ABCDE)
 export const CODE_LENGTH = 5;
 export const cleanCode = (t) => t.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, CODE_LENGTH);
 export const FRIEND_CODE = onlineKey("sala-amigo"); // la última sala a la que se entró

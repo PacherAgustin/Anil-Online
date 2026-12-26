@@ -16,7 +16,7 @@ const { defaultBrowserType, ...iphone } = playwright.devices["iPhone 14"];
 
 async function tour(name, viewport) {
   const page = await (await browser.newContext({ ...iphone, viewport, deviceScaleFactor: 2 })).newPage();
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(60000);
   page.on("pageerror", (e) => console.log(`${name}: ${e.message}`));
   let n = 0;
   const shot = async (what) => {
@@ -36,7 +36,7 @@ async function tour(name, viewport) {
   await page.goto(GAME);
   await page.waitForSelector("#start:not([hidden])", { timeout: 120000 });
   await shot("listo");
-  await page.click("#start");
+  await page.click("#start", { timeout: 240000 }); // (sin hilos, la página no contesta mientras carga el motor)
   await page.waitForTimeout(1500);
   await shot("huevo");
   await page.waitForFunction(() => /\d fps/.test(document.getElementById("fps").textContent), null, { timeout: 240000 });

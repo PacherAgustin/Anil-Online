@@ -272,7 +272,7 @@ module AnilOnline
 
       # Por qué va solo; si es para los dos: [nil, si es doble, contra quiénes]
       def alone(args)
-        return "ya estaba en uno de a dos" if @link
+        return "ya estaba en uno cooperativo" if @link
         return "sin conexión, o con otra versión" if !AnilOnline.compatible? || AnilOnline.friend[:id] == 0
         return "el otro no está en el juego" unless AnilOnline.figures[:player]
         return "con un compañero de la historia" if $PokemonGlobal.partner
@@ -934,7 +934,7 @@ module AnilOnline
       end
     end
 
-    # El combate de a dos contra un entrenador: cada uno decide lo suyo, y el que empieza además maneja al rival
+    # El combate cooperativo contra un entrenador: cada uno decide lo suyo, y el que empieza además maneja al rival
     module Rules
       include Shared
 
@@ -945,7 +945,7 @@ module AnilOnline
       end
 
       def duo_title
-        "combate de a dos"
+        "combate cooperativo"
       end
 
       def pbSetUpSides

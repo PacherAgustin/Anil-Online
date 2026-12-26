@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------------------------
-# AÑIL ONLINE — jugar de a dos (la página pega este archivo al final de zz-anil-web.rb).
+# AÑIL ONLINE — el modo cooperativo (la página pega este archivo al final de zz-anil-web.rb).
 #
 # Etapa O1: ver al otro jugador (y al Pokémon que lo sigue) caminando en el mapa.
 # Etapa O2: choca con el otro jugador, se le puede hablar (A) y se intercambian Pokémon (online-trade.rb).
@@ -99,7 +99,7 @@ module AnilOnline
         STDIN.sysread(READ, @buf)
       rescue EOFError, SystemCallError, IOError => e
         @off = true
-        log("este motor no tiene buzón (#{e.class}): no se puede jugar de a dos")
+        log("este motor no tiene buzón (#{e.class}): no se puede jugar en cooperativo")
         return
       end
       return if @buf == "\n" && @rest.empty?

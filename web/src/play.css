@@ -11,6 +11,7 @@ canvas.game { position: absolute; inset: 0; width: 100%; height: 100%; display: 
 #overlay > * { flex-shrink: 0; }
 #overlay .btn { max-width: 380px; }
 #status { white-space: pre-line; max-width: 600px; }
+#status, #saveinfo, #ctrlhint, #noticetext, .ask { text-wrap: balance; } /* (que no quede una palabra sola en el último renglón) */
 #pick, #start, #saveexport { color: var(--green); }
 #progress { width: 100%; max-width: 340px; height: 18px; margin: 6px; background: var(--key); box-shadow: 0 -3px var(--line), 0 3px var(--line), -3px 0 var(--line), 3px 0 var(--line); }
 #bar { width: 0; height: 100%; background: repeating-linear-gradient(90deg, #0000 0 9px, #0003 0 12px), linear-gradient(var(--green) 0 0); box-shadow: inset 0 3px #fff5, inset 0 -3px #0003; }
@@ -99,7 +100,7 @@ body.with-keyboard #pad { display: none; }
   #emuclose { position: static; box-shadow: var(--keyframe); }
 }
 
-/* «Jugar de a dos» */
+/* «Cooperativo» */
 #roomcreate, #roomjoin, #roomshare, #chatsend { color: var(--green); }
 /* Si el cuadro no entra entero, «Cerrar» queda siempre a la vista, abajo (y tapa lo que le pasa por detrás) */
 #roomclose, #emuclose { position: sticky; bottom: 0; }

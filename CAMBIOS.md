@@ -16,7 +16,7 @@ contar desde cero.
 ## Desde la v1.0.0.0
 
 ### Grandes
-- Jugar de a dos por internet: una sala con código, y ver al amigo caminar en tu mapa.
+- Modo cooperativo por internet: una sala con código, y ver al amigo caminar en tu mapa.
 - Intercambios de Pokémon con el amigo.
 - Gimnasios en orden: nadie pasa al siguiente hasta que el otro también le gane al anterior.
 - Batallas dobles juntos contra los entrenadores, cada uno con su equipo.
@@ -48,7 +48,7 @@ contar desde cero.
 - Pelear juntos también en modo aleatorio.
 - «🎮 Controles»: cambiar las teclas, los botones del mando y el tamaño de los botones de la pantalla.
 - Más dinero al ganarles a los entrenadores.
-- Nuzlocke de a dos: el que muere, muere igual en los dos teléfonos.
+- Nuzlocke en cooperativo: el que muere, muere igual en los dos teléfonos.
 - «FPS (web)» en Opciones: 30, 40, 60 y más.
 - Contorno de color en los nombres de los jugadores.
 - Las mismas reglas para los dos, con su libro de reglas.
@@ -64,9 +64,9 @@ contar desde cero.
 - «60 fps», sin la barra «/».
 - La demora con el amigo («ms»), con los colores de los FPS.
 - Líderes de gimnasio, Alto Mando y Campeón, de a uno.
-- Ayuda de cómo se juega de a dos, en la sala.
+- Ayuda de cómo se juega en cooperativo, en la sala.
 - Botones siempre a la vista con el teléfono acostado.
-- Combates de a dos: evoluciones en pleno combate y finales en turnos distintos.
+- Combates cooperativos: evoluciones en pleno combate y finales en turnos distintos.
 - Aviso inmediato cuando el amigo se va.
 - Otro lugar donde encontrarse si falla el servidor de la sala.
 - Preguntar antes de dejar de esperar al amigo en un combate.
@@ -76,12 +76,13 @@ contar desde cero.
 - Un tercer servidor para el puente.
 - Arreglo al mirar el Pokémon del otro antes de un intercambio.
 - El puente vuelve a entrar solo y pide los mensajes que faltan.
-- Arreglos que mostraron los logs de la primera partida de a dos.
+- Arreglos que mostraron los logs de la primera partida cooperativa.
 - Avisos más claros cuando muere todo el equipo en nuzlocke.
-- Combates de a dos: si la conexión se corta justo al final, se pide lo que falta.
+- Combates cooperativos: si la conexión se corta justo al final, se pide lo que falta.
 - Un poquito más de suerte con los shinies estando juntos.
 - Arreglo: el puente a veces tardaba en darse por conectado.
 - Aviso con «Recargar» si el juego se traba al abrir.
 - La versión cuenta los cambios del emulador y se ve abajo en el Inicio.
 - El botón de la velocidad muestra cuál está puesta: sin color, una flechita o las dos.
 - Sin el panel de interruptores del laboratorio: las mejoras quedan siempre prendidas.
+- El modo «de a dos» ahora se llama «Cooperativo».

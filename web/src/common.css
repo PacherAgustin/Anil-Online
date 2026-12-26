@@ -35,11 +35,14 @@ button, .btn, kbd {
   margin: var(--dot); padding: .5rem .8rem; border: 0; border-radius: 0; background: var(--fill); color: var(--fg); text-align: center; text-decoration: none; cursor: pointer; box-shadow: var(--keyframe);
 }
 .btn { display: block; width: calc(100% - 2 * var(--dot)); padding: .8rem; }
-@media (hover: hover) { button:hover, .btn:hover { --fill: #4b4b4b; } }
+@media (hover: hover) { /* (en el iPhone, el marco saldría siempre en el primer botón de un cuadro que se abre) */
+  button:hover, .btn:hover { --fill: #4b4b4b; }
+  :is(button, .btn, summary, input):focus-visible { outline: 2px solid var(--yellow); outline-offset: calc(var(--dot) + 2px); }
+}
 button:active, .btn:active, button[aria-pressed="true"] { --fill: var(--on); --shine: var(--onedge); }
 button:active, .btn:active { transform: translateY(var(--dot)); }
 button:disabled { opacity: .45; }
-button:focus-visible, .btn:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--yellow); outline-offset: calc(var(--dot) + 2px); }
+button, .btn, summary, dialog { outline: none; }
 
 /* Un cuadro: dos marcos de un punto, con las esquinas del de afuera sin pintar */
 .card, .emubox, dialog, #notice, #toast, #emotepanel {

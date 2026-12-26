@@ -1,4 +1,4 @@
-// Prueba de la sala de a dos con los servicios REALES, los que usan los jugadores. Corre en el CI: la red de las sesiones
+// Prueba de la sala cooperativa con los servicios REALES, los que usan los jugadores. Corre en el CI: la red de las sesiones
 // no deja pasar WebSocket. Dos páginas entran a la misma sala, se rechaza a un tercero y cada una vuelve sola después de
 // recargar o de un corte que el otro no nota. Después, con una red que no permite la conexión directa: por el puente (bridge.js) y por cada servidor suyo. Y
 // sin llegar al servidor de encuentro de PeerJS, los dos o uno solo.

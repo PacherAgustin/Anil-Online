@@ -1,4 +1,4 @@
-// AÑIL ONLINE: sala de a dos. Conecta DIRECTO los dos teléfonos (WebRTC) con un código de 5 letras.
+// AÑIL ONLINE: la sala del modo cooperativo. Conecta DIRECTO los dos teléfonos (WebRTC) con un código de 5 letras.
 //
 // Para encontrarse usan el servidor público y gratuito de PeerJS (0.peerjs.com): solo ve el código de la sala y los
 // datos para conectar (entre ellos, la IP de cada uno). Lo que pasa en el juego va directo de un teléfono al otro,
