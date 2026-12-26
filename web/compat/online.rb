@@ -84,6 +84,7 @@ module AnilOnline
       return if @off
       @n += 1
       Watch.tick
+      Outfit.tick
       return if !@on && @n % IDLE_EVERY != 1
       receive
       return unless @on

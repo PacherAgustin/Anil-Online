@@ -67,7 +67,7 @@ summary::before { content: "▸ "; color: var(--yellow); }
 
 /* El dibujito de un botón: el doble de grande que la letra, y cada tanto da un saltito */
 i { margin: -.2em .15em -.2em 0; font-size: 2rem; line-height: 1; vertical-align: -.17em; animation: hop 5s steps(1) infinite; }
-:is(h1, h2, .emutitle, .home .btn) i { vertical-align: 0; }
+:is(h1, h2, .emutitle, .home main .btn) i { vertical-align: 0; }
 @keyframes hop { 0%, 6%, 100% { transform: none; } 2% { transform: translateY(-2px); } 4% { transform: translateY(-4px); } 5% { transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 /* Instrucciones distintas para iPhone (Safari) y para el resto (Android) */

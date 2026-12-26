@@ -89,3 +89,4 @@ contar desde cero.
 - Sin el panel de interruptores del laboratorio: las mejoras quedan siempre prendidas.
 - El modo «de a dos» ahora se llama «Cooperativo».
 - El Inicio queda quieto: no se mueve con el dedo.
+- Elegir un gorro o una ropa ya no da un tirón.

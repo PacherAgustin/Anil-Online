@@ -773,6 +773,15 @@ en «Opciones» era un tirón de 140 a 330 ms, casi todo dibujando («motor 114�
 
 - **Resultado**: **conservados** los dos, por defecto `textos=1`. Falta el log del iPhone (en Safari una orden cuesta unos 20 µs).
 
+### E32 · Elegir un gorro o una ropa (`online-outfit.rb`, sin interruptor)
+- **Qué se vio**: en el mismo log, abrir «Mi personaje» era un tirón de 150 ms, y elegir algo, de 333 a 349 ms, con 236 mil objetos de
+  Ruby creados en un solo cuadro. La hoja vestida se armaba punto por punto con colores de 32 bits, que en el motor web no entran en un
+  número chico: cada uno era un objeto. Y la hoja de caminar, la de correr y la vista previa se armaban en el mismo cuadro.
+- **Cambio**: los colores van numerados; se copian renglones y tramos enteros en vez de puntos; el gorro se adapta a la cabeza con las
+  letras de su dibujo; la vista previa usa la hoja ya armada, y lo que no hace falta en el momento queda para los cuadros siguientes.
+- **Mismo dibujo**: 2.581 comparaciones (15 hojas, los 31 gorros, 14 colores de gorro y las vistas previas), iguales byte por byte.
+- **Medición** (motor web en Chromium): una hoja, 45 → 14 ms y 37 mil → 6 mil objetos; el cuadro más pesado al elegir, 163 → 53 ms.
+
 ## Decisiones tomadas solo (modo autónomo)
 
 - Prefijo «lab» con carpeta `lab/` en OPFS (y no `lab-…` en la raíz): así el laboratorio ocupa una sola entrada en

@@ -7,6 +7,8 @@
 #   - la cabeza: lo primero ancho que aparece desde arriba. El gorro tapa sus primeros renglones.
 #   - la piel: el color de piel más usado de la cara. Donde termina, empieza la ropa.
 #   - la remera y el pantalón: el color más usado de cada mitad del cuerpo, con sus sombras.
+# Los colores se usan numerados (Outfit.numbers): en el motor web un color entero, de 32 bits, es para Ruby un objeto más, y una hoja
+# tiene miles de puntos. 0 es nada, y negativo, medio transparente.
 #
 # Con la página:   "L\tO\t<gorro>\t<su color>\t<remera>\t<pantalón>" (vacío: como es); "L\tO" pide verse   ·   "»v <vista> <colores>
 #   <renglones>…": cómo quedé, en el formato de art-*.txt. Al otro le llega en el saludo (H).
@@ -29,9 +31,23 @@ module AnilOnline
       def plain?
         none?
       end
+
+      # Los dibujos del gorro (Outfit.drawing), para cada renglón de la hoja
+      def hats
+        @hats ||= hat ? VIEWS.uniq.to_h { |v| [v, Outfit.drawing("#{hat}.#{v}", tint)] }.values_at(*VIEWS) : []
+      end
+    end
+
+    @colors = { 0 => 0 } # el color de cada número
+    @numbers = Hash.new do |all, color|
+      n = color & 255 == 0 ? 0 : color & 255 > 127 ? @colors.size : -@colors.size
+      @colors[n] ||= color
+      all[color] = n
     end
 
     class << self
+      attr_reader :colors, :numbers
+
       def rgb(hex)
         hex.to_i(16) << 8 | 255
       end
@@ -45,9 +61,9 @@ module AnilOnline
         end | 255
       end
 
-      # [tono 0..360, saturación 0..1, brillo 0..1]
-      def hsv(color)
-        r, g, b = [24, 16, 8].map { |n| (color >> n & 255) / 255.0 }
+      # [tono 0..360, saturación 0..1, brillo 0..1] de un color, por su número
+      def hsv(number)
+        r, g, b = [24, 16, 8].map { |n| (colors[number] >> n & 255) / 255.0 }
         max = [r, g, b].max
         d = max - [r, g, b].min
         return [0, 0, max] if d == 0
@@ -55,54 +71,75 @@ module AnilOnline
         [h * 60, d / max, max]
       end
 
-      def luma(color)
+      def luma(number)
+        color = colors[number]
         (color >> 24 & 255) * 0.3 + (color >> 16 & 255) * 0.59 + (color >> 8 & 255) * 0.11
       end
 
-      def skin?(color)
-        h, s, v = hsv(color)
+      def skin?(number)
+        h, s, v = hsv(number)
         h.between?(8, 42) && s.between?(0.15, 0.68) && v > 0.45
       end
 
-      def near?(color, other)
-        [24, 16, 8].sum { |n| ((color >> n & 255) - (other >> n & 255)).abs } < 110 && color & 255 > 127
+      def near?(number, other)
+        [24, 16, 8].sum { |n| ((colors[number] >> n & 255) - (colors[other] >> n & 255)).abs } < 110
       end
 
-      # Los puntos de un dibujo, con el color elegido: los que se tiñen son a (más claro), b, c (más oscuro) y o (el contorno)
+      # Un dibujo, con el color elegido: [sus renglones (cada letra es un punto; «.», nada), el color de cada letra, y cuántos renglones van
+      # arriba de la cabeza]. Los colores que se tiñen son a (más claro), b, c (más oscuro) y o (el contorno).
       def drawing(name, tint)
-        colors, rows = Art[name]
-        colors = colors.transform_values { |c| rgb(c) if c =~ /\A\h{6}\z/ }
-        { "a" => 1.35, "b" => 1, "c" => 0.74, "o" => 0.36 }.each { |k, n| colors[k] = light(rgb(tint), n) } if tint && Art[name][0]["tinte"]
-        [rows.map { |r| r.each_char.map { |c| colors[c] } }, Art[name][0]["alto"].to_i]
+        about, rows = Art[name]
+        colors = about.select { |_, c| c =~ /\A\h{6}\z/ }.transform_values { |c| rgb(c) }
+        { "a" => 1.35, "b" => 1, "c" => 0.74, "o" => 0.36 }.each { |k, n| colors[k] = light(rgb(tint), n) } if tint && about["tinte"]
+        colors.transform_values! { |c| numbers[c] }
+        # (dos letras del mismo color son la misma: así alcanza con mirar las letras)
+        same = colors.to_h { |k, n| [k, colors.key(n)] }.reject { |k, first| k == first }
+        rows = rows.map { |r| r.gsub(Regexp.union(same.keys), same) } if same.any?
+        [rows, colors, about["alto"].to_i]
       end
     end
 
     # La hoja de un personaje: 4 × 4 dibujos
     class Sheet
+      TWICE = /\A(?:(....)\1)*\z/mn # un renglón con cada punto (4 bytes) repetido
+
       attr_reader :cw, :ch, :unit
 
       # raw: los puntos como los da el motor. Los del dibujo suelen ocupar 2 × 2: se trabaja de a uno.
       def initialize(raw, width, height)
         lines = Array.new(height) { |y| raw.byteslice(y * width * 4, width * 4) }
-        double = width % 8 == 0 && height % 8 == 0 && lines.each_slice(2).all? { |a, b| a == b && a.unpack("Nx4" * (width / 2)) == a.unpack("x4N" * (width / 2)) }
+        double = width % 8 == 0 && height % 8 == 0 && lines.each_slice(2).all? { |a, b| a == b } && lines.uniq.all? { |l| l.match?(TWICE) }
         @unit = double ? 2 : 1
-        lines = lines.each_slice(2).map { |a, _| a.unpack("Nx4" * (width / 2)) } if double
-        @rows = lines.map { |l| (double ? l : l.unpack("N*")).map { |c| c & 255 == 0 ? 0 : c } }
+        lines = lines.each_slice(2).map(&:first) if double
+        number = Hash.new { |all, a| all[a] = Hash.new { |half, b| half[b] = Outfit.numbers[a << 16 | b] } }
+        halves = double ? "nnx4" * (width / 2) : "n*"
+        read = Hash.new { |all, l| all[l] = numbered(l.unpack(halves), number) } # (hay muchos renglones iguales: los vacíos)
+        @rows = lines.map { |l| read[l] }
         @zoom = 2 / @unit # lo que ocupa acá un punto de los gorros
         @cw = @rows[0].size / 4
         @ch = @rows.size / 4
+        @frames = {}
+      end
+
+      # Los números de un renglón. Viene en mitades de color, que todavía entran en un número chico.
+      def numbered(halves, number)
+        i = -2
+        Array.new(halves.size / 2) { number[halves[i += 2]][halves[i + 1]] }
       end
 
       def frame(row, col)
-        @rows[row * @ch, @ch].map { |r| r[col * @cw, @cw] }
+        @frames[row * 4 + col] ||= @rows[row * @ch, @ch].map { |r| r[col * @cw, @cw] }
       end
 
       # El tramo pintado más largo de un renglón: [desde, hasta]
       def run(row)
+        from = row.index(&:positive?) or return [0, 0]
+        to = row.rindex(&:positive?) + 1
+        return [from, to] if row[from...to].min > 0 # (casi siempre: sin huecos)
         best = [0, 0]
         from = nil
         (row + [0]).each_with_index do |c, x|
-          next from ||= x if c & 255 > 127
+          next from ||= x if c > 0
           best = [from, x] if from && x - from > best[1] - best[0]
           from = nil
         end
@@ -128,7 +165,7 @@ module AnilOnline
           body = frame(0, 0)
           z = @zoom
           middle = ->(y, half) { body[y][[twice / 2 - half * z, 0].max...twice / 2 + half * z] }
-          skin = (top + 6 * z...top + 13 * z).flat_map { |y| middle[y, 4] }.tally.select { |c, _| c & 255 > 127 && Outfit.skin?(c) }.max_by(&:last)&.first if top
+          skin = (top + 6 * z...top + 13 * z).flat_map { |y| middle[y, 4] }.tally.select { |c, _| c > 0 && Outfit.skin?(c) }.max_by(&:last)&.first if top
           seen = skin ? (top...[top + 16 * z, @ch].min).select { |y| middle[y, 2].count(skin) >= 2 * z } : []
           seen.empty? ? [] : [skin, seen.first - top, seen.last + 1 - top]
         end
@@ -141,8 +178,8 @@ module AnilOnline
           _, _, neck = face
           body = frame(0, 0)
           from = top + neck if neck
-          feet = body.rindex { |r| r.any? { |c| c & 255 > 127 } }
-          middle = ->(rows) { rows.flat_map { |r| r[[twice / 2 - 6 * @zoom, 0].max...twice / 2 + 6 * @zoom] }.select { |c| c & 255 > 127 }.tally }
+          feet = body.rindex { |r| r.max > 0 }
+          middle = ->(rows) { rows.flat_map { |r| r[[twice / 2 - 6 * @zoom, 0].max...twice / 2 + 6 * @zoom] }.tally.select { |c, _| c > 0 } }
           if from && feet > from + 3 * @zoom
             waist = from + (feet + 1 - from) * 6 / 10
             shirt = shades(middle[body[from...waist]], {})
@@ -155,7 +192,7 @@ module AnilOnline
 
       # De los colores de una zona, el más usado y sus sombras. No cuentan la piel ni el contorno (oscuro, y sin color propio).
       def shades(colors, except)
-        line = frame(0, 0)[head(0, 0)[0]].find { |c| c & 255 > 127 }
+        line = frame(0, 0)[head(0, 0)[0]].find(&:positive?)
         colors = colors.reject do |c, _|
           c == line || except[c] || Outfit.near?(c, face[0]) || (Outfit.luma(c) <= Outfit.luma(line) + 8 && Outfit.hsv(c)[1] < 0.35)
         end
@@ -188,63 +225,84 @@ module AnilOnline
       # Los renglones de la hoja vestida. Los dibujos quedan más altos y más anchos si hace falta para el gorro.
       def dress(look)
         z = @zoom
-        hats = look.hat ? VIEWS.map { |v| Outfit.drawing("#{look.hat}.#{v}", look.tint) } : []
+        hats = look.hats
         # Si el personaje ya trae una gorra, el gorro va más abajo, hasta la frente: que no asome
         drop = ((face[1] || 0) - FOREHEAD * z).clamp(0, 4 * z)
-        drop += (FOREHEAD - 1 - low(hats[0][0]) + hats[0][1]) * z if drop > 0 && look.hat
+        drop += (FOREHEAD - 1 - low(hats[0][0]) + hats[0][2]) * z if drop > 0 && look.hat
         tops = Array.new(16) { |i| head(i / 4, i % 4)[0] }.compact
         hats = [] if tops.empty?
         up = hats.empty? ? 0 : [hats.map(&:last).max * z - drop, 0].max
         room = [up - tops.min.to_i, 0].max
         side = hats.empty? ? 0 : [15 * z - @cw / 2, 0].max
         wide = @cw + 2 * side
-        dye = {}
-        [look.shirt, look.pants].zip(clothes) { |new, old| old.each { |c, k| dye[c] = Outfit.light(Outfit.rgb(new), k) } if new }
+        dye = Hash.new { |all, c| all[c] = c }
+        [look.shirt, look.pants].zip(clothes) { |new, old| old.each { |c, k| dye[c] = Outfit.numbers[Outfit.light(Outfit.rgb(new), k)] } if new }
+        edge = [0] * side
         4.times.flat_map do |row|
+          cap = fit(*hats[row], row) if hats[row]
           rows = Array.new(room + @ch) { [] }
           4.times do |col|
             top, twice, = head(row, col)
-            f = frame(row, col).each_with_index.map do |r, y|
-              r = r.map { |c| dye[c] || c } if top && face[2] && y >= top + face[2] && !dye.empty?
-              Array.new(side, 0) + r + Array.new(side, 0)
-            end
-            f = Array.new(room) { Array.new(wide, 0) } + f
-            put(f, *hats[row], row, room + top, drop, twice / 2 + side) if top && hats[row]
+            skin = top && face[2] && !dye.empty? ? top + face[2] : @ch # hasta dónde es la cabeza
+            f = Array.new(room) { [0] * wide }
+            frame(row, col).each_with_index { |r, y| f << edge + (y < skin ? r : dye.values_at(*r)) + edge }
+            put(f, *cap, row, room + top, drop, twice / 2 + side) if top && cap
             f.each_with_index { |r, y| rows[y].concat(r) }
           end
           rows
         end
       end
 
-      # El gorro en un dibujo: middle es la columna del medio de la cabeza, top su primer renglón, y drop cuánto más abajo va
-      def put(f, lines, up, row, top, drop, middle)
+      # El gorro para esta cabeza, visto como en ese renglón de la hoja: [sus renglones, de a tramos pintados (desde qué punto y sus
+      # colores), cuántos puntos de más tiene de cada lado, cuántos renglones tapan todo el ancho, y cuántos van arriba]
+      def fit(lines, colors, up, row)
         z = @zoom
         wide = head(0, 0)[2]
-        extra = wide <= 12 * z ? -1 : ((wide - 16 * z) / (2.0 * z)).ceil.clamp(0, 2) # puntos de más de cada lado, según la cabeza
+        extra = wide <= 12 * z ? -1 : ((wide - 16 * z) / (2.0 * z)).ceil.clamp(0, 2) # según la cabeza
         lines = widen(row == 2 ? lines.map(&:reverse) : lines, extra)
+        parts = lines.map do |l|
+          list = []
+          l.scan(/[^.]+/) do |part|
+            dots = colors.values_at(*part.chars)
+            list << [$~.begin(0) * z, z == 1 ? dots : dots.zip(dots).flatten]
+          end
+          list
+        end
+        [parts, extra, low(lines) + 1, up]
+      end
+
+      # El gorro en un dibujo: middle es la columna del medio de la cabeza, top su primer renglón, y drop cuánto más abajo va
+      def put(f, lines, extra, full, up, row, top, drop, middle)
+        z = @zoom
         left = middle - (MIDDLE + extra) * z
         start = top + drop - up * z
         # Hasta donde el gorro tapa todo el ancho, se borra lo que asoma de la cabeza (y de costado, todo lo de adelante: una visera)
-        half = wide / 2 + 3 * z
-        area = (row == 1 ? 0 : middle - half).clamp(0, nil)...(row == 2 ? f[0].size : middle + half).clamp(0, f[0].size)
-        (top...start + (low(lines) + 1) * z).each do |y|
-          line = y < start ? [] : lines[(y - start) / z]
-          first = line.index(&:itself)
-          inside = first ? left + first * z...left + (line.rindex(&:itself) + 1) * z : 0...0
-          area.each { |x| f[y][x] = 0 unless inside.cover?(x) }
+        half = head(0, 0)[2] / 2 + 3 * z
+        from = row == 1 ? 0 : (middle - half).clamp(0, nil)
+        to = [(row == 2 ? f[0].size : middle + half).clamp(0, f[0].size), from].max
+        (top...start + full * z).each do |y|
+          parts = y < start ? [] : lines[(y - start) / z]
+          a = parts.empty? ? to : (left + parts[0][0]).clamp(from, to)
+          b = parts.empty? ? to : (left + parts[-1][0] + parts[-1][1].size).clamp(a, to)
+          f[y].fill(0, from, a - from) if a > from
+          f[y].fill(0, b, to - b) if to > b
         end
-        lines.each_with_index do |line, i|
+        lines.each_with_index do |parts, i|
           z.times do |k|
             y = start + i * z + k
             next if y < 0 || y >= f.size
-            line.each_with_index { |c, x| z.times { |n| f[y][left + x * z + n] = c if (left + x * z + n).between?(0, f[y].size - 1) } if c }
+            parts.each do |x, colors|
+              a = (-left - x).clamp(0, nil)
+              b = [f[y].size - left - x, colors.size].min
+              f[y][left + x + a, b - a] = colors[a...b] if b > a
+            end
           end
         end
       end
 
       # El último renglón en que tapa todo el ancho de la cabeza
       def low(lines)
-        lines.rindex { |l| l.count(&:itself) >= HEAD } || -1
+        lines.rindex { |l| l.size - l.count(".") >= HEAD } || -1
       end
 
       # Un dibujo más ancho o más angosto: se repite o se saca una columna de cada lado, la que menos cambia respecto de la de al lado
@@ -252,25 +310,27 @@ module AnilOnline
       def widen(lines, extra)
         return lines if extra == 0
         last = 2 * MIDDLE - 1
-        a = (MIDDLE - 6..MIDDLE - 2).min_by { |x| lines.sum { |l| (l[x] == l[x + 1] ? 0 : 1) + (l[last - x] == l[last - x - 1] ? 0 : 1) } }
-        lines.map { |l| l[0...a] + [l[a]] * (extra + 1) + l[a + 1...last - a] + [l[last - a]] * (extra + 1) + l[last - a + 1..] }
+        a = (MIDDLE - 6..MIDDLE - 2).min_by do |x|
+          lines.sum { |l| (l.getbyte(x) == l.getbyte(x + 1) ? 0 : 1) + (l.getbyte(last - x) == l.getbyte(last - x - 1) ? 0 : 1) }
+        end
+        lines.map { |l| l[0...a] + l[a] * (extra + 1) + l[a + 1...last - a] + l[last - a] * (extra + 1) + l[last - a + 1..] }
       end
 
       # Para raw_data
       def pack(rows)
-        return rows.map { |r| r.pack("N*") }.join if @unit == 1
-        rows.map { |r| r.zip(r).flatten.pack("N*") * 2 }.join
+        points = Hash.new { |all, n| all[n] = [Outfit.colors[n]].pack("N") * @unit }
+        rows.map { |r| points.values_at(*r).join * @unit }.join
       end
     end
 
     # La hoja vestida, con lo que el juego le pide a un AnimatedBitmap. El juego la suelta y la vuelve a pedir cada vez que se empieza
     # o se deja de correr: queda guardada mientras alguno de los dos vaya vestido así.
     class Suit
-      attr_reader :bitmap, :over # (lo que queda vacío arriba de cada dibujo, en píxeles)
+      attr_reader :bitmap, :rows, :over # (over: lo que queda vacío arriba de cada dibujo, en píxeles)
 
       def initialize(sheet, look)
-        rows = sheet.dress(look)
-        @over = rows.index { |r| r.any?(&:positive?) }.to_i * sheet.unit
+        @rows = sheet.dress(look)
+        @over = rows.index { |r| r.any?(&:nonzero?) }.to_i * sheet.unit
         @users = 0
         @bitmap = Bitmap.new(rows[0].size * sheet.unit, rows.size * sheet.unit)
         @bitmap.raw_data = sheet.pack(rows)
@@ -331,24 +391,38 @@ module AnilOnline
           sprite.instance_variable_set(:@character_name, nil) if sprite && !sprite.disposed? # (la vuelve a cargar)
           AnilOnline.introduce if AnilOnline.connected?
         end
-        show if AnilOnline.in_game?
+        later(:show)
+      end
+
+      # Queda para los próximos cuadros, de a una cosa por cuadro (en un teléfono, cada hoja se siente)
+      def later(job)
+        @jobs = (@jobs || []) | [job]
+      end
+
+      # Una vez por cuadro
+      def tick
+        job = @jobs&.shift or return
+        return (show if AnilOnline.in_game?) if job == :show
+        make(*job) if looks.include?(job[2])
       end
 
       # La hoja vestida así, o nada si va como es
       def suit(name, hue, look)
         return if !look || look.plain? || !name.match?(SHEETS)
         tidy
-        return @suits[[name, hue, look]]&.take if @suits.key?([name, hue, look])
-        # (también la de correr, o la de caminar: que no haya que armarla justo cuando empieza a correr)
-        walk = name.delete_suffix("_run")
-        [walk, walk + "_run"].each do |n|
-          @suits[[n, hue, look]] ||= (Suit.new(sheet(n, hue), look) if pbResolveBitmap("Graphics/Characters/" + n))
-        end
-        @suits[[name, hue, look]]&.take
+        # (después, también la de correr, o la de caminar: que no haya que armarla justo cuando empieza a correr)
+        other = name.end_with?("_run") ? name.delete_suffix("_run") : name + "_run"
+        later([other, hue, look]) unless @suits.key?([other, hue, look])
+        make(name, hue, look)&.take
+      end
+
+      def make(name, hue, look)
+        key = [name, hue, look]
+        return @suits[key] if @suits.key?(key)
+        @suits[key] = (Suit.new(sheet(name, hue), look) if pbResolveBitmap("Graphics/Characters/" + name))
       rescue StandardError => e
-        @suits[[name, hue, look]] = nil
         AnilOnline.report("disfraz", e)
-        nil
+        @suits[key] = nil
       end
 
       def sheet(name, hue)
@@ -368,10 +442,14 @@ module AnilOnline
         anim&.dispose
       end
 
+      def looks
+        [mine, (AnilOnline.friend || {})[:look]]
+      end
+
       # Las que ya no usa ninguno
       def tidy
         @suits ||= {}
-        now = [mine, (AnilOnline.friend || {})[:look]]
+        now = looks
         @suits.delete_if { |(_, _, look), s| !now.include?(look) && (s.nil? || s.free) }
       end
 
@@ -384,19 +462,20 @@ module AnilOnline
       # Cómo quedo, para la página: de frente, de lado y de atrás
       def show
         name = GameData::PlayerMetadata.get($player.character_ID).walk_charset
-        rows = sheet(name, 0).dress(mine)
+        tidy
+        rows = (make(name, 0, mine)&.rows unless mine.plain?) || sheet(name, 0).dress(mine)
         w = rows[0].size / 4
         h = rows.size / 4
         views = [0, 1, 3].map { |i| rows[i * h, h].map { |r| r[0, w] } }
         used = views.flatten(1)
-        top = (0...h).find { |y| views.any? { |v| v[y].any?(&:positive?) } } or return
-        left = used.filter_map { |r| r.index(&:positive?) }.min
-        right = used.filter_map { |r| r.rindex(&:positive?) }.max
+        top = (0...h).find { |y| views.any? { |v| v[y].any?(&:nonzero?) } } or return
+        left = used.filter_map { |r| r.index(&:nonzero?) }.min
+        right = used.filter_map { |r| r.rindex(&:nonzero?) }.max
         letters = [*"a".."z", *"A".."Z", *"0".."9", *"!#$%&*+-/<=>?@^_~".chars]
-        names = Hash.new { |all, c| all[c] = c & 255 < 128 ? "." : letters.shift || all.keys.last && all.values.last }
+        names = Hash.new { |all, c| all[c] = c <= 0 ? "." : letters.shift || all.keys.last && all.values.last }
         views.each_with_index do |v, i|
-          text = v[top..].map { |r| r[left..right].map { |c| names[c] }.join }
-          AnilOnline.out("v", i, names.filter_map { |c, l| "#{l}:#{(c >> 8).to_s(16).rjust(6, "0")}" if l != "." }.join(" "), *text)
+          text = v[top..].map { |r| names.values_at(*r[left..right]).join }
+          AnilOnline.out("v", i, names.filter_map { |c, l| "#{l}:#{(colors[c] >> 8).to_s(16).rjust(6, "0")}" if l != "." }.join(" "), *text)
         end
       end
 
