@@ -13,7 +13,7 @@
 //
 // (broker.emqx.io no sirve: deja pasar unos 10 mensajes y después los frena. mqtt.eclipseprojects.io no responde:
 // dic-2026. Se ven en la prueba de la sala del CI.)
-const SERVERS = [
+export const SERVERS = [
   "wss://broker.hivemq.com:8884/mqtt",
   "wss://test.mosquitto.org:8081/mqtt",
   // En el puerto de las páginas comunes, por si la red bloquea los otros. Corta a los 5 minutos de entrar. (Ese usuario y

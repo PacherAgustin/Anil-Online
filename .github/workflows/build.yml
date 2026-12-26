@@ -20,6 +20,9 @@ on:
       mac:
         description: "Qué Mac: macos-latest (chip de Apple); si no hay libres, macos-26-intel o macos-15-intel"
         default: macos-latest
+      puentes:
+        description: "Solo probar servidores para el puente, y nada más: sus direcciones, separadas por comas, o «todos» (los de la página)"
+        default: ""
 
 permissions:
   contents: read
@@ -36,8 +39,30 @@ env:
   CORE_RECIPE: "1"
 
 jobs:
+  puentes:
+    # A pedido y sola: qué servidores públicos sirven para el puente (web/src/bridge.js). El resultado se lee en el log.
+    name: Servidores para el puente
+    if: inputs.puentes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Hablar con cada uno
+        env:
+          PUENTES: ${{ inputs.puentes }}
+          MINUTOS: ${{ inputs.minutos }}
+        run: node web/scripts/puentes.mjs "$PUENTES"
+
   sandbox:
     name: Sandbox Ruby (WASI)
+    if: ${{ !inputs.puentes }} # (los demás trabajos dependen de este)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
