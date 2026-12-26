@@ -735,6 +735,44 @@ modo a 30).
   procesador; el del juego, 21 % → 17 %.
 - **Resultado**: **conservado**, con el mismo interruptor que el filtro (`dibujo`).
 
+## Ronda 7 · Menús y mensajes sin tirones
+
+Pedido del usuario (26-dic-2026): «Se laguea al entrar en las opciones del juego». En su log del iPhone, **cada movimiento del cursor**
+en «Opciones» era un tirón de 140 a 330 ms, casi todo dibujando («motor 114–284 ms»), y abrir el menú, uno de 179 ms.
+
+### E30 · Textos: renglones, moldes y listas una vez por movimiento (`textos`, sección 16 l)
+- **Qué se vio** (contando las órdenes WebGL de cada cuadro): un movimiento del cursor eran 10.000–14.000 órdenes y 420–590 textos
+  subidos a la placa. Cada texto con sombra son 4 escrituras del motor, y cada una es subir un dibujo y mezclarlo (unas 25 órdenes);
+  la lista entera se dibujaba 2 o 3 veces por movimiento (al correrse, al cambiar el elegido y al cambiar un valor); y la
+  descripción de abajo se escribía letra por letra, 4 veces cada una.
+- **Cambio**: las letras seguidas con el mismo aspecto se escriben juntas, si cada una mide justo lo que avanza (caen en los mismos
+  píxeles); un texto que se vuelve a dibujar se guarda ya hecho, con su sombra, en una hoja («molde») y después es una sola copia; y
+  varios pedidos de dibujar la misma lista en un movimiento son uno solo. Todo cuelga de las funciones del juego que escriben, con
+  su huella: si alguna no es la revisada, queda el original. Si algo falla mientras se juega, también vuelve el original.
+- **Mismo dibujo, comprobado adentro del juego** (cada texto con el método viejo y con el nuevo, píxel por píxel, con dos letras
+  distintas): 424 comparaciones entre textos sueltos, posicionados, «Opciones» y mensajes. La diferencia más grande es de 2 sobre
+  255 en algún borde (redondeo al mezclar).
+
+### E31 · Recuadros: una vez por cuadro y de una copia por lado (`textos`, sección 16 m)
+- **Qué se vio**: el borde y el fondo de cada recuadro se arman repitiendo un pedacito de 16×16 (uno grande, más de 400 copias), y se
+  rearman enteros cada vez que cambia el ancho, el alto, la imagen o si está activo: 38 veces al abrir «Opciones», 11 por mensaje.
+- **Cambio**: el pedacito repetido se guarda en una lámina, y cada lado sale de una copia; y se rearma una sola vez, justo antes de que
+  el cuadro se dibuje. Comprobado con 128 fotos de la pantalla (seis marcos inventados de distintos tamaños, transparencias,
+  cuadros que se agrandan): misma imagen, con diferencias de hasta 2 sobre 255.
+- **Medición** (órdenes del cuadro más pesado, con Añil real):
+
+| | antes | ahora |
+|---|---|---|
+| «Opciones»: mover el cursor | 10.085–14.144 | 582–1.079 |
+| «Opciones»: cambiar un valor | 3.971 | 404 |
+| «Opciones»: abrir (la primera vez) · cerrar | 14.425 · 1.737 | 6.407 · 390 |
+| Guardar: abrir · cada cuadro después | 18.027 · 4.359 | 8.091 · 1.318 |
+| Mochila: abrir | 10.602 | 7.278 |
+| Equipo: abrir | 9.211 | 6.901 |
+| Combate: el cuadro más pesado de un turno | 11.543 | 3.551 |
+
+- **Resultado**: **conservados** los dos, por defecto `textos=1`. Falta el log del iPhone (en Safari una orden cuesta unos 20 µs).
+
 ## Decisiones tomadas solo (modo autónomo)
 
 - Prefijo «lab» con carpeta `lab/` en OPFS (y no `lab-…` en la raíz): así el laboratorio ocupa una sola entrada en

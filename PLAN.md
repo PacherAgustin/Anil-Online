@@ -200,6 +200,10 @@
 >   18. **El modo «de a dos» se llama «Cooperativo»** (pedido del 26-dic-2026): en el menú «Emulador», en la sala y en la invitación.
 >       Lo anterior de este archivo lo sigue nombrando como antes.
 >       - Publicado el 26-dic-2026 (`ccc1e31`), junto con los puntos 16 y 17.
+>   19. **Las «Opciones» del juego no se traban** (pedido del 26-dic-2026: «se laguea al entrar en las opciones del juego», con su
+>       log: 140–330 ms por movimiento del cursor). Los textos y los recuadros se dibujan con 10 a 15 veces menos órdenes, y también
+>       mejoran los mensajes, la mochila, guardar y los combates. Es `textos=1` (secciones 16 l y m de `zz-anil-web.rb`); qué se vio, qué se
+>       cambió y las mediciones, en OPTIMIZACIONES.md (ronda 7).
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.

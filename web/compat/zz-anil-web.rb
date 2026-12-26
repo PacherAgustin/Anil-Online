@@ -729,6 +729,7 @@ module Graphics
         @anil_first = true
         AnilWeb.first_frame
       end
+      AnilWeb.skins_ready
       t1 = AnilWeb.wall
       fc1 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 0
       r = anil_web_update(*args)
@@ -1438,6 +1439,7 @@ if defined?(Bitmap)
         how = AnilWeb.img_init(self, args[0]) if args.size == 1 && AnilWeb.img_on
         anil_web_initialize(*args) unless how
         AnilWeb.bmp_new(width, height)
+        AnilWeb.skin_loaded(self, args[0])
       ensure
         AnilWeb.img_done(how, AnilWeb.wall - t, args[0])
       end
@@ -1695,7 +1697,7 @@ module AnilWeb
   # (fast_tiles antes de map_profile: compara el texto de TilemapRenderer#update antes de envolverlo)
   ADJUSTMENTS = %i[hide_web_options grid_text_entry no_vsync_rewrite map_buttons fps_option fast_tiles map_profile
                    long_frames follower_steps lab_gc lab_pre lab_tiles lab_tilex lab_dark lab_ev lab_spawn lab_rand lab_dex
-                   lab_species lab_paths lab_bag whole_saves].freeze
+                   lab_species lab_paths lab_bag lab_text lab_skins whole_saves].freeze
 
   def self.adjust_game
     ADJUSTMENTS.each do |m|
@@ -2808,6 +2810,12 @@ end
 #     k) mochila: los 6 paneles del equipo y la lista de objetos de la mochila solo se vuelven a dibujar si algo
 #        de lo que muestran cambió (mismo dibujo, comprobado píxel a píxel). Log: «laboratorio mochila=1: paneles
 #        … sin volver a dibujar N · dibujados M · lista … sin volver a dibujar K · dibujada L».
+#     l) textos: los mensajes, las listas y los menús se escriben con muchas menos órdenes a la placa (renglones enteros
+#        en vez de letra por letra, textos repetidos copiados de un molde, y cada lista una sola vez por movimiento).
+#        «Opciones»: de 10.000-14.000 órdenes por movimiento del cursor a 600-1.000. Log cada 10 s (si hubo):
+#        «laboratorio textos=1: desde su molde N · moldes hechos M …».
+#     m) recuadros: (también con textos=1) el borde y el fondo de cada recuadro se arman una sola vez por cuadro, y cada
+#        lado de una copia en vez de una por cada pedacito de 16×16.
 # ---------------------------------------------------------------------------------------------
 module AnilWebLab
   OPTS = {}.freeze unless const_defined?(:OPTS, false)
@@ -3028,6 +3036,7 @@ module AnilWeb
     species_flush if SPECIES_ON
     paths_flush if PATHS_ON
     bag_flush if BAG_ON
+    text_flush if TEXT_ON
     st = @img_st
     n = st[:hit] + st[:miss]
     return if n.zero?
@@ -3183,6 +3192,8 @@ module AnilWeb
       h.each_value { |e| e[0].dispose unless e[0].disposed? }
       h.clear
     end
+    text_forget
+    skin_forget
   end
 
   # El tileset ya está en la memoria (es el que dibuja el mapa, o el guardado al cambiar de mapa): devuelve ese
@@ -4750,6 +4761,457 @@ module AnilWeb
     ::Window_PokemonBag.send(:alias_method, :refresh, :anil_web_fast_refresh)
     log("laboratorio mochila=1: los paneles del equipo y la lista de objetos de la mochila solo se vuelven a " \
         "dibujar si algo cambió (mismo dibujo)")
+  end
+
+  # --- l) textos ---
+  # Cada texto con sombra son 4 escrituras del motor (9 si lleva contorno), y cada una es subir un dibujo a la placa y
+  # mezclarlo con lo que hay (unas 25 órdenes al navegador). Los mensajes que salen de golpe y las descripciones se escriben
+  # letra por letra (4 por letra), y las listas se vuelven a dibujar enteras 2 o 3 veces por cada movimiento del cursor: en
+  # «Opciones» eran unas 500 escrituras por movimiento, 120-280 ms en el iPhone (log del usuario, 26-dic-2026).
+  # Con textos=1, la misma imagen con muchas menos órdenes:
+  #   - renglones: las letras seguidas con el mismo aspecto se escriben juntas, si cada una mide justo lo que avanza (así caen
+  #     en los mismos píxeles que de a una);
+  #   - moldes: un texto que se vuelve a dibujar se guarda ya hecho, con su sombra, y desde ahí se copia de una sola vez;
+  #   - listas: varios pedidos de dibujar la misma lista en un mismo movimiento son uno solo.
+  TEXT_ON = AnilWebLab.opt(:textos, "0") != "0"
+  TEXT_PRINTS = {
+    "Object#drawSingleFormattedChar" => %w[bbea803b], "Object#drawFormattedChars" => %w[4ada450e], "Object#isWaitChar" => %w[82e4ff9f],
+    "Object#pbDrawShadowText" => %w[32585042], "Object#pbDrawOutlineText" => %w[9afaaf09], "Bitmap#draw_text" => %w[54ac442c],
+    "Window_AdvancedTextPokemon#refresh" => %w[9f949cf4], "Window_DrawableCommand#refresh" => %w[b80f995e],
+    "Window_DrawableCommand#update" => %w[85df161e], "SpriteWindow_Selectable#update" => %w[bce862af],
+    "SpriteWindow_Selectable#priv_update_cursor_rect" => %w[b6ecd948], "Window_PokemonOption#update" => %w[a32c85e6],
+    "Window_PokemonOption#[]=" => %w[ee4b593b]
+  }.freeze
+  TEXT_SIDE = 512   # lado de cada hoja de moldes (1 MB de la placa)
+  TEXT_SHEETS = 4   # cuando se llenan todas, se borra la más vieja
+  TEXT_TALL = 64
+  TEXT_DRAW = (Bitmap.instance_method(:draw_text) rescue nil) # (el del motor: Añil lo redefine para subir el texto unos píxeles)
+  TEXT_SHADOW = [[2, 0], [0, 2], [2, 2]].freeze
+  TEXT_OUTLINE = [[0, 0], [2, 0], [4, 0], [0, 2], [4, 2], [0, 4], [2, 4], [4, 4]].freeze
+  TEXT_FLAGS = %i[outline shadow].select { |m| Font.method_defined?(m) }.freeze # (los del motor; en RGSS1 no hay contorno)
+  TextRun = Struct.new(:bmp, :x, :y, :x2, :height, :name, :size, :bold, :base, :shadow, :str)
+  @tx_map = {}      # aspecto y texto => [hoja, x, y, ancho, alto, ancho del texto]
+  @tx_seen = {}     # los que se dibujaron una sola vez: el molde se hace a la segunda
+  @tx_even = {}     # letra (y tamaño) => { carácter => ¿mide justo lo que avanza? }
+  @tx_st = Hash.new(0)
+  class << self
+    attr_reader :tx_batch
+  end
+
+  def self.text_forget
+    @tx_sheets&.each { |s| s.dispose unless s.disposed? }
+    @tx_sheets = []
+    @tx_map.clear
+    @tx_seen.clear
+    @tx_at = @tx_x = @tx_y = @tx_tall = 0
+  end
+  text_forget
+
+  # Un lugar libre de w×h en las hojas, por renglones
+  def self.text_slot(w, h)
+    if @tx_x + w > TEXT_SIDE
+      @tx_y += @tx_tall
+      @tx_x = @tx_tall = 0
+    end
+    if @tx_y + h > TEXT_SIDE
+      @tx_at = (@tx_at + 1) % TEXT_SHEETS
+      @tx_x = @tx_y = @tx_tall = 0
+      if (old = @tx_sheets[@tx_at])
+        old.clear
+        @tx_map.delete_if { |_, e| e[0].equal?(old) }
+      end
+    end
+    sheet = (@tx_sheets[@tx_at] ||= Bitmap.new(TEXT_SIDE, TEXT_SIDE))
+    spot = [sheet, @tx_x, @tx_y]
+    @tx_x += w
+    @tx_tall = h if h > @tx_tall
+    spot
+  end
+
+  def self.text_make(bmp, string, base, shadow, outline)
+    size = bmp.text_size(string)
+    pad = outline ? 4 : 2
+    w = size.width + pad
+    h = size.height + pad
+    return if size.width < 1 || w > TEXT_SIDE || h > TEXT_TALL
+    sheet, x, y = text_slot(w, h)
+    from = bmp.font
+    font = sheet.font
+    font.name = from.name if font.name != from.name
+    font.size = from.size if font.size != from.size
+    font.bold = from.bold if font.bold != from.bold
+    font.italic = from.italic if font.italic != from.italic
+    font.color = shadow
+    (outline ? TEXT_OUTLINE : TEXT_SHADOW).each do |dx, dy|
+      TEXT_DRAW.bind_call(sheet, x + dx, y + dy, size.width, size.height, string, 0)
+    end
+    font.color = base
+    at = outline ? 2 : 0
+    TEXT_DRAW.bind_call(sheet, x + at, y + at, size.width, size.height, string, 0)
+    @tx_st[:made] += 1
+    [sheet, x, y, w, h, size.width]
+  end
+
+  # Dibuja un texto con sombra o con contorno desde su molde; false = le toca al original
+  def self.text_stamp(bmp, x, y, width, string, base, shadow, outline)
+    return false unless !@tx_off && string.is_a?(String) && base && shadow && base.alpha == 255 && shadow.alpha == 255
+    y -= bmp.text_offset_y || 0
+    if outline
+      x -= 2
+      y -= 2
+    end
+    return false unless x.is_a?(Integer) && y.is_a?(Integer)
+    font = bmp.font
+    return false if TEXT_FLAGS.any? { |m| font.__send__(m) }
+    key = [string, font.name, font.size, font.bold, font.italic, base.red, base.green, base.blue,
+           shadow.red, shadow.green, shadow.blue, outline]
+    spot = @tx_map[key]
+    unless spot
+      key[0] = string.dup
+      unless @tx_list || @tx_seen.delete(key)
+        @tx_seen.clear if @tx_seen.size > 2000
+        @tx_seen[key] = true
+        return false
+      end
+      return false unless img_plain?(bmp) && (spot = text_make(bmp, string, base, shadow, outline))
+      @tx_map[key] = spot
+    end
+    return false if width >= 0 && width < spot[5] # (el motor lo aprieta para que entre)
+    (@tx_rect ||= Rect.new(0, 0, 0, 0)).set(spot[1], spot[2], spot[3], spot[4])
+    IMG_BLT.bind_call(bmp, x, y, spot[0], @tx_rect)
+    font.color = base
+    @tx_st[:used] += 1
+    true
+  rescue StandardError => e
+    text_off(e)
+    false
+  end
+
+  # Algo falló: de acá en más dibuja el original
+  def self.text_off(e)
+    log("laboratorio textos=1: vuelve el original (#{e.class}: #{e.message} · #{e.backtrace&.first})") unless @tx_off
+    @tx_off = true
+  end
+
+  # Todo lo que se dibuje adentro con drawSingleFormattedChar se junta por renglones
+  def self.text_batch
+    return yield if @tx_batch || @tx_off
+    @tx_batch = true
+    begin
+      r = yield
+      begin
+        text_run_end
+      rescue StandardError => e
+        text_off(e)
+      end
+      r
+    ensure
+      @tx_batch = false
+      @tx_run = nil
+    end
+  end
+
+  # Una letra más; false = le toca al original (dibujos, renglón nuevo, cursiva, subrayado, contorno, transparencia…).
+  # La letra del bitmap (tamaño, nombre, color) queda siempre como la deja el original.
+  def self.text_char(bmp, ch)
+    c = ch[0]
+    if ch[5] || ch[7] || ch[10] || ch[11] || c == "\n" || c == "\r" || (ch[16] || 0) != 0 || isWaitChar(c) ||
+       ch[8].alpha != 255 || (ch[9] && ch[9].alpha != 255)
+      text_run_end
+      return false
+    end
+    font = bmp.font
+    font.size = ch[13] if font.size != ch[13]
+    if c != " "
+      font.bold = ch[6] if font.bold != ch[6]
+      font.italic = false if font.italic
+      font.name = ch[12] if font.name != ch[12]
+    end
+    font.color = ch[8] if font.color != ch[8]
+    r = @tx_run
+    w = ch[3] - 2
+    if r && !(r.bmp.equal?(bmp) && r.y == ch[2] && r.x2 == ch[1] && r.height == ch[4] && r.size == ch[13] && r.bold == ch[6] &&
+              r.name == ch[12] && r.base == ch[8] && r.shadow == ch[9])
+      text_run_end
+      r = nil
+    end
+    return true if c == " " && !r
+    unless text_even?(bmp, ch, w)
+      text_run_end
+      return c == " "
+    end
+    if r
+      r.str << c
+      r.x2 += w
+    else
+      @tx_run = TextRun.new(bmp, ch[1], ch[2], ch[1] + w, ch[4], ch[12], ch[13], ch[6], ch[8], ch[9], c.dup)
+    end
+    @tx_st[:chars] += 1
+    true
+  rescue StandardError => e
+    text_off(e)
+    false
+  end
+
+  # ¿La letra mide justo lo que avanza, y no pasa del alto común? Entonces cae en el mismo lugar sola o en un renglón.
+  def self.text_even?(bmp, ch, width)
+    set = (@tx_even[[ch[12], ch[13], ch[6]]] ||= {})
+    even = set[ch[0]]
+    return even unless even.nil?
+    one = bmp.text_size(ch[0])
+    set[ch[0]] = one.width == width && one.height == bmp.text_size(" ").height && bmp.text_size(ch[0] * 2).width == width * 2
+  end
+
+  def self.text_run_end
+    r = @tx_run or return
+    @tx_run = nil
+    bmp = r.bmp
+    str = r.str.rstrip
+    return if bmp.disposed? || str.empty?
+    font = bmp.font
+    name = font.name
+    size = font.size
+    bold = font.bold
+    italic = font.italic
+    color = font.color.dup
+    font.name = r.name if name != r.name
+    font.size = r.size if size != r.size
+    font.bold = r.bold if bold != r.bold
+    font.italic = false if italic
+    width = r.x2 - r.x + 4 # (lo mismo que de a una letra: sobra lugar, el motor no aprieta nada)
+    unless text_stamp(bmp, r.x, r.y, width, str, r.base, r.shadow, false)
+      if r.shadow
+        font.color = r.shadow
+        TEXT_SHADOW.each { |dx, dy| bmp.draw_text(r.x + dx, r.y + dy, width, r.height, str) }
+      end
+      font.color = r.base
+      bmp.draw_text(r.x, r.y, width, r.height, str)
+    end
+    @tx_st[:runs] += 1
+    font.name = name if name != r.name
+    font.size = size if size != r.size
+    font.bold = bold if bold != r.bold
+    font.italic = italic if italic
+    font.color = color
+  end
+
+  # Lista que se vuelve a dibujar con cada movimiento: sus moldes se hacen enseguida
+  def self.text_list
+    was = @tx_list
+    @tx_list = true
+    yield
+  ensure
+    @tx_list = was
+  end
+
+  # Las que se dibujan con el refresh de Window_DrawableCommand, sin uno propio
+  LIST_PLAIN = Hash.new do |h, klass|
+    h[klass] = klass.instance_method(:refresh).owner == ::Window_DrawableCommand
+  end.compare_by_identity
+
+  module TextFast
+    private
+
+    def drawSingleFormattedChar(bitmap, ch)
+      return if AnilWeb.tx_batch && AnilWeb.text_char(bitmap, ch)
+      anil_web_lab_drawSingleFormattedChar(bitmap, ch)
+    end
+
+    def drawFormattedChars(bitmap, chars)
+      AnilWeb.text_batch { anil_web_lab_drawFormattedChars(bitmap, chars) }
+    end
+
+    def pbDrawShadowText(bitmap, x, y, width, height, string, baseColor, shadowColor = nil, align = 0)
+      return if bitmap && align == 0 && AnilWeb.text_stamp(bitmap, x, y, width, string, baseColor, shadowColor, false)
+      anil_web_lab_pbDrawShadowText(bitmap, x, y, width, height, string, baseColor, shadowColor, align)
+    end
+
+    def pbDrawOutlineText(bitmap, x, y, width, height, string, baseColor, shadowColor = nil, align = 0)
+      return if bitmap && align == 0 && AnilWeb.text_stamp(bitmap, x, y, width, string, baseColor, shadowColor, true)
+      anil_web_lab_pbDrawOutlineText(bitmap, x, y, width, height, string, baseColor, shadowColor, align)
+    end
+  end
+
+  # update pide dibujar la lista cuando se corre, cuando cambia el elegido y (Opciones) cuando cambia un valor: una vez al final
+  def self.list_once(win, orig, args, blk)
+    return win.__send__(orig, *args, &blk) if win.instance_variable_get(:@anil_web_asked) || !LIST_PLAIN[win.class]
+    win.instance_variable_set(:@anil_web_asked, 1)
+    begin
+      r = win.__send__(orig, *args, &blk)
+      asked = win.instance_variable_get(:@anil_web_asked)
+    ensure
+      win.instance_variable_set(:@anil_web_asked, nil)
+    end
+    win.refresh if asked > 1 && !win.disposed?
+    r
+  end
+
+  def self.text_flush
+    st = @tx_st
+    return if st.empty?
+    log("laboratorio textos=1: desde su molde #{st[:used]} · moldes hechos #{st[:made]} (en uso #{@tx_map.size}) · letras #{st[:chars]} " \
+        "en #{st[:runs]} renglones · listas pedidas de más #{st[:lists]}")
+    @tx_st = Hash.new(0)
+  end
+
+  def self.text_note(key)
+    @tx_st[key] += 1
+  end
+
+  # De los métodos con su huella, los que no están o no son los revisados
+  def self.prints_bad(prints)
+    prints.filter_map do |d, ok|
+      c, m = d.split("#")
+      k = (Object.const_get(c) rescue nil)
+      next "#{d} no está" unless k.is_a?(Module) && (k.method_defined?(m) || k.private_method_defined?(m))
+      pr = code_print(k, m.to_sym)
+      ok.include?(pr) ? nil : "#{d} distinto: #{pr}"
+    end
+  end
+
+  def self.lab_text
+    return if !TEXT_ON || @adjusted[:lab_text]
+    return unless defined?(::Window_PokemonOption) && Object.private_method_defined?(:drawSingleFormattedChar)
+    @adjusted[:lab_text] = true
+    bad = prints_bad(TEXT_PRINTS)
+    unless bad.empty? && TEXT_DRAW && IMG_BLT
+      log("laboratorio textos=1: queda el original (#{bad.join(', ')})")
+      return
+    end
+    TextFast.private_instance_methods(false).each do |m|
+      Object.send(:alias_method, :"anil_web_lab_#{m}", m)
+      Object.send(:define_method, m, TextFast.instance_method(m))
+      Object.send(:private, m, :"anil_web_lab_#{m}")
+    end
+    wrap(::Window_AdvancedTextPokemon, :refresh, "textos") { |orig, args, _| AnilWeb.text_batch { __send__(orig, *args) } }
+    wrap(::Window_DrawableCommand, :refresh, "textos") do |orig, args, _|
+      if (n = @anil_web_asked)
+        @anil_web_asked = n + 1
+        AnilWeb.text_note(:lists) if n > 1
+      else
+        AnilWeb.text_list { __send__(orig, *args) }
+      end
+    end
+    wrap(::Window_DrawableCommand, :update, "textos") { |orig, args, blk| AnilWeb.list_once(self, orig, args, blk) }
+    wrap(::Window_PokemonOption, :update, "opciones") { |orig, args, blk| AnilWeb.list_once(self, orig, args, blk) }
+    log("laboratorio textos=1: mensajes por renglones, textos repetidos desde su molde y listas una vez por movimiento (mismo dibujo)")
+  end
+
+  # --- m) recuadros ---
+  # El borde y el fondo de cada recuadro (mensajes, listas, menús) se arman repitiendo un pedacito de la imagen: uno grande son
+  # más de 400 copias. Y se rearma entero cada vez que cambia el ancho, el alto, la imagen o si está activo: abrir «Opciones» lo
+  # hacía 38 veces (1.400 copias en un cuadro) y cada mensaje nuevo, 11. Con textos=1 (mismo dibujo):
+  #   - el pedacito repetido se guarda una vez en una lámina del tamaño de la pantalla, y de ahí sale cada lado de una copia;
+  #   - se rearma una sola vez, justo antes de que el cuadro se dibuje (o de que alguien saque una foto de la pantalla).
+  SKIN_W = 512
+  SKIN_H = 384
+  SKIN_PIXELS = 1_500_000 # lo que ocupan las láminas guardadas, como mucho
+  SKIN_PRINTS = { "SpriteWindow#privRefresh" => %w[39498602], "SpriteWindow#tileBitmap" => %w[2b0f205d] }.freeze
+  @skins = {}       # [imagen, pedacito, ¿a lo ancho?, ¿a lo alto?] => lámina
+  @skins_wait = {}  # recuadros por rearmar en este cuadro
+
+  # La imagen de un recuadro, recién leída de su archivo (una copia no cuenta: le podrían haber cambiado los colores)
+  def self.skin_loaded(bmp, path)
+    bmp.instance_variable_set(:@anil_web_skin, [bmp.object_id, path]) if path.match?(/windowskins/i)
+  end
+
+  def self.skin_forget
+    @skins.each_value { |b| b.dispose unless b.disposed? }
+    @skins.clear
+  end
+
+  # Llena `area` de dst repitiendo el pedacito `part` de src; false = le toca al original
+  def self.skin_tile(dst, area, src, part)
+    id, path = src.instance_variable_get(:@anil_web_skin)
+    w = part.width
+    h = part.height
+    return false if @tx_off || id != src.object_id || w < 1 || h < 1 || area.width > SKIN_W || area.height > SKIN_H
+    across = (area.width + w - 1) / w
+    down = (area.height + h - 1) / h
+    return true if across < 1 || down < 1
+    return false if across * down < 3
+    sheet = skin_sheet(src, part, path, across > 1, down > 1)
+    dst.blt(area.x, area.y, sheet, Rect.new(0, 0, across * w, down * h))
+    true
+  rescue StandardError => e
+    text_off(e)
+    false
+  end
+
+  def self.skin_sheet(src, part, path, across, down)
+    key = [path, part.x, part.y, part.width, part.height, across, down]
+    sheet = @skins.delete(key)
+    unless sheet
+      w = part.width
+      h = part.height
+      cols = across ? (SKIN_W + w - 1) / w : 1
+      rows = down ? (SKIN_H + h - 1) / h : 1
+      sheet = Bitmap.new(cols * w, rows * h)
+      if across && down
+        row = skin_sheet(src, part, path, true, false)
+        rows.times { |y| sheet.blt(0, y * h, row, row.rect) }
+      else
+        (cols * rows).times { |i| sheet.blt(across ? i * w : 0, across ? 0 : i * h, src, part) }
+      end
+      used = sheet.width * sheet.height
+      @skins.each_value { |b| used += b.width * b.height }
+      while used > SKIN_PIXELS && (old = @skins.shift)
+        used -= old[1].width * old[1].height
+        old[1].dispose
+      end
+    end
+    @skins[key] = sheet
+  end
+
+  def self.skin_wait(win)
+    return false if @tx_off
+    @skins_wait[win] = true
+  end
+
+  # Antes de cada cuadro
+  def self.skins_ready
+    return if @skins_wait.empty?
+    list = @skins_wait.keys
+    @skins_wait.clear
+    list.each { |w| w.__send__(:anil_web_piel_privRefresh, true) unless w.disposed? }
+  rescue StandardError => e
+    text_off(e)
+  end
+
+  module SkinFast
+    private
+
+    def privRefresh(change = false)
+      anil_web_piel_privRefresh(change && !AnilWeb.skin_wait(self))
+    end
+
+    def tileBitmap(dst, area, src, part)
+      return if src && !src.disposed? && AnilWeb.skin_tile(dst, area, src, part)
+      anil_web_piel_tileBitmap(dst, area, src, part)
+    end
+  end
+
+  # Todo lo que muestra o fotografía la pantalla, además de Graphics.update (que ya lo hace en la sección 3)
+  SKIN_SHOWN = %i[freeze transition snap_to_bitmap wait fadeout fadein].freeze
+
+  def self.lab_skins
+    return if !TEXT_ON || @adjusted[:lab_skins]
+    return unless defined?(::SpriteWindow)
+    @adjusted[:lab_skins] = true
+    bad = prints_bad(SKIN_PRINTS)
+    unless bad.empty?
+      log("laboratorio textos=1: los recuadros quedan con el original (#{bad.join(', ')})")
+      return
+    end
+    SkinFast.private_instance_methods(false).each do |m|
+      ::SpriteWindow.send(:alias_method, :"anil_web_piel_#{m}", m)
+      ::SpriteWindow.send(:define_method, m, SkinFast.instance_method(m))
+      ::SpriteWindow.send(:private, m, :"anil_web_piel_#{m}")
+    end
+    SKIN_SHOWN.each do |m|
+      wrap(Graphics.singleton_class, m, "piel") { |orig, args, blk| AnilWeb.skins_ready; __send__(orig, *args, &blk) }
+    end
+    log("laboratorio textos=1: los recuadros se arman una vez por cuadro y de una copia por lado (mismo dibujo)")
   end
 
   # --- c) pre ---

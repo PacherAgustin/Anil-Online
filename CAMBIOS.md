@@ -58,6 +58,7 @@ contar desde cero.
 - Inicio nuevo, más limpio, con «Pantalla completa» para iPhone, Android y PC.
 - Botones para jugar nuevos, en pixel art.
 - Pantalla de carga nueva: un huevo que se raja, con una barrita abajo, y del que sale un Pokémon al azar.
+- Las «Opciones» del juego ya no se traban al mover el cursor, y los mensajes, la mochila y los combates también van más livianos.
 
 ### Chicos
 - Página «Añil Online», con el juego y las partidas guardados aparte.
