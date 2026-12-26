@@ -5,7 +5,7 @@
 # No hay nada más para dibujar en cada cuadro: se arma una hoja del personaje ya vestida (los mismos 16 dibujos, con lugar para el
 # gorro) y el juego la usa en lugar de la suya. Para eso hay que encontrar la cabeza y la ropa en la hoja de cualquier personaje:
 #   - la cabeza: lo primero ancho que aparece desde arriba. El gorro tapa sus primeros renglones.
-#   - la piel: el color de piel más usado de la cara. Donde termina, empieza la ropa.
+#   - la piel: el color que más hay donde va la cara, y no arriba (así sirve para cualquier tono). Donde termina, empieza la ropa.
 #   - la remera y el pantalón: el color más usado de cada mitad del cuerpo, con sus sombras.
 # Los colores se usan numerados (Outfit.numbers): en el motor web un color entero, de 32 bits, es para Ruby un objeto más, y una hoja
 # tiene miles de puntos. 0 es nada, y negativo, medio transparente.
@@ -61,6 +61,11 @@ module AnilOnline
         end | 255
       end
 
+      # Cuánta luz tiene un color respecto del más usado de la ropa (con cuidado si esa ropa es negra)
+      def shade(number, base)
+        number == base ? 1.0 : (luma(number) / [luma(base), 1].max).clamp(0.3, 1.5)
+      end
+
       # [tono 0..360, saturación 0..1, brillo 0..1] de un color, por su número
       def hsv(number)
         r, g, b = [24, 16, 8].map { |n| (colors[number] >> n & 255) / 255.0 }
@@ -76,13 +81,11 @@ module AnilOnline
         (color >> 24 & 255) * 0.3 + (color >> 16 & 255) * 0.59 + (color >> 8 & 255) * 0.11
       end
 
-      def skin?(number)
-        h, s, v = hsv(number)
-        h.between?(8, 42) && s.between?(0.15, 0.68) && v > 0.45
-      end
-
-      def near?(number, other)
-        [24, 16, 8].sum { |n| ((colors[number] >> n & 255) - (colors[other] >> n & 255)).abs } < 110
+      # Cuánto se diferencian dos colores (0..765)
+      def apart(number, other)
+        a = colors[number]
+        b = colors[other]
+        [24, 16, 8].sum { |n| ((a >> n & 255) - (b >> n & 255)).abs }
       end
 
       # Un dibujo, con el color elegido: [sus renglones (cada letra es un punto; «.», nada), el color de cada letra, y cuántos renglones van
@@ -158,68 +161,166 @@ module AnilOnline
         end
       end
 
-      # La cara, de frente: [color de la piel, renglones de la cabeza hasta la frente, y hasta la ropa], o nada si no se la encuentra
-      def face
-        @face ||= begin
-          top, twice, = head(0, 0)
-          body = frame(0, 0)
-          z = @zoom
-          middle = ->(y, half) { body[y][[twice / 2 - half * z, 0].max...twice / 2 + half * z] }
-          skin = (top + 6 * z...top + 13 * z).flat_map { |y| middle[y, 4] }.tally.select { |c, _| c > 0 && Outfit.skin?(c) }.max_by(&:last)&.first if top
-          seen = skin ? (top...[top + 16 * z, @ch].min).select { |y| middle[y, 2].count(skin) >= 2 * z } : []
-          seen.empty? ? [] : [skin, seen.first - top, seen.last + 1 - top]
+      # En una hoja con muchísimos colores (agrandada, o guardada con pérdida), para buscar la cara y la ropa los casi iguales cuentan como el
+      # que más hay de ellos: { casilla (box) => ese color }. En una dibujada punto por punto no hace falta: cada color es el que es.
+      def kinds
+        @kinds ||= begin
+          count = frame(0, 0).flatten.tally.select { |c, _| c > 0 }
+          boxes = count.size > 64 ? count.group_by { |c, _| box(c) }.sort_by { |_, list| -list.sum(&:last) } : []
+          main = []
+          boxes.to_h do |k, list|
+            c = list.max_by(&:last)[0]
+            like = main.find { |m| Outfit.apart(m, c) < 20 }
+            main << c if !like && main.size < 64
+            [k, like || c]
+          end
         end
       end
 
-      # Los colores de la ropa, { el de siempre => cuánta luz tiene respecto del más usado }: los de la remera y los del pantalón
+      # El color, redondeado a cuatro bits por canal
+      def box(color)
+        [24, 16, 8].reduce(0) { |all, n| all << 4 | [(Outfit.colors[color] >> n & 255) + 4, 255].min >> 4 }
+      end
+
+      def same
+        @same ||= Hash.new { |all, c| all[c] = c > 0 && kinds.any? && kinds[box(c)] || c }
+      end
+
+      # Los colores de esos renglones del primer dibujo (de frente), hasta esa distancia del medio de la cabeza: { color => cuántos puntos }
+      def dots(rows, half)
+        middle = head(0, 0)[1] / 2
+        from = [middle - half * @zoom, 0].max
+        part = frame(0, 0)[rows].flat_map { |r| r[from...middle + half * @zoom] }
+        same.values_at(*part).tally.select { |c, _| c > 0 }.tap { |t| t.default = 0 }
+      end
+
+      # La cara, de frente: [color de la piel, renglones de la cabeza hasta la frente, y hasta la ropa], o nada si no se la encuentra.
+      # La piel es el color que más hay donde va la cara, en renglones seguidos que no empiecen arriba de todo (eso es el pelo, o una
+      # gorra): así se la encuentra con cualquier tono, del más claro al más oscuro.
+      def face
+        @face ||= begin
+          top, = head(0, 0)
+          z = @zoom
+          here = top ? dots(top + 7 * z...top + 14 * z, 4) : {}
+          middle = top ? (0...[16 * z, @ch - top].min).map { |y| dots(top + y..top + y, 2) } : []
+          found = here.filter_map do |c, n|
+            rows = middle.each_index.select { |y| middle[y][c] >= 2 * z }
+            rows = [2 * z + 1, z].flat_map { |gap| rows.slice_when { |a, b| b - a > gap }.to_a } # (con anteojos, por ejemplo, hay un hueco)
+            rows = rows.select { |r| r[0].between?(3 * z, 12 * z) && r[-1] >= 8 * z }.max_by(&:size)
+            [n, c, rows] if rows && rows.size >= 3 * z
+          end
+          _, skin, rows = found.max_by(&:first)
+          skin ? [skin, rows[0], rows[-1] + 1] : []
+        end
+      end
+
+      # Los colores de la ropa, { el de siempre => cuánta luz tiene respecto del más usado }: los de la remera y los del pantalón.
+      # El de la remera es el que más hay en la mitad de arriba del cuerpo, y el del pantalón, en la de abajo. Las sombras de cada uno son
+      # los colores del mismo tono (si podrían ser de los dos, del más parecido), hasta un poco más allá de donde llega.
       def clothes
         @clothes ||= begin
-          top, twice, = head(0, 0)
-          _, _, neck = face
-          body = frame(0, 0)
-          from = top + neck if neck
-          feet = body.rindex { |r| r.max > 0 }
-          middle = ->(rows) { rows.flat_map { |r| r[[twice / 2 - 6 * @zoom, 0].max...twice / 2 + 6 * @zoom] }.tally.select { |c, _| c > 0 } }
-          if from && feet > from + 3 * @zoom
-            waist = from + (feet + 1 - from) * 6 / 10
-            shirt = shades(middle[body[from...waist]], {})
-            [shirt, shades(middle[body[waist...feet]], shirt)]
+          top, = head(0, 0)
+          from = top + face[2] if face[2]
+          to = frame(0, 0).rindex { |r| r.max > 0 }.to_i + 1
+          if from && to > from + 4 * @zoom
+            tall = to - from
+            above = dots(top...from, 8)
+            upper = cloth(dots(from...from + tall / 2, 6), above)
+            lower = cloth(dots(from + tall / 2...to, 6), above)
+            shirt = upper.select { |c, n| n >= lower[c] }.max_by(&:last)&.first
+            pants = lower.max_by(&:last)&.first
+            pants = lower.reject { |c, _| kin(c, shirt) }.max_by(&:last)&.first if pants == shirt
+            lines = ->(c) { (from...to).select { |y| dots(y..y, 6)[c] >= 2 * @zoom }.minmax.map(&:to_i) }
+            tops = shades(from...[lines[shirt][1] + 1 + 2 * @zoom, from + tall * 6 / 10].max, shirt, pants, above)
+            bottoms = shades([lines[pants][0] - @zoom, from + tall * 4 / 10].min...to, pants, shirt, above) - tops
+            [[tops, shirt], [bottoms, pants]].map { |colors, base| colors.to_h { |c| [c, Outfit.shade(c, base)] } }
           else
             [{}, {}]
           end
         end
       end
 
-      # De los colores de una zona, el más usado y sus sombras. No cuentan la piel ni el contorno (oscuro, y sin color propio).
-      def shades(colors, except)
-        line = frame(0, 0)[head(0, 0)[0]].find(&:positive?)
-        colors = colors.reject do |c, _|
-          c == line || except[c] || Outfit.near?(c, face[0]) || (Outfit.luma(c) <= Outfit.luma(line) + 8 && Outfit.hsv(c)[1] < 0.35)
+      # El color del contorno
+      def line
+        same[frame(0, 0)[head(0, 0)[0]].find(&:positive?)]
+      end
+
+      # Oscuro y sin color propio, como el contorno
+      def inky?(color)
+        Outfit.luma(color) <= Outfit.luma(line) + 8 && Outfit.hsv(color)[1] < 0.35
+      end
+
+      # De los colores de una mitad del cuerpo, los que pueden ser el de la ropa. El contorno y la piel, no. De los que ocupan poco lugar,
+      # tampoco los de la cabeza (above: pelo, ojos), los que se confunden con el contorno, ni los que se parecen a la piel.
+      def cloth(colors, above)
+        colors = colors.reject { |c, _| c == line || c == face[0] }
+        total = colors.values.sum
+        colors = colors.select do |c, n|
+          n * 10 > total * 3 || above[c] <= n && !inky?(c) && Outfit.apart(c, face[0]) >= 110 && !(above[c] > 0 && fleshy(c))
         end
-        base = colors.max_by(&:last)&.first or return {}
-        h, s, = Outfit.hsv(base)
-        same = colors.keys.select do |c|
-          h2, s2, = Outfit.hsv(c)
-          s < 0.2 || s2 < 0.2 ? s < 0.2 && s2 < 0.2 : ((h - h2 + 180) % 360 - 180).abs < 28
+        colors.tap { |all| all.default = 0 }
+      end
+
+      # En esos renglones del cuerpo, el color base y sus sombras: los de su tono, si no se parecen más a los del otro (other) o a la piel.
+      # No cuentan las sombras de la piel (también están en la cara), ni el pelo largo (hay más en la cabeza, y de base no hay nada ahí).
+      def shades(rows, base, other, above)
+        return [] unless base
+        here = dots(rows.begin.clamp(0, @ch)...rows.end.clamp(0, @ch), 6)
+        [base] | here.keys.select do |c|
+          next if c == line || c == face[0] || c == other || inky?(c) || above[c] > here[c] && above[base] == 0
+          near = kin(c, base) or next
+          skin = fleshy(c)
+          near <= (kin(c, other) || near) && !(skin && (skin < near || above[c] > 0))
         end
-        same.to_h { |c| [c, Outfit.luma(c) / Outfit.luma(base)] }
+      end
+
+      # Cuánto se parece a la piel (o a sus sombras, que no son mucho más oscuras), o nada. El tono se le nota aunque sea casi blanca.
+      def fleshy(color)
+        kin(color, face[0], 0.04, 0.1) if Outfit.luma(color) * 2 > Outfit.luma(face[0])
+      end
+
+      # Cuánto se parecen dos colores (menos es más), o nada si no son del mismo tono. Los de menos saturación que gray no tienen tono propio:
+      # se parecen a los de menos que dull.
+      def kin(color, other, gray = 0.2, dull = gray)
+        return unless other
+        (h, s,), (h2, s2,) = [color, other].map { |c| Outfit.hsv(c) }
+        plain = s < gray || s2 < gray
+        turn = plain ? 0 : ((h - h2 + 180) % 360 - 180).abs
+        return unless plain ? s < dull && s2 < dull : turn < 28
+        turn + (s - s2).abs * 40 + (Outfit.luma(color) - Outfit.luma(other)).abs * 0.3
+      end
+
+      # Ya se los había buscado en esta hoja
+      def found(face, clothes)
+        @face = face
+        @clothes = clothes
       end
 
       # Es el personaje de otra hoja (la de caminar), corriendo o en bicicleta: su ropa tiene los mismos colores. Si se los buscara
       # solo acá, podría cambiar de tono al correr, o teñirse la bicicleta. more: aceptar también las sombras que solo estén acá.
       def like(face, clothes, more)
-        @face = face if self.face.empty?
+        return if kinds.any? # (con los colores mezclados, los de otra hoja no sirven)
         here = @rows.flatten.tally
+        @face = face if self.face.empty? || self.face[0] != face[0] && here[face[0]]
         return unless clothes.any? { |colors| colors.any? { |c, _| here[c] } }
         @clothes = clothes.zip(self.clothes).map do |known, found|
           next known if !more || (known.keys & found.keys).empty?
-          found.to_h { |c, _| [c, Outfit.luma(c) / Outfit.luma(known.key(1.0))] }.merge(known)
+          found.to_h { |c, _| [c, Outfit.shade(c, known.key(1.0))] }.merge(known)
         end
       end
 
-      # Para el log
+      # Para el log. Si falta algo, también los colores que más hay cada cuatro renglones: para ver por qué no se lo encontró.
       def to_s
-        "#{@cw * @unit}x#{@ch * @unit}/#{@unit} cabeza #{head(0, 0).join(",")} cara #{face[1, 2].to_a.join(",")} ropa #{clothes.map(&:size).join("+")}"
+        hex = ->(c) { (Outfit.colors[c] >> 8).to_s(16).rjust(6, "0") }
+        text = "#{@cw * @unit}x#{@ch * @unit}/#{@unit} de #{frame(0, 0).flatten.uniq.size} colores, cabeza #{head(0, 0).join(",")}, " \
+               "cara #{face[1, 2].to_a.join(",")} #{hex[face[0]] if face[0]}, ropa #{clothes.map { |all| all.keys.map(&hex).join("/") }.join(" + ")}"
+        top, = head(0, 0)
+        return text if !top || clothes.none?(&:empty?)
+        (top...@ch).step(4 * @zoom).each do |y|
+          most = dots(y...[y + 4 * @zoom, @ch].min, 6).sort_by { |_, n| -n }.first(5)
+          text << " · " << most.map { |c, n| "#{hex[c]}:#{n}" }.join(" ")
+        end
+        text
       end
 
       # Los renglones de la hoja vestida. Los dibujos quedan más altos y más anchos si hace falta para el gorro.
@@ -235,7 +336,10 @@ module AnilOnline
         room = [up - tops.min.to_i, 0].max
         side = hats.empty? ? 0 : [15 * z - @cw / 2, 0].max
         wide = @cw + 2 * side
-        dye = Hash.new { |all, c| all[c] = c }
+        dye = Hash.new do |all, c|
+          kind = same[c]
+          all[c] = kind == c || dye[kind] == kind ? c : Outfit.numbers[Outfit.light(Outfit.colors[dye[kind]], Outfit.shade(c, kind))]
+        end
         [look.shirt, look.pants].zip(clothes) { |new, old| old.each { |c, k| dye[c] = Outfit.numbers[Outfit.light(Outfit.rgb(new), k)] } if new }
         edge = [0] * side
         4.times.flat_map do |row|
@@ -428,15 +532,17 @@ module AnilOnline
       def sheet(name, hue)
         anim = AnimatedBitmap.new("Graphics/Characters/" + name, hue)
         sheet = Sheet.new(anim.bitmap.raw_data, anim.width, anim.height)
-        @known ||= {} # [cara, ropa] de cada personaje, de su hoja de caminar
-        walk = name.sub(/_(?:run|bike|surf|fish_offset)\z/, "")
-        if walk == name
-          AnilOnline.log("disfraz: #{name} #{sheet}") unless @known[[name, hue]]
-          @known[[name, hue]] ||= [sheet.face, sheet.clothes]
-        elsif pbResolveBitmap("Graphics/Characters/" + walk)
-          sheet(walk, hue) unless @known[[walk, hue]]
-          sheet.like(*@known[[walk, hue]], name.end_with?("_run"))
+        @known ||= {} # [cara, ropa] de cada hoja: se buscan una sola vez
+        unless @known[[name, hue]]
+          walk = name.sub(/_(?:run|bike|surf|fish_offset)\z/, "")
+          if walk != name && pbResolveBitmap("Graphics/Characters/" + walk)
+            sheet(walk, hue) unless @known[[walk, hue]]
+            sheet.like(*@known[[walk, hue]], name.end_with?("_run"))
+          end
+          AnilOnline.log("disfraz: #{name} #{sheet}")
+          @known[[name, hue]] = [sheet.face, sheet.clothes]
         end
+        sheet.found(*@known[[name, hue]])
         sheet
       ensure
         anim&.dispose

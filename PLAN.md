@@ -101,8 +101,12 @@
 >       surfeando y pescando; el log dice qué encontró en cada una (`disfraz: …`). Viaja en el saludo (`H`), en un campo más.
 >       Probado con dos robots haciendo de todo 7 minutos (75 cambios de ropa, 21 combates) sin errores. Publicados el 24-dic-2026
 >       (`468bb0b`, corrida 51549167627, página publicada verificada).
->       **Falta verlo con los personajes de verdad del juego**: se le pidieron al usuario los `POKEMONTRAINER*` de
->       `Graphics/Characters` (se usan solo para probar; no van al repositorio).
+>       El log del 26-dic mostró que con el personaje del usuario (hoja de 64×64, de piel muy clara) no se encontraba la cara ni la
+>       ropa: los colores no cambiaban nada. Desde la v1.16.26.30 la piel se busca por el lugar (lo que más hay donde va la cara y no
+>       arriba, donde va el pelo o la gorra) y no por el tono, y la ropa, por mitades del cuerpo, sin confundirla con la piel, el pelo
+>       ni el contorno. Con 16.254 personajes inventados (16 formas, 14 pieles, 6 pelos, 10 colores de ropa) algo falla en 98; con lo
+>       de antes, en 14.676. **Falta verlo con los personajes de verdad**: el log dice qué colores encontró en cada uno y, si algo
+>       falta, los que hay en cada parte.
 >   11. **Efectos épicos al caminar** (`online-steps.rb`), «ganables solo cuando derrotamos a un entrenador, a cada uno de los
 >       jugadores le tiene que salir uno distinto, no se pueden repetir, por lo que tienes que hacer muchos (tampoco hagas 100)». Son
 >       51 recetas que combinan 140 dibujos hechos a mano (`art-steps.txt`). El primer entrenador vencido da uno seguro, y también

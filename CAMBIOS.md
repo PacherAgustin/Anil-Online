@@ -91,3 +91,4 @@ contar desde cero.
 - El Inicio queda quieto: no se mueve con el dedo.
 - Elegir un gorro o una ropa ya no da un tirón.
 - Cooperativo: menos demora cuando la red no deja conectar directo, con un servidor más rápido.
+- Disfraces: los colores de la ropa andan con cualquier personaje (con los de piel muy clara no cambiaban) y el gorro queda en su lugar.
