@@ -59,6 +59,7 @@ contar desde cero.
 - Botones para jugar nuevos, en pixel art.
 - Pantalla de carga nueva: un huevo que se raja, con una barrita abajo, y del que sale un Pokémon al azar.
 - Las «Opciones» del juego ya no se traban al mover el cursor, y los mensajes, la mochila y los combates también van más livianos.
+- «Opciones» en el Inicio, con «Pantalla completa» y el ícono de la app a elección: 11 dibujos.
 
 ### Chicos
 - Página «Añil Online», con el juego y las partidas guardados aparte.
@@ -87,3 +88,4 @@ contar desde cero.
 - El botón de la velocidad muestra cuál está puesta: sin color, una flechita o las dos.
 - Sin el panel de interruptores del laboratorio: las mejoras quedan siempre prendidas.
 - El modo «de a dos» ahora se llama «Cooperativo».
+- El Inicio queda quieto: no se mueve con el dedo.

@@ -31,7 +31,9 @@ async function tour(name, viewport) {
   await page.goto(SITE);
   await page.evaluate(() => document.fonts.ready);
   await shot("inicio");
-  await open("pantalla-completa", "#fullopen");
+  await open("opciones", "#optionsopen");
+  await open("icono", "#iconopen");
+  await open("pantalla-completa", "#icons [data-close]", "#fullopen");
 
   await page.goto(GAME);
   await page.waitForSelector("#start:not([hidden])", { timeout: 120000 });

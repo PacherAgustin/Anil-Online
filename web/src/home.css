@@ -1,24 +1,40 @@
-/* El Inicio: el título, los botones y, abajo de todo, la versión. El fondo son cuadros que se corren de a poco */
-.home { background: conic-gradient(var(--bg2) 25%, var(--bg) 0 50%, var(--bg2) 0 75%, var(--bg) 0) 0 0 / 48px 48px; animation: tiles 6s steps(16) infinite; }
+/* El Inicio: el título, los botones y, abajo de todo, la versión. El fondo son cuadros que se corren de a poco. La página está fija:
+   no se mueve con el dedo ni rebota (pedido del usuario). Solo si algo no entra (un teléfono acostado y con invitación), se desplaza
+   lo de adentro */
+html { height: 100%; overflow: hidden; }
+.home { position: fixed; inset: 0; overflow: hidden; overscroll-behavior: none; touch-action: none; background: conic-gradient(var(--bg2) 25%, var(--bg) 0 50%, var(--bg2) 0 75%, var(--bg) 0) 0 0 / 48px 48px; animation: tiles 6s steps(16) infinite; }
 @keyframes tiles { to { background-position: 48px 48px; } }
-.home main { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; max-width: 440px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+.home main { --half: 220px; display: flex; flex-direction: column; height: 100vh; height: 100svh; max-width: none; overflow: hidden auto; overscroll-behavior: none; touch-action: pan-y;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right), 50% - var(--half)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left), 50% - var(--half)); }
+.home main > * { flex-shrink: 0; }
 .home h1 { margin: auto 0 2rem; color: var(--fg); text-align: center; line-height: 1.1; }
 .home h1, .home h1 b { text-shadow: 3px 0 var(--line), -3px 0 var(--line), 0 3px var(--line), 0 -3px var(--line), 3px 3px var(--line), -3px 3px var(--line), 3px -3px var(--line), -3px -3px var(--line), 0 6px var(--line), 3px 6px var(--line), -3px 6px var(--line); }
 .home h1 b { display: block; font-size: 3rem; white-space: nowrap; }
 .home h1 span { display: inline-block; white-space: pre; animation: wave 6s steps(1) infinite; animation-delay: calc(var(--n) * 90ms); }
 @keyframes wave { 0%, 5%, 100% { transform: none; } 1% { transform: translateY(-3px); } 2%, 3% { transform: translateY(-6px); } 4% { transform: translateY(-3px); } }
 .home main > .btn { margin-bottom: 1rem; padding: .7rem .4rem .8rem; font-size: 2rem; line-height: 1; }
-@media (min-width: 700px) and (min-height: 600px) { .home main { max-width: 520px; } .home h1 { font-size: 3rem; } .home h1 b { font-size: 5rem; } }
-@media (max-height: 420px) { .home main { padding-top: 6px; padding-bottom: 6px; } .home h1 { margin-bottom: 1rem; } .home #version { padding-top: 0; } }
+@media (min-width: 700px) and (min-height: 600px) { .home main { --half: 260px; } .home h1 { font-size: 3rem; } .home h1 b { font-size: 5rem; } }
+@media (max-height: 420px) { .home main { padding-top: 6px; padding-bottom: 6px; } .home h1 { margin-bottom: .8rem; } .home main > .btn { margin-bottom: .6rem; } .home #version { padding-top: 0; } }
 /* (pedido del usuario: un poco más oscura que el fondo) */
 #version { margin-top: auto; padding-top: 24px; color: #223438; text-align: center; }
 
-dialog { width: min(100vw - 24px, 460px); max-width: none; max-height: calc(100vh - 24px); max-height: calc(100svh - 24px); margin: auto; padding: 0; overflow: auto; }
+dialog { width: min(100vw - 24px, 460px); max-width: none; max-height: calc(100vh - 24px); max-height: calc(100svh - 24px); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-y; }
+dialog[open]:has(~ dialog[open]) { visibility: hidden; } /* (se abrió otro cuadro encima) */
 dialog::backdrop { background: conic-gradient(#000c 25%, #0009 0 50%, #000c 0 75%, #0009 0) 0 0 / 6px 6px; }
-dialog .inside { padding: 4px 16px 10px; }
+dialog .inside { padding: 4px 12px 10px; }
 dialog h2 { text-align: center; }
 dialog ol { margin: 1rem 0; padding-left: 1.3em; }
 dialog li { margin: .6rem 0; }
-.tabs { display: flex; gap: 6px; }
-.tabs button { flex: 1; padding: .5rem .2rem; }
+.tabs, .two { display: flex; gap: 6px; }
+:is(.tabs, .two) button { flex: 1; padding: .5rem .2rem; }
+.two button { padding: .8rem .2rem; }
 kbd { display: inline-block; margin: 5px 3px; padding: .1rem .5rem .25rem; cursor: default; }
+
+/* «Ícono»: los dibujos, de a cuatro (cada uno es de 36×36 puntos); con el teléfono acostado, de a seis */
+#iconlist { display: flex; flex-wrap: wrap; justify-content: center; max-width: calc(4 * 78px); margin: .8rem auto .4rem; }
+#iconlist button { padding: 0; }
+#iconlist img { display: block; width: 72px; height: 72px; image-rendering: pixelated; }
+#iconlist [aria-pressed="true"] { --line: var(--yellow); }
+#iconname { margin: 0; color: var(--yellow); text-align: center; }
+#icons p { text-wrap: pretty; }
+@media (max-height: 420px) { dialog { width: min(100vw - 24px, 560px); } #iconlist { max-width: calc(6 * 78px); } }

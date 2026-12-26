@@ -185,7 +185,7 @@ async function session(context, query, t0, label, upload) {
         bring: !document.getElementById("bring").hidden,
       };
     });
-    // Llevar las partidas a la app (juego del usuario): en el iPhone, el Inicio («Pantalla completa» →
+    // Llevar las partidas a la app (juego del usuario): en el iPhone, el Inicio («Opciones» → «Pantalla completa» →
     // «📤 Guardar mis partidas en Archivos») arma el .zip; sin hoja de compartir en el CI → se descarga.
     let backup = null;
     if (upload && label === "1ª") {
@@ -193,6 +193,7 @@ async function session(context, query, t0, label, upload) {
       try {
         await home.addInitScript(inSafari);
         await home.goto("http://localhost:8123/index.html");
+        await home.click("#optionsopen");
         await home.click("#fullopen");
         await home.waitForSelector("#export", { timeout: 30000 }); // (se ve solo si hay partidas)
         const dl = home.waitForEvent("download", { timeout: 30000 });
@@ -410,7 +411,11 @@ async function appSession(context, query, t0, upload, backupPath) {
     await page.goto("http://localhost:8123/index.html");
     await page.waitForTimeout(1500);
     const ready = await page.isVisible("#version");
-    checks.push(`${ready && !(await page.isVisible("#fullopen")) ? "✅" : "❌"} app: el Inicio no muestra «Pantalla completa»`);
+    await page.click("#optionsopen");
+    const full = await page.isVisible("#fullopen");
+    await page.click("#iconopen");
+    const how = await page.innerText("#icons");
+    checks.push(`${ready && !full && /desde Safari/.test(how) && !(await page.isVisible("#iconlist")) ? "✅" : "❌"} app: en «Opciones» no está «Pantalla completa», y el ícono manda a elegirlo en Safari`);
     await page.goto(`http://localhost:8123/play.html?${query}`);
     await page.waitForSelector("#pick:not([hidden])", { timeout: 120000 });
     const bring0 = !(await page.isHidden("#bring"));
@@ -480,20 +485,22 @@ async function appSession(context, query, t0, upload, backupPath) {
 // Como Safari en un iPhone (sin estar en la app)
 const inSafari = () => Object.defineProperty(Navigator.prototype, "standalone", { get: () => false, configurable: true });
 
-// El Inicio, como lo pidió el usuario (26-dic-2026): el título, los dos botones y la versión, abajo en el medio. «Pantalla
-// completa» explica cómo se hace en el aparato que se está usando, y deja ver los otros.
+// El Inicio, como lo pidió el usuario (26-dic-2026): el título, los dos botones y la versión, abajo en el medio, sin nada que se mueva
+// con el dedo. En «Opciones», «Pantalla completa» explica cómo se hace en el aparato que se está usando, y deja ver los otros; e
+// «Ícono» cambia el de la app.
 async function homeCheck(browser, name) {
   const wrong = [];
   const android = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const more = { ios: [[375, 553], [667, 311]], android: [[360, 616], [800, 340]], pc: [] }; // (otros tamaños en los que también tiene que entrar todo)
   const cases = { ios: { viewport: { width: 390, height: 664 } }, android: { viewport: { width: 412, height: 839 }, userAgent: android }, pc: { viewport: { width: 1280, height: 720 } } };
   for (const [device, options] of Object.entries(cases)) {
     const page = await browser.newPage(options);
     try {
       if (device === "ios") await page.addInitScript(inSafari);
       await page.goto("http://localhost:8123/index.html");
-      await page.waitForSelector("#fullopen");
+      await page.waitForSelector("#optionsopen");
       const text = (await page.innerText("main")).split("\n").map((t) => t.trim()).filter(Boolean).join(" / ");
-      if (!/^Emulador para \/ Pokémon Añil \/ ▶ Cargar juego \/ ⛶ Pantalla completa \/ v\d+(\.\d+){3}$/.test(text)) wrong.push(`${device}: se ve «${text}»`);
+      if (!/^Emulador para \/ Pokémon Añil \/ ▶ Cargar juego \/ ⚙ Opciones \/ v\d+(\.\d+){3}$/.test(text)) wrong.push(`${device}: se ve «${text}»`);
       // La letra y los íconos son los propios, y los íconos salen con sus colores
       const drawn = await page.evaluate(async () => {
         const fonts = [...(await document.fonts.ready)].map((f) => `${f.family} ${f.status}`).join(", ");
@@ -513,22 +520,69 @@ async function homeCheck(browser, name) {
         return [Math.round(r.left + r.width / 2 - innerWidth / 2), Math.round(innerHeight - r.bottom)];
       });
       if (Math.abs(at[0]) > 2 || at[1] < 0 || at[1] > 40) wrong.push(`${device}: la versión no está abajo en el medio (${at})`);
-      const shown = () => page.evaluate(() => [...document.querySelectorAll("#full[open] [data-on]")].filter((d) => d.offsetParent).map((d) => d.dataset.on).join());
+      const top = () => page.evaluate(() => document.querySelector("h1").getBoundingClientRect().top);
+      for (const [width, height] of [Object.values(options.viewport), ...more[device]]) {
+        await page.setViewportSize({ width, height });
+        const before = await top();
+        await page.mouse.move(100, 100);
+        await page.mouse.wheel(0, 300);
+        await page.waitForTimeout(200);
+        const extra = await page.evaluate(() => [...document.querySelectorAll("html, body, main")].map((e) => e.scrollHeight - e.clientHeight).join());
+        if ((await top()) !== before || extra !== "0,0,0") wrong.push(`${device}: en ${width}×${height} se mueve (${before} → ${await top()}, sobra ${extra})`);
+      }
+      await page.setViewportSize(options.viewport);
+      const shown = (box = "full") => page.evaluate((box) => [...document.querySelectorAll(`#${box}[open] [data-on]`)].filter((d) => d.offsetParent).map((d) => d.dataset.on).join(), box);
+      await page.click("#optionsopen");
       await page.click("#fullopen");
       if ((await shown()) !== device) wrong.push(`${device}: explica «${await shown()}»`);
       for (const other of Object.keys(cases)) {
         await page.click(`[data-for=${other}]`);
         if ((await shown()) !== other) wrong.push(`${device}: tocando ${other} explica «${await shown()}»`);
       }
-      await page.click("#fullclose");
+      await page.click("#full [data-close]");
       if (await shown()) wrong.push(`${device}: no se cierra`);
+      // «Ícono»: están todos, con su manifiesto y sus tamaños, y el elegido queda (también en la página del juego)
+      await page.click("#iconopen");
+      if ((await shown("icons")) !== device) wrong.push(`${device}: el ícono explica «${await shown("icons")}»`);
+      const icons = await page.evaluate(async () => {
+        const width = async (src) => {
+          const img = Object.assign(new Image(), { src });
+          await img.decode();
+          return img.naturalWidth;
+        };
+        const bad = [];
+        const list = [...document.querySelectorAll("#iconlist img")];
+        for (const { src } of list) {
+          const file = `manifest${src.match(/\/(\w+)-180\.png$/)?.[1]?.replace(/^/, "-") || ""}.webmanifest`;
+          const { icons, id, start_url } = await (await fetch(file)).json();
+          const sizes = (await Promise.all([width(src), ...icons.map((i) => width(i.src))])).join();
+          if (sizes !== "180,192,512,512" || id !== "/Anil-Online/" || !start_url) bad.push(`${file}: ${sizes}`);
+        }
+        return [list.length, ...bad].join(" · ");
+      });
+      if (icons !== "11") wrong.push(`${device}: íconos: ${icons}`);
+      const links = () => page.evaluate(() => [...document.querySelectorAll("[data-icon]")].map((l) => new URL(l.href).pathname.replace(/^.*\/(?=icons)|^\//, "")).join(" "));
+      const usual = await links();
+      await Promise.all([page.waitForEvent("load"), page.click('#iconlist [title="Ditto"]')]);
+      await page.waitForSelector("#icons[open]");
+      if ((await page.innerText("#iconname")) !== "Ditto" || (await links()) !== "manifest-ditto.webmanifest icons/ditto-192.png icons/ditto-180.png") wrong.push(`${device}: elegí Ditto y quedó ${await links()}`);
+      await page.goto("http://localhost:8123/play.html", { waitUntil: "domcontentloaded" });
+      if (!/^manifest-ditto/.test(await links())) wrong.push(`${device}: en el juego, el ícono quedó ${await links()}`);
+      await page.goto("http://localhost:8123/index.html");
+      await page.click("#optionsopen");
+      await page.click("#iconopen");
+      await Promise.all([page.waitForEvent("load"), page.click("#iconlist button")]);
+      await page.waitForSelector("#icons[open]");
+      if ((await links()) !== usual) wrong.push(`${device}: no vuelve al ícono de siempre (${await links()})`);
+      for (const box of ["icons", "options"]) await page.click(`#${box} [data-close]`);
+      if (await page.evaluate(() => document.querySelector("dialog[open]")?.id)) wrong.push(`${device}: «Opciones» no se cierra`);
     } catch (e) {
       wrong.push(`${device}: ${String(e.message || e).split("\n")[0]}`);
     } finally {
       await page.close();
     }
   }
-  return `${wrong.length ? "❌" : "✅"} Inicio en ${name}: título, botones con su letra y sus íconos, versión y «Pantalla completa» en iPhone, Android y PC${wrong.length ? " · " + wrong.join(" · ") : ""}`;
+  return `${wrong.length ? "❌" : "✅"} Inicio en ${name}: título, botones con su letra y sus íconos, versión, sin moverse; «Pantalla completa» y el ícono a elección, en iPhone, Android y PC${wrong.length ? " · " + wrong.join(" · ") : ""}`;
 }
 
 // Manifest e íconos de la app de la pantalla de inicio (servidos y bien armados)

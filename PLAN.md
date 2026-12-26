@@ -204,6 +204,19 @@
 >       log: 140–330 ms por movimiento del cursor). Los textos y los recuadros se dibujan con 10 a 15 veces menos órdenes, y también
 >       mejoran los mensajes, la mochila, guardar y los combates. Es `textos=1` (secciones 16 l y m de `zz-anil-web.rb`); qué se vio, qué se
 >       cambió y las mediciones, en OPTIMIZACIONES.md (ronda 7).
+>   20. **El Inicio queda fijo** (pedido del 26-dic-2026: «que no se mueva la pantalla de arriba a abajo»). La página no se desplaza ni
+>       rebota (`web/src/home.css`). Entra todo hasta en un iPhone chico acostado; solo con una invitación y poco alto se desplaza lo
+>       de adentro. Prueba automática: «Inicio en … sin moverse».
+>   21. **«Opciones» en el Inicio** (pedido del 26-dic-2026: el ícono «tiene que estar escondido entre las opciones del emulador, junto con
+>       pantalla completa»). Cada uno elige el ícono de su aparato entre el de siempre y los 10 dibujos que se le mandaron.
+>       - Los dibujos están en `web/scripts/icons-art.txt`, letra por letra; `make-icons.mjs` hace los PNG, y `vite.config.js` un manifiesto
+>         por cada uno. La lista con los nombres es `web/src/app-icon.js`. Para agregar otro: dibujarlo, sumarlo a la lista y correr
+>         `make-icons.mjs`.
+>       - La elección queda en el navegador (`online-icono`), y la aplica el comienzo de `index.html` y de `play.html`. Al elegir, la página se
+>         carga otra vez, porque Safari lee el ícono al cargar.
+>       - En el iPhone, un ícono ya puesto no cambia: hay que agregarlo otra vez, y el viejo tiene sus propias partidas (el cuadro lo avisa).
+>       - **El de siempre (A y B) sigue siendo el que viene puesto** hasta que el usuario diga cuál le gusta más. Cuando lo diga: que
+>         `make-icons.mjs` haga con ese dibujo `apple-touch-icon`, `icon-192` e `icon-512`, y que el de A y B pase a tener su nombre en la lista.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.

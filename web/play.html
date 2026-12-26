@@ -4,8 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <!-- App en la pantalla de inicio (pantalla completa, sin las barras de Safari) -->
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" data-icon="manifest-*.webmanifest" />
+    <link rel="icon" href="/icons/icon-192.png" data-icon="icons/*-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" data-icon="icons/*-180.png" />
+    <script>
+      // El ícono que eligió en «Opciones» → «Ícono» (src/app-icon.js)
+      try {
+        const icon = localStorage.getItem("online-icono");
+        if (icon) for (const link of document.querySelectorAll("[data-icon]")) link.href = link.dataset.icon.replace("*", icon);
+      } catch {}
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Añil Online" />
