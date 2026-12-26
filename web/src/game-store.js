@@ -26,6 +26,10 @@ export async function getInstalledGame() {
   }
 }
 
+export async function installedFile(info) {
+  return (await (await onlineRoot()).getFileHandle(info.archive)).getFile();
+}
+
 export async function forgetGame() {
   const root = await onlineRoot();
   for (const [name, opts] of [[MARKER, {}], [ARCHIVE, {}], [GAME_DIR, { recursive: true }]]) {

@@ -4,7 +4,7 @@ import { Nostalgist } from "nostalgist";
 import { getBuildInfo, short } from "./build-info.js";
 import { installLog, openLog } from "./log.js";
 import { restoreSaves, startSaveSync } from "./save-sync.js";
-import { getInstalledGame, installGame, forgetGame } from "./game-store.js";
+import { getInstalledGame, installedFile, installGame, forgetGame } from "./game-store.js";
 import { listSaveFiles, readBackup, applyBackup, takePendingImport, buildBackup, rememberBackup, lastBackup, previousBackup, savePendingImport } from "./backup.js";
 import { shareOrDownload } from "./share.js";
 import { isStandalone, IS_APPLE, DEVICE } from "./app-mode.js";
@@ -13,6 +13,9 @@ import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./
 import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./audio-resume.js";
 import { APP_LABEL } from "./version.js";
 import { drawPad, seeThrough, showSpeed } from "./pad-art.js";
+import { startEgg, HATCH } from "./egg.js";
+import { ditto, randomPokemon } from "./hatchling.js";
+import { measureLoad } from "./load-progress.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
 // AÑIL ONLINE: jugar de a dos (los scripts van pegados al final del de compatibilidad)
@@ -70,7 +73,7 @@ const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCode
 // vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
 const LAB = labOptions();
 const drawings = `AnilOnline::Art.add(<<'ART')\n${emotesTxt}\n${stepsTxt}\n${hatsTxt}\nART`;
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb, stepsRb, outfitRb, redrawRb].join("\n"), LAB);
+const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb, stepsRb, outfitRb, redrawRb, `AnilWeb.hatch = ${HATCH}`].join("\n"), LAB);
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -369,8 +372,8 @@ let engineLines = 0; // líneas que escribió el motor (para detectar si se qued
 let toastLines = [];
 document.getElementById("toastclose").onclick = () => ($("toast").hidden = true);
 let toastTimer = 0;
-// Indicador de carga después de «Jugar»: en pantalla solo «Cargando.» → «Cargando..» → «Cargando...» (pedido del
-// usuario); la fase (según lo que escribe el motor) y cuánto tardó cada una van al log.
+// Mientras carga, después de «Jugar»: el huevo y su barrita (egg.js); la fase (según lo que escribe el motor) y cuánto tardó cada
+// una van al log.
 const LOAD_STEPS = [
   [/Loading path cache/, "Armando el índice de archivos del juego…"],
   [/Path cache completed/, "Iniciando Ruby…"],
@@ -379,16 +382,24 @@ const LOAD_STEPS = [
 ];
 let loadT0 = 0;
 let loadLast = 0;
-let loadTimer = 0;
 let loadPhase = "";
+let loaded = null; // cuánto lleva (load-progress.js)
+let egg = null;
+let hatchling = null; // el Pokémon que va a salir
+async function chooseHatchling(game) {
+  try {
+    const t = performance.now();
+    hatchling = await randomPokemon(await game);
+    console.log(`Huevo: va a salir ${hatchling.name} (uno de ${hatchling.of}, ${Math.round(performance.now() - t)} ms)`);
+  } catch (e) {
+    console.warn(`Huevo: no se pudo leer un Pokémon del juego (${e.message}); sale el de reserva`);
+  }
+}
 function startLoading() {
   loadT0 = loadLast = lastEngineAt = Date.now();
   loadPhase = "Abriendo el juego…";
-  let dots = 0;
-  const tick = () => ($("loadingtext").textContent = "Cargando" + ".".repeat((dots++ % 3) + 1));
-  tick();
-  $("loading").hidden = false;
-  loadTimer = setInterval(tick, 500);
+  loaded = measureLoad();
+  egg = startEgg($("loading"), loaded.share, () => hatchling || ditto());
 }
 function loadingStep(t) {
   if (!loadT0) return;
@@ -397,17 +408,18 @@ function loadingStep(t) {
     const now = Date.now();
     console.log(`Carga: «${loadPhase}» tardó ${((now - loadLast) / 1000).toFixed(1)} s (total ${((now - loadT0) / 1000).toFixed(1)} s)`);
     loadLast = now;
+    loaded.signal();
     if (text) loadPhase = text;
     else {
-      clearInterval(loadTimer);
-      $("loading").hidden = true;
+      loaded.end();
       loadT0 = 0;
       unstick();
+      egg.hatch(); // (el juego espera en su primer cuadro a que termine)
     }
   }
 }
 
-// Vigía del arranque: si el motor deja de dar señales mientras carga, la pantalla quedaría en «Cargando…» para siempre. Pasó en
+// Vigía del arranque: si el motor deja de dar señales mientras carga, la pantalla quedaría cargando para siempre. Pasó en
 // las pruebas al montar el disco del sitio (OPFS) y, una vez, más adelante. Se avisa y se ofrece recargar: al recargar arranca bien.
 const SILENCE = 35; // s sin señales, con la página a la vista
 const SILENCE_MOUNT = 15; // lo mismo al montar el disco, que tarda un instante
@@ -467,6 +479,7 @@ function quietLine(t) {
   if (m[1] === "s") {
     lastScript = m[2];
     scriptCount++;
+    if (loadT0) loaded.signal();
   } else lastFile = m[2];
   return true;
 }
@@ -493,8 +506,7 @@ function onGameEnd(t) {
   gameEnded = true;
   const error = !/Game exited; terminating/.test(t) || toastLines.length > 0 || !$("toast").hidden;
   console.log(`Fase: el juego se cerró${error ? " con un error" : ""} (${((performance.now()) / 1000).toFixed(1)} s desde que se abrió la página)`);
-  clearInterval(loadTimer);
-  $("loading").hidden = true;
+  egg?.stop();
   loadT0 = 0;
   notice(
     error
@@ -990,6 +1002,7 @@ async function main() {
   coreJs = new Blob([LAB.dibujo !== "0" ? thriftJs : "", "\n", engineText], { type: "text/javascript" });
 
   phase("descargas listas");
+  chooseHatchling(testGame || installedFile(game));
   if (USE_OPFS) {
     setStatus("Preparando el disco del navegador (OPFS)…");
     try {

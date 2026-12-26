@@ -107,6 +107,10 @@ def write_png(path, w, h, seed)
     end
     line
   end
+  save_png(path, w, h, rows)
+end
+
+def save_png(path, w, h, rows)
   chunk = ->(type, data) { [data.bytesize].pack("N") + type + data + [Zlib.crc32(type + data)].pack("N") }
   png = "\x89PNG\r\n\x1a\n".b + chunk.("IHDR", [w, h, 8, 6, 0, 0, 0].pack("NNCCCCC")) +
         chunk.("IDAT", Zlib::Deflate.deflate(rows.join, 6)) + chunk.("IEND", "")
@@ -117,6 +121,21 @@ LAB_PNGS = { "lab_chico" => [64, 64], "lab_mochila" => [512, 384], "lab_alto" =>
              "lab_turbo1" => [96, 32], "lab_turbo2" => [96, 32], "lab_turbo3" => [96, 32] }.freeze
 LAB_PNGS.each_with_index do |(name, (w, h)), i|
   write_png(File.join(stage, "Graphics", "Pictures", "#{name}.png"), w, h, 7 + i * 31)
+end
+
+# Íconos de Pokémon como los de Essentials (dos cuadros de 64×64, uno al lado del otro), para el huevo de la pantalla de carga: una
+# gota con ojos, que en el segundo cuadro se aplasta
+{ "PRUEBAUNO" => [80, 160, 240], "PRUEBADOS" => [240, 120, 160] }.each do |name, color|
+  rows = (0...64).map do |y|
+    (0...128).inject(+"\0".b) do |line, x|
+      flat = x / 64 * 6
+      dx, dy = (x % 64 / 2 * 2 - 31).abs, y / 2 * 2 - 40 - flat / 2
+      body = (dx / (20.0 + flat))**2 + (dy / (18.0 - flat))**2 < 1
+      eye = dx.between?(7, 10) && dy.between?(-8, -3)
+      line << (body ? (eye ? [20, 20, 30, 255] : color + [255]) : [0, 0, 0, 0]).pack("C4")
+    end
+  end
+  save_png(File.join(stage, "Graphics", "Pokemon", "Icons", "#{name}.png"), 128, 64, rows)
 end
 
 FileUtils.rm_f(out)

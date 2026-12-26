@@ -56,6 +56,7 @@ contar desde cero.
 - Si el teléfono le corta los gráficos al juego, vuelve a dibujarse solo.
 - Inicio nuevo, más limpio, con «Pantalla completa» para iPhone, Android y PC.
 - Botones para jugar nuevos, en pixel art.
+- Pantalla de carga nueva: un huevo que se raja, con una barrita abajo, y del que sale un Pokémon al azar.
 
 ### Chicos
 - Página «Añil Online», con el juego y las partidas guardados aparte.

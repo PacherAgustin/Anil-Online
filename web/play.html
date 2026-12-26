@@ -217,9 +217,9 @@
       <button id="toastclose">Cerrar</button>
     </div>
 
-    <!-- Carga del juego después de «Jugar» -->
-    <!-- Pedido del usuario: solo «Cargando.» → «Cargando..» → «Cargando...» (las fases y los segundos van al log) -->
-    <div id="loading" hidden><span id="loadingtext">Cargando.</span></div>
+    <!-- Carga del juego después de «Jugar» (pedido del usuario): un huevo que se raja, con una barrita de lo que lleva cargado, y del
+         que al final sale un Pokémon al azar (egg.js). Sin palabras: las fases y los segundos van al log -->
+    <div id="loading" role="img" aria-label="Cargando" hidden><canvas width="32" height="36"></canvas><canvas hidden></canvas></div>
 
     <!-- Avisos de la página (traer partidas) -->
     <div id="notice" hidden>

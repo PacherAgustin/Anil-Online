@@ -1310,12 +1310,22 @@ module AnilWeb
     end
   end
 
+  # Lo que espera el juego en su primer cuadro, con la pantalla en negro, mientras sale el Pokémon del huevo de la página (egg.js)
+  @hatch = 0 # s
+
+  def self.hatch=(secs)
+    @hatch = secs
+  end
+
   def self.first_frame
     t = wall
     @loading = false
     @tp_compiled.disable if @tp_compiled
     log(format("primer cuadro (%.1f s desde la precarga; %d scripts, %d load_data, %d imágenes, %d excepciones)",
                t - START_WALL, @pr[:scripts], @pr[:load_data], @pr[:bitmaps], @pr[:raises]))
+    Graphics.brightness = 0
+    Graphics.anil_web_update while wall - t < @hatch
+    Graphics.brightness = 255
   end
 
   def self.start_tracking

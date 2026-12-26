@@ -85,15 +85,32 @@ async function session(context, query, t0, label, upload) {
     );
     const status = await page.textContent("#status");
     if (status.startsWith("❌")) throw new Error(status);
-    // Etapa 5: el indicador de carga solo muestra «Cargando.» → «Cargando..» → «Cargando...»; se anota todo lo que
-    // muestra (el observador se instala antes del toque: en el CI la carga del juego de prueba dura ~3 s). Se vuelve
-    // a instalar si la página se recarga por la traba de OPFS (si no, quedaba en «0 cambios»).
+    // El huevo de la pantalla de carga (egg.js): se anota lo que muestra, y cuándo sigue el juego. Se instala antes del toque (el
+    // juego de prueba carga en ~3 s), y otra vez si la página se recarga por la traba de OPFS.
     const watchLoading = () =>
       page.evaluate(() => {
         const el = document.getElementById("loading");
-        const seen = (window.__loadingSeen = []);
-        const note = () => !el.hidden && seen[seen.length - 1] !== el.innerText.trim() && seen.push(el.innerText.trim());
-        new MutationObserver(note).observe(el, { subtree: true, childList: true, characterData: true, attributes: true });
+        const [egg, creature] = el.querySelectorAll("canvas");
+        const seen = (window.__loadingSeen = { text: "", bar: [], pictures: 0, creature: 0, end: 0, game: 0 });
+        let last = "";
+        const timer = setInterval(() => {
+          if (el.hidden && last) seen.end = Date.now();
+          if (seen.end) return clearInterval(timer);
+          if (el.hidden) return;
+          seen.text += el.innerText.trim();
+          if (!creature.hidden) seen.creature ||= Date.now();
+          const row = egg.getContext("2d").getImageData(0, 34, egg.width, 1).data;
+          const filled = row.filter((v, i) => i % 4 === 1 && v > 150).length;
+          if (row[3] && seen.bar.at(-1) !== filled) seen.bar.push(filled);
+          const now = egg.toDataURL();
+          if (now !== last) seen.pictures++;
+          last = now;
+        }, 20);
+        const { log } = console;
+        console.log = (...args) => {
+          if (/Sigue después del primer cuadro/.test(args[0])) seen.game = Date.now();
+          log(...args);
+        };
       });
     await watchLoading();
     await page.click("#start");
@@ -276,7 +293,7 @@ async function session(context, query, t0, label, upload) {
     const fps = ((await page.textContent("#fps")) || "").trim(); // FPS en la barra de arriba
     // Añil Online: demora del «buzón» con el juego andando (la primera respuesta incluye el arranque: no sirve)
     const online = await page.evaluate(async () => ({ on: await window.__onlineMeasure?.(true), off: await window.__onlineMeasure?.(false, 10) }));
-    const loadingSeen = await page.evaluate(() => window.__loadingSeen || []);
+    const loading = await page.evaluate(() => window.__loadingSeen);
     // «🏠 Ir al menú principal» (lo último: se va de la página): con el juego andando pregunta; «Cancelar» se queda
     // y «Aceptar» va al Inicio.
     let home = "?";
@@ -294,7 +311,7 @@ async function session(context, query, t0, label, upload) {
     } catch (e) {
       home = "error: " + e.message.split("\n")[0];
     }
-    return { st, copy, hidden, button, menu, version, home, loadingSeen, backup, mountStall, fps, ui, audio, online, speeds: speeds.join(" → "), logs: logs.join("\n") };
+    return { st, copy, hidden, button, menu, version, home, loading, backup, mountStall, fps, ui, audio, online, speeds: speeds.join(" → "), logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -708,9 +725,9 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/\[juego\] Ruby 3\./.test(a.logs) ? "✅" : "❌"} Ruby 3`);
     checks.push(`${/\[juego\] FPS (5\d|6\d)/.test(a.logs) ? "✅" : "❌"} FPS≥50 (${(a.logs.match(/\[juego\] FPS [\d.]+/g) || ["?"]).pop()})`);
     checks.push(`${/Guardar partida: OK/.test(a.logs) ? "✅" : "❌"} menú → Guardar partida`);
-    const loadBad = a.loadingSeen.filter((t) => !/^Cargando\.{1,3}$/.test(t));
-    const loadOrder = a.loadingSeen.every((t, i) => !i || t.length === (a.loadingSeen[i - 1].length === 11 ? 9 : a.loadingSeen[i - 1].length + 1));
-    checks.push(`${a.loadingSeen.length && !loadBad.length && loadOrder ? "✅" : "❌"} pantalla de carga: solo «Cargando.» «Cargando..» «Cargando...» en orden (${a.loadingSeen.length} cambios${loadBad.length ? " · otros textos: " + loadBad.slice(0, 3).join(" | ") : ""}${loadOrder ? "" : " · fuera de orden"})`);
+    const egg = a.loading;
+    const eggOk = !egg.text && egg.bar.every((n, i) => !i || n > egg.bar[i - 1]) && egg.bar.at(-1) === 32 && egg.creature && egg.end > egg.creature && egg.game > egg.end - 500;
+    checks.push(`${eggOk && /Huevo: va a salir PRUEBA(UNO|DOS) \(uno de 2,/.test(a.logs) ? "✅" : "❌"} pantalla de carga: sin palabras, la barrita se llena, sale un Pokémon del juego y recién ahí sigue el juego (barrita ${egg.bar.join(" ")} · ${egg.pictures} dibujos · el Pokémon se vio ${egg.end - egg.creature} ms · el juego siguió a los ${egg.game - egg.end} ms${egg.text && " · texto: " + egg.text.slice(0, 40)})`);
     checks.push(`${a.menu === "OK" ? "✅" : "❌"} menú «Emulador»: se abre con el botón y se cierra con «Cerrar» o tocando afuera (${a.menu})`);
     checks.push(`${a.button === "OK" ? "✅" : "❌"} menú «Emulador» → «📋 Log» abre el panel del log (${a.button})`);
     checks.push(`${/^Versión: Añil Online v\d+(\.\d+){3} Sitio \S+/.test(a.version) && /RetroArch \S+/.test(a.version) ? "✅" : "❌"} menú «Emulador»: versión («${a.version}»)`);

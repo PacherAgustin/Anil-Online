@@ -335,6 +335,10 @@ PRUEBA_TECLAS = { Input::X => "Tecla A (Input::X)", Input::Y => "Tecla S (Input:
                   Input::Z => "Tecla D (Input::Z)", Input::R => "Tecla W (Input::R)" }.freeze
 prueba_teclas = {}
 
+# El primer cuadro espera a que salga el Pokémon del huevo de la página
+Graphics.update
+anil_log("Sigue después del primer cuadro")
+
 # Tiles rápidos de la compatibilidad (sección 13): solo se prueban si el juego trae el TilemapRenderer
 # oficial de Essentials v21.1, que el CI agrega al .zip privado (0_prueba_tiles.rb). Va antes de la primera
 # línea de FPS y solo en el 1er arranque: tarda unos segundos sin dibujar, y la prueba automática recién toca

@@ -167,6 +167,15 @@
 >       - **La velocidad se ve en el botón ⏩**: sin color la normal, una flechita en la del medio y las dos en la más rápida. El juego
 >         avisa apenas cambia (`show_speed` en `zz-anil-web.rb`, línea «»t»), así que también vale con el teclado, con el mando, o
 >         cuando la saca solo al terminar un combate.
+>   15. **Pantalla de carga: el huevo** (pedido del 26-dic-2026; de 8 ideas animadas que se le mandaron eligió esta, y pidió que las
+>       otras no estuvieran). Sin palabras: un huevo que se va rajando, abajo una barrita de un punto de alto con lo que lleva
+>       cargado (sin el número) y, cuando el juego está listo, sale un Pokémon al azar. **Recién ahí aparece el juego.**
+>       - `web/src/egg.js` lo dibuja. El juego lo espera adentro de su primer cuadro, en negro (`@hatch` en `zz-anil-web.rb`): 2,9 s.
+>       - `web/src/hatchling.js`: el Pokémon es un ícono del juego que cada uno tiene guardado en su aparato, leído del archivo de
+>         OPFS; no se sube ni se guarda nada. Si no se puede leer, sale un Ditto dibujado acá.
+>       - `web/src/load-progress.js`: la barrita usa las señales del motor (las fases y cada script, unas 770 en Añil) y lo que tardó
+>         cada una **la vez pasada en ese aparato**, así avanza pareja. La primera vez usa los tiempos de un iPhone.
+>       - Prueba automática: «pantalla de carga: …» (el juego de prueba trae dos íconos hechos en `test-game/build.rb`).
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
@@ -1569,7 +1578,8 @@ Memoria del juego de prueba: 128 → 184 MB.
   y cuánto tardó cada una siguen en el log (`Carga: «…» tardó X s`). Prueba automática: `pantalla de carga: solo
   «Cargando.» «Cargando..» «Cargando...» en orden` (anota todo texto que muestre el cuadro). Las pantallas de antes
   de «Jugar» (descargar/preparar el motor) no cambiaron. **Verificado en el CI** (commit `0a073b8`, run 50559833429:
-  la prueba ahora mira el cuadro desde antes del toque) y **por el usuario en el iPhone** (sitio `c10aa71`).
+  la prueba ahora mira el cuadro desde antes del toque) y **por el usuario en el iPhone** (sitio `c10aa71`). En Añil Online la
+  reemplazó el huevo (arriba, punto 15).
 - **Cerrada el 20-dic-2026**: el usuario confirmó la barra, el log escondido y la pantalla de carga.
 - **Verificado en el CI** (commit `87bb97e`, run 50555857610): ✅ `barra de arriba: solo ✕ y FPS («✕ 60 FPS / 60»)`,
   ✅ `log escondido … (OK)` y ✅ `copiar log` en chromium con hilos (con el .zip subido y el juego de prueba con y
