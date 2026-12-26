@@ -12,8 +12,9 @@
 >   `online-anil-coi-reloads` y `online-anil-coi-fix`, service worker `online-coi-serviceworker.min.js`. Cache Storage
 >   no se usa (si se usa, `online-…`). Empieza vacío: no lee las partidas del laboratorio; se traen con un respaldo
 >   .zip (el formato es el mismo).
-> - **Nombres**: cartel «ONLINE» y título «Añil Online» en los textos visibles; en rutas, archivos y almacenamiento,
->   **solo ASCII** (`Anil-Online`, `online`).
+> - **Nombres**: el Inicio se llama «Emulador para Pokémon Añil» y no lleva cartel (pedido del usuario, 26-dic-2026; antes,
+>   «Añil Online» y «ONLINE»). El ícono instalado, el log y el diagnóstico siguen diciendo «Añil Online». En rutas, archivos
+>   y almacenamiento, **solo ASCII** (`Anil-Online`, `online`).
 > - **Lo que sigue diciendo «laboratorio»** a propósito: el panel de interruptores (`lab-opts.js`, `?lab=…`,
 >   `AnilWebLab`, líneas «laboratorio …» del log) y el banco del juego de prueba (`lab_*`). Son nombres internos, no
 >   datos guardados.
@@ -31,6 +32,10 @@
 >   se pueda jugar entre dos»): las etapas del modo de a dos se hacen de corrido. Cada una se publica en `main` cuando su
 >   prueba automática sale bien (leer el RESUMEN) y se le avisa qué cambió y cómo probarlo. Lo que no sea de ese modo
 >   espera sus instrucciones. El «modo autónomo» de abajo era del laboratorio.
+> - **La versión cuenta los cambios** (pedido del usuario, 26-dic-2026): v`estable`.`grandes`.`medianos`.`chicos`. Cada cambio
+>   que se publica agrega su línea en [CAMBIOS.md](CAMBIOS.md), en el mismo commit; el número sale solo de contarlas
+>   (`web/vite.config.js`). Estable es «jugable sin lag ni bajones grandes de fps», y lo decide el usuario: la v1.0.0.0 es la
+>   que pidió como «versión final estable» el 21-dic-2026.
 > - **Avisarle con una notificación al teléfono** (pedido del usuario, 23-dic-2026) cada vez que haya algo para que pruebe,
 >   algo que tenga que confirmar, o cuando se termine y no quede nada por hacer.
 >
@@ -140,6 +145,15 @@
 >         esperar a que los dos coincidan.
 >       - Y otra vez, con lo publicado: mando, chat, «Controles», disfraces y el aviso de «se trabó», todo bien.
 >       - Publicado el 24-dic-2026 (`8a63134`, corrida 51599056192), con la página publicada verificada de a dos.
+>   13. **Inicio más limpio** (pedido del 26-dic-2026). Quedan el título, «Cargar juego», «Pantalla completa» y, abajo en el medio,
+>       la versión, un poco más oscura que el fondo. Se fueron el cartel «ONLINE», la explicación de qué es la página, «1. Tu
+>       juego», «La primera vez…», «2. Pruebas del motor», el cuadro «Versión» y la guía larga del iPhone.
+>       - **«Pantalla completa»** (`web/src/home.css`, `web/src/index.js`) abre un cuadro con lo que hay que hacer en iPhone, Android
+>         y PC (F11), en el del aparato que se está usando. En el iPhone, si hay partidas guardadas, el primer paso es «📤 Guardar
+>         mis partidas en Archivos» (la app del ícono guarda aparte). Adentro de la app, el botón no aparece.
+>       - **El juego de prueba (`play.html?game=prueba`) y el diagnóstico (`diag.html`) siguen andando** por su dirección: los usan
+>         las pruebas automáticas. No hay enlaces.
+>       - Los nombres de los botones van sin dibujitos: los pidió «más de emulador serio». Prueba automática: «Inicio en …».
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
@@ -501,7 +515,8 @@
 >
 > **VERSIÓN 1.0 (ESTABLE) — 21-dic-2026** (pedido del usuario: «Convierte esta versión del emulador en la versión
 > final estable»). `web/src/version.js` (`Añil Web LAB 1.0 (estable)`, también `package.json` 1.0.0); se ve en el
-> menú «Emulador», en el Inicio («Versión») y en el log (`Versión: …`). Es la versión de referencia: de acá en
+> menú «Emulador», en el Inicio («Versión») y en el log (`Versión: …`). (En Añil Online es la v1.0.0.0, y desde ahí se
+> cuenta: ver arriba.) Es la versión de referencia: de acá en
 > adelante, cambios solo si el usuario los pide. Con esta versión, también pedido por el usuario:
 > - **Mientras se juega, arriba solo el botón «Emulador» y los FPS**: sin el cartel «LAB», sin el botón «Log» y
 >   **sin la ✕** (el botón «Emulador» está donde estaba la ✕, arriba a la izquierda, con los FPS al lado).
@@ -1591,7 +1606,7 @@ tarda hasta ~10 min). No hace falta volver a agregarla; **no borrar el ícono** 
 partidas).
 
 Pasos si hay que volver a cargar el juego (en Safari o en la app):
-1. Abrir la página (o la app «Añil») → **«🎮 Mi juego»** (la 1ª vez se recarga sola una vez).
+1. Abrir la página (o la app) → **«Cargar juego»** (la 1ª vez se recarga sola una vez).
 2. **«📦 Elegir el .zip del juego»** → Examinar → el .zip de Añil en Archivos. Esperar con la pantalla encendida
    (no cambiar de app) hasta que diga «Listo».
 3. **«▶ Jugar «…»»**. Las próximas veces entra directo (el juego queda guardado en el iPhone).

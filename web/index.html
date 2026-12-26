@@ -11,7 +11,7 @@
     <meta name="apple-mobile-web-app-title" content="Añil Online" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#000000" />
-    <title>Añil Online</title>
+    <title>Emulador para Pokémon Añil</title>
     <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
          y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
     <script>window.coi = { coepCredentialless: () => false };</script>
@@ -24,59 +24,60 @@
       }
     </script>
   </head>
-  <body>
+  <body class="home">
     <main>
-      <!-- Cartel visible «ONLINE» (para distinguirla del original y del laboratorio) -->
-      <div class="onlinebanner"><b>ONLINE</b> · Añil Online guarda todo aparte (carpeta «online»): no toca el juego ni las
-        partidas de la página original ni del laboratorio.</div>
-      <h1>Añil <span class="onlinetag">ONLINE</span></h1>
-      <p class="muted">Cargá tu juego (Pokémon Añil u otro de Essentials) desde un .zip y jugalo con
-        el motor mkxp-z + Ruby en WebAssembly. Ningún archivo de juegos está en esta página: el .zip lo elegís vos
-        y queda guardado solo en tu teléfono.</p>
+      <h1>Emulador para Pokémon Añil</h1>
 
       <!-- Se abrió con una invitación (…/#sala=ABCDE) -->
       <section id="invited" class="card" hidden>
         <h2>👥 Te invitaron a jugar de a dos</h2>
-        <p>Sala <b id="invitedcode"></b>. Abrí tu juego acá abajo: entrás a la sala sin tocar nada más.</p>
+        <p>Sala <b id="invitedcode"></b>. Tocá «Cargar juego»: entrás a la sala sin hacer nada más.</p>
         <p class="muted apple">Si jugás desde el ícono de la pantalla de inicio, abrilo desde ahí y escribí el código en
           «Emulador» → «👥 Jugar de a dos».</p>
       </section>
 
-      <!-- Solo en Safari (no en la app de la pantalla de inicio) -->
-      <section id="install" class="card" hidden>
-        <h2>📲 Pantalla completa</h2>
-        <p class="apple">Agregá Añil Online a la pantalla de inicio: se abre como una app, sin las barras de Safari, y el iPhone no borra el
-          juego ni las partidas aunque pasen días sin jugar.</p>
-        <p class="android">Agregá Añil Online a la pantalla principal: se abre como una app, sin las barras del navegador. Usa el
-          mismo juego y las mismas partidas que el navegador: no hay que cargar nada otra vez.</p>
-        <p class="muted apple">La app guarda sus cosas aparte de Safari: adentro hay que elegir el .zip del juego otra vez y
-          traer las partidas.</p>
-        <ol>
-          <li id="install-saves"><span class="apple">Guardá tus partidas en Archivos:</span><span class="android">Opcional: guardá una copia de tus partidas:</span><br />
-            <button class="btn" id="export">📤 Guardar mis partidas<span class="apple"> en Archivos</span></button>
-            <span id="exportmsg" class="muted"></span></li>
-          <li class="android">En <b>Chrome</b>, tocá el menú <b>⋮</b> → <b>«Agregar a la pantalla principal»</b> (o <b>«Instalar app»</b>).</li>
-          <li class="apple">Tocá <b>Compartir</b> (el cuadrado con la flecha hacia arriba) → <b>«Agregar a inicio»</b> → <b>«Agregar»</b>.</li>
-          <li class="apple">Abrí <b>Añil Online</b> desde el ícono nuevo, elegí el .zip del juego y tocá <b>«📥 Traer mis partidas de Safari»</b>.</li>
-        </ol>
-      </section>
-      <p id="inapp" class="muted" hidden>Estás en la app de la pantalla de inicio (pantalla completa).</p>
+      <a class="btn" href="play.html?v=threaded">Cargar juego</a>
+      <button class="btn secondary" id="fullopen" type="button" hidden>Pantalla completa</button>
 
-      <h2>1. Tu juego</h2>
-      <a class="btn" href="play.html?v=threaded">🎮 Mi juego (elegir el .zip / jugar)</a>
-      <p class="muted">La primera vez elegís el .zip que tenés en el teléfono; se descomprime una sola vez (puede tardar unos
-        minutos con un juego grande: no bloquees la pantalla). Después entra directo. Las partidas no se borran al cambiar de juego.
-        La primera vez la página se recarga sola una vez (es normal).</p>
-
-      <h2>2. Pruebas del motor</h2>
-      <a class="btn secondary" href="play.html?v=threaded&game=prueba">Juego de prueba — motor con hilos (threaded + OPFS)</a>
-      <a class="btn secondary" href="play.html?v=unthreaded">Juego de prueba — motor sin hilos (unthreaded)</a>
-      <a class="btn secondary" href="play.html?v=threaded&game=prueba&opfs=0">Juego de prueba — con hilos, sin OPFS (diagnóstico)</a>
-      <a class="btn secondary" href="diag.html">Diagnóstico del navegador</a>
-
-      <h2>Versión</h2>
-      <pre id="info">cargando…</pre>
+      <footer id="version"></footer>
     </main>
+
+    <!-- «Pantalla completa»: cómo se hace en cada aparato. Se abre en el que se está usando -->
+    <dialog id="full" aria-labelledby="fulltitle">
+      <div class="inside">
+        <h2 id="fulltitle">Pantalla completa</h2>
+        <div class="tabs">
+          <button type="button" data-for="ios">iPhone</button>
+          <button type="button" data-for="android">Android</button>
+          <button type="button" data-for="pc">PC</button>
+        </div>
+        <div data-on="ios">
+          <ol>
+            <li class="saves" hidden>Guardá una copia de tus partidas:
+              <button class="btn" id="export" type="button">📤 Guardar mis partidas en Archivos</button>
+              <span id="exportmsg" class="muted"></span></li>
+            <li>Tocá <b>Compartir</b> (el cuadrado con la flecha hacia arriba) → <b>«Agregar a inicio»</b> → <b>«Agregar»</b>.</li>
+            <li>Abrí <b>Añil Online</b> desde el ícono nuevo y elegí el .zip del juego<span class="saves" hidden>. Después tocá
+              <b>«📥 Traer mis partidas de Safari»</b></span>.</li>
+          </ol>
+          <p class="muted">Hay que elegir el juego otra vez porque el ícono guarda sus cosas aparte. Desde ahí, el iPhone no borra
+            el juego ni las partidas aunque pasen días sin jugar.</p>
+        </div>
+        <div data-on="android">
+          <ol>
+            <li>En <b>Chrome</b>, tocá el menú <b>⋮</b> → <b>«Agregar a la pantalla principal»</b> (o <b>«Instalar app»</b>).</li>
+            <li>Abrí <b>Añil Online</b> desde el ícono nuevo.</li>
+          </ol>
+          <p class="muted">Usa el mismo juego y las mismas partidas: no hay que cargar nada otra vez.</p>
+        </div>
+        <div data-on="pc">
+          <p>Apretá <kbd>F11</kbd> en el teclado. Para salir, <kbd>F11</kbd> otra vez.</p>
+          <p class="muted">En algunas notebooks es <kbd>Fn</kbd> + <kbd>F11</kbd>. En una Mac, <kbd>Control</kbd> + <kbd>Comando</kbd>
+            + <kbd>F</kbd>.</p>
+        </div>
+        <button class="btn secondary" id="fullclose" type="button">Cerrar</button>
+      </div>
+    </dialog>
     <script type="module" src="/src/index.js"></script>
   </body>
 </html>

@@ -67,7 +67,7 @@ try {
   await a.page.goto(base);
   await pause(6000); // (la primera vez el service worker recarga la página)
   const title = await a.page.title();
-  report(/online/i.test(title) && (await a.page.evaluate(() => window.crossOriginIsolated)), `Inicio: «${title}», con lo que necesita el motor (crossOriginIsolated)`);
+  report(/Pokémon Añil/.test(title) && (await a.page.evaluate(() => window.crossOriginIsolated)), `Inicio: «${title}» ${await a.page.innerText("#version")}, con lo que necesita el motor (crossOriginIsolated)`);
 
   for (const p of [a, b]) await p.page.goto(`${base}play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}`);
   const starts = await Promise.all([a, b].map(start));

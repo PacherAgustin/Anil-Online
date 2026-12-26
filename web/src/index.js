@@ -1,34 +1,45 @@
 import "./common.css";
-import { getBuildInfo, short } from "./build-info.js";
-import { isStandalone, IS_APPLE, BROWSER } from "./app-mode.js";
+import "./home.css";
+import { isStandalone, IS_APPLE } from "./app-mode.js";
 import { buildBackup, rememberBackup } from "./backup.js";
 import { shareOrDownload } from "./share.js";
-import { APP_LABEL } from "./version.js";
+import { APP_VERSION } from "./version.js";
 import { invitedTo, FRIEND_CODE, ACTIVE_ROOM } from "./online.js";
 
 const $ = (id) => document.getElementById(id);
 
 document.body.classList.toggle("is-apple", IS_APPLE);
-// «📲 Pantalla completa»: solo en Safari. En la app de la pantalla de inicio no hace falta.
-if (isStandalone()) $("inapp").hidden = false;
-else setupInstall();
+$("version").textContent = APP_VERSION;
 
-// Paso 1 de la guía: llevar las partidas a la app (en el iPhone la app tiene su propio almacenamiento).
-// El .zip se arma al abrir la página: Safari exige que la hoja de compartir se abra enseguida después del toque.
-async function setupInstall() {
-  $("install").hidden = false;
+// «Pantalla completa» (en la app de la pantalla de inicio no hace falta)
+const full = $("full");
+$("fullopen").hidden = isStandalone();
+$("fullopen").onclick = () => {
+  explain(IS_APPLE ? "ios" : /Android/.test(navigator.userAgent) ? "android" : "pc");
+  full.showModal();
+  if (IS_APPLE) offerSaves();
+};
+$("fullclose").onclick = () => full.close();
+full.onclick = (e) => e.target === full && full.close(); // (tocar afuera del cuadro)
+for (const b of full.querySelectorAll("[data-for]")) b.onclick = () => explain(b.dataset.for);
+
+function explain(device) {
+  for (const b of full.querySelectorAll("[data-for]")) b.setAttribute("aria-pressed", b.dataset.for === device);
+  for (const d of full.querySelectorAll("[data-on]")) d.hidden = d.dataset.on !== device;
+}
+
+// En el iPhone la app tiene su propio almacenamiento: si acá hay partidas, el primer paso es guardarlas para llevarlas.
+// El .zip se arma al abrir el cuadro: Safari exige que la hoja de compartir se abra enseguida después del toque.
+async function offerSaves() {
   let built = null;
   try {
     built = await buildBackup("");
   } catch (e) {
     console.warn("No se pudieron leer las partidas:", e?.message || e);
   }
-  if (!built?.count) {
-    $("install-saves").textContent = `No hay partidas guardadas en ${BROWSER}: este paso no hace falta.`;
-    return;
-  }
+  for (const el of full.querySelectorAll(".saves")) el.hidden = !built?.count;
+  if (!built?.count) return;
   const msg = $("exportmsg");
-  msg.textContent = `${built.count} archivo(s) de partidas.`;
   $("export").onclick = async () => {
     try {
       const how = await shareOrDownload(built.file);
@@ -58,14 +69,3 @@ function invited() {
 }
 addEventListener("hashchange", invited);
 invited();
-
-const info = await getBuildInfo();
-document.getElementById("info").textContent = info
-  ? [
-      `Versión:   ${APP_LABEL}`,
-      `Sitio:     ${short(info.site_commit)} (${info.built_at})`,
-      `mkxp-z:    ${short(info.mkxpz_commit)} (${info.mkxpz_repo})`,
-      `RetroArch: ${short(info.retroarch_commit)}`,
-      `emsdk ${info.emsdk_version} · WASI SDK ${info.wasi_sdk_version}`,
-    ].join("\n")
-  : `Versión:   ${APP_LABEL}\nbuild-info.json no disponible (¿modo desarrollo?)`;

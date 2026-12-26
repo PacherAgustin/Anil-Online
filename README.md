@@ -12,6 +12,7 @@ con Ruby MRI 3.3) + RetroArch web vía [Nostalgist.js](https://nostalgist.js.org
 
 - Página: https://pacheragustin.github.io/Anil-Online/
 - Plan, estado y reglas de trabajo: [PLAN.md](PLAN.md)
+- Cambios del emulador, de donde sale la versión: [CAMBIOS.md](CAMBIOS.md)
 - Versiones fijadas del motor: [versions.env](versions.env)
 
 Este repositorio **no** contiene ni distribuye archivos de ningún juego. Licencia del sitio: GPL v3
@@ -19,6 +20,6 @@ Este repositorio **no** contiene ni distribuye archivos de ningún juego. Licenc
 
 ## Estructura
 - `.github/workflows/build.yml` — compila todo en GitHub Actions y publica en GitHub Pages.
-- `web/` — la página (Vite): `index.html`, `play.html` (motor; «Mi juego» = elegir el .zip del juego), `diag.html` (diagnóstico).
+- `web/` — la página (Vite): `index.html`, `play.html` (el juego: elegir el .zip y jugar), `diag.html` (diagnóstico).
 - `web/compat/zz-anil-web.rb` — script de compatibilidad que el motor carga antes del juego (Win32API, HTTPLite).
 - `test-game/` — proyecto de prueba propio (genera `Data/Scripts.rxdata` y lo empaqueta como `.mkxpz`).

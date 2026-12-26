@@ -158,14 +158,16 @@ async function session(context, query, t0, label, upload) {
         bring: !document.getElementById("bring").hidden,
       };
     });
-    // Llevar las partidas a la app (juego del usuario): en Safari, el Inicio («📲 Pantalla completa» →
+    // Llevar las partidas a la app (juego del usuario): en el iPhone, el Inicio («Pantalla completa» →
     // «📤 Guardar mis partidas en Archivos») arma el .zip; sin hoja de compartir en el CI → se descarga.
     let backup = null;
     if (upload && label === "1ª") {
       const home = await context.newPage();
       try {
+        await home.addInitScript(inSafari);
         await home.goto("http://localhost:8123/index.html");
-        await home.waitForFunction(() => /archivo\(s\) de partidas|❌/.test(document.getElementById("exportmsg")?.textContent || ""), null, { timeout: 30000 });
+        await home.click("#fullopen");
+        await home.waitForSelector("#export", { timeout: 30000 }); // (se ve solo si hay partidas)
         const dl = home.waitForEvent("download", { timeout: 30000 });
         await home.click("#export");
         const d = await dl;
@@ -345,7 +347,7 @@ async function sentLog(page) {
 }
 
 // La app de la pantalla de inicio en un navegador "limpio" (su almacenamiento empieza vacío, como en el iPhone):
-// el Inicio no muestra la guía, el menú del juego ofrece «📥 Traer mis partidas de Safari» y, con el respaldo
+// el Inicio no muestra «Pantalla completa», el menú del juego ofrece «📥 Traer mis partidas de Safari» y, con el respaldo
 // hecho después del 1er arranque, el juego tiene que decir "Arranques: 2".
 async function appSession(context, query, t0, upload, backupPath) {
   const page = await context.newPage();
@@ -380,8 +382,8 @@ async function appSession(context, query, t0, upload, backupPath) {
   try {
     await page.goto("http://localhost:8123/index.html");
     await page.waitForTimeout(1500);
-    const home = await page.evaluate(() => ({ install: !document.getElementById("install").hidden, inapp: !document.getElementById("inapp").hidden }));
-    checks.push(`${!home.install && home.inapp ? "✅" : "❌"} app: el Inicio no muestra la guía de pantalla completa`);
+    const ready = await page.isVisible("#version");
+    checks.push(`${ready && !(await page.isVisible("#fullopen")) ? "✅" : "❌"} app: el Inicio no muestra «Pantalla completa»`);
     await page.goto(`http://localhost:8123/play.html?${query}`);
     await page.waitForSelector("#pick:not([hidden])", { timeout: 120000 });
     const bring0 = !(await page.isHidden("#bring"));
@@ -446,6 +448,48 @@ async function appSession(context, query, t0, upload, backupPath) {
     await page.close();
   }
   return checks;
+}
+
+// Como Safari en un iPhone (sin estar en la app)
+const inSafari = () => Object.defineProperty(Navigator.prototype, "standalone", { get: () => false, configurable: true });
+
+// El Inicio, como lo pidió el usuario (26-dic-2026): el título, los dos botones y la versión, abajo en el medio. «Pantalla
+// completa» explica cómo se hace en el aparato que se está usando, y deja ver los otros.
+async function homeCheck(browser, name) {
+  const wrong = [];
+  const android = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const cases = { ios: { viewport: { width: 390, height: 664 } }, android: { viewport: { width: 412, height: 839 }, userAgent: android }, pc: { viewport: { width: 1280, height: 720 } } };
+  for (const [device, options] of Object.entries(cases)) {
+    const page = await browser.newPage(options);
+    try {
+      if (device === "ios") await page.addInitScript(inSafari);
+      await page.goto("http://localhost:8123/index.html");
+      await page.waitForSelector("#fullopen");
+      const text = (await page.innerText("main")).split("\n").map((t) => t.trim()).filter(Boolean);
+      if (text.length !== 4 || text[0] !== "Emulador para Pokémon Añil" || text[1] !== "Cargar juego" || text[2] !== "Pantalla completa" || !/^v\d+(\.\d+){3}$/.test(text[3])) wrong.push(`${device}: se ve «${text.join(" / ")}»`);
+      const at = await page.evaluate(() => {
+        const range = document.createRange();
+        range.selectNodeContents(document.getElementById("version"));
+        const r = range.getBoundingClientRect();
+        return [Math.round(r.left + r.width / 2 - innerWidth / 2), Math.round(innerHeight - r.bottom)];
+      });
+      if (Math.abs(at[0]) > 2 || at[1] < 0 || at[1] > 40) wrong.push(`${device}: la versión no está abajo en el medio (${at})`);
+      const shown = () => page.evaluate(() => [...document.querySelectorAll("#full[open] [data-on]")].filter((d) => d.offsetParent).map((d) => d.dataset.on).join());
+      await page.click("#fullopen");
+      if ((await shown()) !== device) wrong.push(`${device}: explica «${await shown()}»`);
+      for (const other of Object.keys(cases)) {
+        await page.click(`[data-for=${other}]`);
+        if ((await shown()) !== other) wrong.push(`${device}: tocando ${other} explica «${await shown()}»`);
+      }
+      await page.click("#fullclose");
+      if (await shown()) wrong.push(`${device}: no se cierra`);
+    } catch (e) {
+      wrong.push(`${device}: ${String(e.message || e).split("\n")[0]}`);
+    } finally {
+      await page.close();
+    }
+  }
+  return `${wrong.length ? "❌" : "✅"} Inicio en ${name}: título, botones, versión y «Pantalla completa» en iPhone, Android y PC${wrong.length ? " · " + wrong.join(" · ") : ""}`;
 }
 
 // Manifest e íconos de la app de la pantalla de inicio (servidos y bien armados)
@@ -634,6 +678,7 @@ for (const [bname, btype] of [["chromium", chromium], ["webkit", webkit]].filter
     const rows = await page.evaluate(() => [...document.querySelectorAll("#results tr")].map((r) => r.innerText.replace(/\s+/g, " ")));
     console.log(`\n==================== diagnóstico ${bname} ====================\n` + rows.join("\n"));
     results.push(`diagnóstico ${bname}: ` + rows.filter((r) => /WebGL|OPFS|crossOrigin/.test(r)).join(" | "));
+    results.push(await homeCheck(browser, bname));
   } catch (e) {
     console.log(`diagnóstico ${bname} falló: ${e.message}`);
   } finally {
@@ -658,7 +703,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${a.loadingSeen.length && !loadBad.length && loadOrder ? "✅" : "❌"} pantalla de carga: solo «Cargando.» «Cargando..» «Cargando...» en orden (${a.loadingSeen.length} cambios${loadBad.length ? " · otros textos: " + loadBad.slice(0, 3).join(" | ") : ""}${loadOrder ? "" : " · fuera de orden"})`);
     checks.push(`${a.menu === "OK" ? "✅" : "❌"} menú «Emulador»: se abre con el botón y se cierra con «Cerrar» o tocando afuera (${a.menu})`);
     checks.push(`${a.button === "OK" ? "✅" : "❌"} menú «Emulador» → «📋 Log» abre el panel del log (${a.button})`);
-    checks.push(`${/Versión: .*1\.0 \(estable\)/.test(a.version) && /Sitio \S+/.test(a.version) && /RetroArch \S+/.test(a.version) ? "✅" : "❌"} menú «Emulador»: versión («${a.version}»)`);
+    checks.push(`${/^Versión: Añil Online v\d+(\.\d+){3} Sitio \S+/.test(a.version) && /RetroArch \S+/.test(a.version) ? "✅" : "❌"} menú «Emulador»: versión («${a.version}»)`);
     checks.push(`${a.home === "OK" ? "✅" : "❌"} menú «Emulador» → «🏠 Ir al menú principal»: con el juego andando pregunta y va al Inicio (${a.home})`);
     checks.push(`${a.hidden === "OK" ? "✅" : "❌"} mantener apretados los FPS 2,5 s no abre nada (${a.hidden})`);
     checks.push(`${a.copy.startsWith("✅") ? "✅" : "❌"} copiar log (${a.copy})`);

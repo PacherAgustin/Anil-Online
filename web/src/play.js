@@ -679,7 +679,7 @@ async function runInstall(file) {
 
 // ---------- 8. Partidas: pasarlas a la app de la pantalla de inicio ----------
 // En el iPhone la app de la pantalla de inicio tiene su propio almacenamiento, separado del de Safari: las
-// partidas se llevan con un .zip. En Safari se guardan desde el Inicio («📲 Pantalla completa» →
+// partidas se llevan con un .zip. En Safari se guardan desde el Inicio («Pantalla completa» →
 // «📤 Guardar mis partidas en Archivos», index.js); en la app, mientras no tenga partidas, el menú del juego
 // muestra «📥 Traer mis partidas de Safari». Durante el juego no hay botones de respaldo.
 let currentTitle = "";
@@ -722,7 +722,7 @@ function updateSaveInfo() {
     !isStandalone() && persisted === false
       ? IS_APPLE
         ? "Safari puede borrar el juego y las partidas si no abrís esta página durante 7 días.\n" +
-          "Para que no pase, agregala a la pantalla de inicio: en el Inicio, «📲 Pantalla completa»."
+          "Para que no pase, agregala a la pantalla de inicio: en el Inicio, «Pantalla completa»."
         : "Si el teléfono se queda sin espacio, el navegador puede borrar el juego y las partidas.\n" +
           "Exportá tus partidas cada tanto («💾 Partidas guardadas»)."
       : "";
