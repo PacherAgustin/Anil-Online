@@ -8,6 +8,7 @@ import { connect } from "node:net";
 import { Bridge, newBridge, SERVERS } from "../src/bridge.js";
 
 const EACH = 100; // ms entre mensajes: más de lo que se manda jugando
+const BIG = 50; // uno de cada tantos es de los más largos que se mandan (un combate entero)
 const { MINUTOS = 1 } = process.env;
 const total = Math.round((MINUTOS * 60000) / EACH);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -60,7 +61,7 @@ async function audition(url) {
   }
   const met = ((performance.now() - start) / 1000).toFixed(1);
   for (let i = 0; i < total; i++) {
-    pair.forEach((b) => b.send(`${performance.now()} ${"relleno ".repeat(6)}`));
+    pair.forEach((b) => b.send(`${performance.now()} ${"relleno ".repeat(i % BIG ? 6 : 1000)}`));
     await pause(EACH);
   }
   await pause(5000);
