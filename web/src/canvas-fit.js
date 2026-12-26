@@ -26,8 +26,9 @@ export function placeOf(W, H, game) {
   return { x: 0, y: H - Math.round(f(H * f(0.5 - part))) - height, width: W, height };
 }
 
-// stage: el elemento que ocupa toda la pantalla, con el lienzo adentro. Devuelve la función que recibe las líneas del motor.
-export function fitCanvas(canvas, stage) {
+// stage: el elemento que ocupa toda la pantalla, con el lienzo adentro. moved: se llama cuando el lienzo cambia de lugar.
+// Devuelve la función que recibe las líneas del motor.
+export function fitCanvas(canvas, stage, moved) {
   const Observer = window.ResizeObserver;
   if (!Observer || !CSS.supports("image-rendering", "pixelated")) return () => {};
   let game = null; // lo que mide el juego
@@ -70,6 +71,7 @@ export function fitCanvas(canvas, stage) {
       height: px(place?.height),
       imageRendering: "pixelated",
     });
+    moved();
   };
   const screen = new Observer((entries) => {
     const { devicePixelContentBoxSize: box, contentRect: page } = entries[entries.length - 1];

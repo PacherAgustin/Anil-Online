@@ -55,6 +55,7 @@ contar desde cero.
 - Avisos del amigo: medallas, shinies, capturas raras…
 - Si el teléfono le corta los gráficos al juego, vuelve a dibujarse solo.
 - Inicio nuevo, más limpio, con «Pantalla completa» para iPhone, Android y PC.
+- Botones para jugar nuevos, en pixel art.
 
 ### Chicos
 - Página «Añil Online», con el juego y las partidas guardados aparte.
@@ -80,3 +81,4 @@ contar desde cero.
 - Arreglo: el puente a veces tardaba en darse por conectado.
 - Aviso con «Recargar» si el juego se traba al abrir.
 - La versión cuenta los cambios del emulador y se ve abajo en el Inicio.
+- El botón de la velocidad muestra cuál está puesta: sin color, una flechita o las dos.

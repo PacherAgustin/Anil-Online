@@ -598,6 +598,7 @@ module AnilWeb
   HAS_FRAME_COUNT = Graphics.respond_to?(:frame_count)
   @pf = nil
   @up_calls = 0 # llamadas a System.uptime (las cuenta la sección 8)
+  @speed = nil
 
   @gu = 0 # cantidad de Graphics.update (el perfil del mapa descarta lo que abarca más de un cuadro)
 
@@ -620,6 +621,14 @@ module AnilWeb
     nm.empty? ? "#{sep} mapa #{id}" : "#{sep} mapa #{id} «#{short(nm, 30)}»"
   rescue StandardError
     ""
+  end
+
+  # La velocidad del juego (el turbo de Añil: 0, 1 o 2), apenas cambia: la página la muestra en el botón ⏩
+  def self.show_speed
+    return if $GameSpeed == @speed
+    @speed = $GameSpeed
+    quiet("t", @speed)
+    $stdout.flush
   end
 
   # t1/t2: reloj real antes y después del update; fc1/fc2: Graphics.frame_count antes y después
@@ -727,6 +736,7 @@ module Graphics
       fc2 = AnilWeb::HAS_FRAME_COUNT ? frame_count : 1
       tr = AnilWeb.trans_take
       AnilWeb.perf_frame(t1, t2, fc1, fc2, tr)
+      AnilWeb.show_speed
       AnilWeb.lf_end(t1, t2, fc1, fc2, tr)
       AnilWeb.adjust_game_tick
       r

@@ -4,6 +4,7 @@
 import { onlineKey } from "./online.js";
 import { keyName } from "./keyboard.js";
 import { padName } from "./gamepad.js";
+import { seeThrough } from "./pad-art.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -249,6 +250,7 @@ const sizesNow = () => (sizes[upright.matches ? "parado" : "acostado"] ??= {});
 const sizeOf = (k) => Math.min(150, Math.max(60, Number(sizesNow()[k]) || 100));
 function applySizes() {
   for (const k of Object.keys(SIZES)) $("pad").style.setProperty(`--${k}`, sizeOf(k) / 100);
+  seeThrough();
 }
 // ¿Lo que se está agrandando tapa a los otros botones? (con el teléfono parado no entra todo grande)
 function clashes(k) {

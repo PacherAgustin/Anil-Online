@@ -154,6 +154,19 @@
 >       - **El juego de prueba (`play.html?game=prueba`) y el diagnóstico (`diag.html`) siguen andando** por su dirección: los usan
 >         las pruebas automáticas. No hay enlaces.
 >       - Los nombres de los botones van sin dibujitos: los pidió «más de emulador serio». Prueba automática: «Inicio en …».
+>       - Publicado el 26-dic-2026 (`348c016`).
+>   14. **Botones para jugar en pixel art** (pedido del 26-dic-2026, con una imagen del pack
+>       [Buttons](https://greenpixels.itch.io/pixel-art-asset-3) de greenpixels_). Están en `web/src/art-pad.txt`, letra por letra, y
+>       los pone `web/src/pad-art.js`.
+>       - A, B, la cruceta y «Menú» están redibujados punto por punto a partir de la imagen, sin la marca de agua; la velocidad y
+>         W A S D no estaban en ella y se hicieron con el mismo estilo. La licencia, según el buscador (la página no deja entrar a
+>         los programas), es CC BY 4.0: se puede usar y adaptar **nombrando al autor**, así que el crédito tiene que quedar, al pie de
+>         «🎮 Controles» y en el README.
+>       - Al tocar una dirección, ese brazo se pone rojo. Con el teléfono acostado, el grupo de botones que cae encima de la imagen
+>         del juego va un poco transparente (`seeThrough`), para que se lean los textos de abajo.
+>       - **La velocidad se ve en el botón ⏩**: sin color la normal, una flechita en la del medio y las dos en la más rápida. El juego
+>         avisa apenas cambia (`show_speed` en `zz-anil-web.rb`, línea «»t»), así que también vale con el teclado, con el mando, o
+>         cuando la saca solo al terminar un combate.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.

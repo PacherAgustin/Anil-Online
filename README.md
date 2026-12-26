@@ -18,6 +18,9 @@ con Ruby MRI 3.3) + RetroArch web vía [Nostalgist.js](https://nostalgist.js.org
 Este repositorio **no** contiene ni distribuye archivos de ningún juego. Licencia del sitio: GPL v3
 (mkxp-z es GPL v2+, RetroArch GPL v3).
 
+Botones para jugar (`web/src/art-pad.txt`): adaptación del pack [Buttons](https://greenpixels.itch.io/pixel-art-asset-3) de
+greenpixels_, con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.es).
+
 ## Estructura
 - `.github/workflows/build.yml` — compila todo en GitHub Actions y publica en GitHub Pages.
 - `web/` — la página (Vite): `index.html`, `play.html` (el juego: elegir el .zip y jugar), `diag.html` (diagnóstico).

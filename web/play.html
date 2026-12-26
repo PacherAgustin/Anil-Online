@@ -110,6 +110,7 @@
           <button id="ctrlpad" type="button">🎮 Editar el mando</button>
           <button id="ctrlsize" type="button">📐 Tamaño de los botones de la pantalla</button>
           <button id="ctrlhide" type="button" aria-pressed="false">🙈 Esconder los botones de la pantalla</button>
+          <div class="muted">Dibujo de los botones: <a href="https://greenpixels.itch.io/pixel-art-asset-3" target="_blank" rel="noopener">greenpixels_</a>, adaptado (<a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>)</div>
         </div>
         <div id="ctrledit" hidden>
           <div id="ctrlhint" class="muted"></div>
@@ -177,12 +178,13 @@
       </div>
     </div>
 
+    <!-- Los botones para jugar: los dibuja pad-art.js (art-pad.txt) -->
     <div id="pad" hidden>
       <div id="dpad">
-        <button data-b="up" class="up">▲</button>
-        <button data-b="left" class="left">◀</button>
-        <button data-b="right" class="right">▶</button>
-        <button data-b="down" class="down">▼</button>
+        <button data-b="up" class="up" aria-label="Arriba"></button>
+        <button data-b="left" class="left" aria-label="Izquierda"></button>
+        <button data-b="right" class="right" aria-label="Derecha"></button>
+        <button data-b="down" class="down" aria-label="Abajo"></button>
       </div>
       <!-- Teclas de Añil, con las letras que muestra el juego (las del teclado de escritorio):
            [A] Vial / INFO en combate / caja anterior en la PC → Input::X (JUMPUP; botón Y de RetroArch)
@@ -190,10 +192,10 @@
            [D] Radar / menú rápido de objetos clave en el mapa → Input::Z (SPECIAL; botón R3)
            [W] Repelente infinito / nombre de la caja en la PC → Input::R (AUX2; botón R) -->
       <div id="keys">
-        <button data-b="r" class="kw">W</button>
-        <button data-b="y" class="ka">A</button>
-        <button data-b="l3" class="ks">S</button>
-        <button data-b="r3" class="kd">D</button>
+        <button data-b="r" class="kw" aria-label="Tecla W"></button>
+        <button data-b="y" class="ka" aria-label="Tecla A"></button>
+        <button data-b="l3" class="ks" aria-label="Tecla S"></button>
+        <button data-b="r3" class="kd" aria-label="Tecla D"></button>
       </div>
       <div id="actions">
         <!-- Como en los Pokémon de Game Boy, sobre Essentials v21:
@@ -202,10 +204,10 @@
              «Menú» = BACK + Input::SHIFT (botón R2, una marca): en el mapa abre el menú; en menús, cancela.
              «⏩» = AUX1 (Input::L, botón L): el turbo propio de Añil (×1 → ×2 → ×2,5)
              Varios botones en data-b: se aprietan en ese orden y se sueltan al revés. -->
-        <button data-b="r2 b" class="menu">Menú</button>
-        <button data-b="l" class="turbo" title="Velocidad (turbo de Añil)">⏩</button>
-        <button data-b="b" class="b">B</button>
-        <button data-b="a" class="a">A</button>
+        <button data-b="r2 b" class="menu" aria-label="Menú"></button>
+        <button data-b="l" class="turbo" aria-label="Velocidad (turbo de Añil)"></button>
+        <button data-b="b" class="b" aria-label="B"></button>
+        <button data-b="a" class="a" aria-label="A"></button>
       </div>
     </div>
 

@@ -1,0 +1,131 @@
+# Los botones para jugar, en pixel art (pedido del usuario). A, B, la cruceta y «Menú» son una adaptación, redibujada punto por
+# punto, del pack «Buttons» de greenpixels_ (https://greenpixels.itch.io/pixel-art-asset-3), con licencia CC BY 4.0
+# (https://creativecommons.org/licenses/by/4.0/). El turbo y las teclas W A S D están hechos acá, con el mismo estilo.
+#
+# Cada letra es un punto (ver art.js): K contorno · G relleno · H brillo · L brillo de abajo. En la cruceta cada brazo tiene su
+# letra (u d l r, y en mayúscula el brillo), para pintar de rojo el que se toca; y en el turbo, cada flechita (1 2), para mostrar
+# la velocidad.
+
+=a K:16171a G:3d3d3d H:6f6f6f L:959595 a:ca6662
+......KKKK......
+....KKGGGGKK....
+...KGGGGGGGGK...
+..KGGGGaaGGGGK..
+.KGGGGGaaGGGGGK.
+.KGGGGaGGaGGGGK.
+KGGGGGaaaaGGGGGK
+KGGGGaGGGGaGGGGK
+KGGGGaGGGGaGGGGK
+KHGGGaGGGGaGGGHK
+.KGGGGGGGGGGGGK.
+.KHGGGGGGGGGGHK.
+..KHGGGGGGGGHK..
+...KHHGGGGHHK...
+....KKHLLHKK....
+......KKKK......
+=b K:16171a G:3d3d3d H:6f6f6f L:959595 b:99d770
+......KKKK......
+....KKGGGGKK....
+...KGGGGGGGGK...
+..KGGGbbbbGGGK..
+.KGGGGbGGGbGGGK.
+.KGGGGbGGGbGGGK.
+KGGGGGbbbbGGGGGK
+KGGGGGbGGGbGGGGK
+KGGGGGbGGGbGGGGK
+KHGGGGbbbbbGGGHK
+.KGGGGGGGGGGGGK.
+.KHGGGGGGGGGGHK.
+..KHGGGGGGGGHK..
+...KHHGGGGHHK...
+....KKHLLHKK....
+......KKKK......
+=menu K:16171a G:3d3d3d H:6f6f6f w:b6b6b6
+...KKKK...
+..KGGGGK..
+.KGwwwwGK.
+KGGGGGGGGK
+KGGwwwwGGK
+KGGGGGGGGK
+KHGwwwwGHK
+.KHGGGGHK.
+..KHHHHK..
+...KKKK...
+=turbo K:16171a G:3d3d3d H:6f6f6f 1:b6b6b6 2:b6b6b6
+...KKKK...
+..KGGGGK..
+.K1GG2GGK.
+KGG1GG2GGK
+KGGG1GG2GK
+KGG1GG2GGK
+KH1GG2GGHK
+.KHGGGGHK.
+..KHHHHK..
+...KKKK...
+=turbo1 @turbo 1:f6de72
+=turbo2 @turbo 1:f6de72 2:f6de72
+=cross K:16171a G:3d3d3d u:3d3d3d l:3d3d3d L:6f6f6f r:3d3d3d R:6f6f6f d:3d3d3d D:6f6f6f
+.....KKKKKK.....
+.....KuuuuK.....
+.....KuuuuK.....
+.....KuuuuK.....
+.....KuuuuK.....
+KKKKKKuuuuKKKKKK
+KlllllGGGGrrrrrK
+KlllllGGGGrrrrrK
+KlllllGGGGrrrrrK
+KLLLLLGGGGRRRRRK
+KKKKKKddddKKKKKK
+.....KddddK.....
+.....KddddK.....
+.....KddddK.....
+.....KDDDDK.....
+.....KKKKKK.....
+=up @cross u:e05550
+=down @cross d:e05550 D:f08884
+=left @cross l:e05550 L:f08884
+=right @cross r:e05550 R:f08884
+=kw K:16171a G:3d3d3d H:6f6f6f w:b6b6b6
+.KKKKKKKKK.
+KGGGGGGGGGK
+KGGwGGGwGGK
+KGGwGGGwGGK
+KGGwGwGwGGK
+KGGwwGwwGGK
+KGGwGGGwGGK
+KGGGGGGGGGK
+KHHHHHHHHHK
+.KKKKKKKKK.
+=ka K:16171a G:3d3d3d H:6f6f6f w:b6b6b6
+.KKKKKKKKK.
+KGGGGGGGGGK
+KGGGwwwGGGK
+KGGwGGGwGGK
+KGGwwwwwGGK
+KGGwGGGwGGK
+KGGwGGGwGGK
+KGGGGGGGGGK
+KHHHHHHHHHK
+.KKKKKKKKK.
+=ks K:16171a G:3d3d3d H:6f6f6f w:b6b6b6
+.KKKKKKKKK.
+KGGGGGGGGGK
+KGGGwwwwGGK
+KGGwGGGGGGK
+KGGGwwwGGGK
+KGGGGGGwGGK
+KGGwwwwGGGK
+KGGGGGGGGGK
+KHHHHHHHHHK
+.KKKKKKKKK.
+=kd K:16171a G:3d3d3d H:6f6f6f w:b6b6b6
+.KKKKKKKKK.
+KGGGGGGGGGK
+KGGwwwwGGGK
+KGGwGGGwGGK
+KGGwGGGwGGK
+KGGwGGGwGGK
+KGGwwwwGGGK
+KGGGGGGGGGK
+KHHHHHHHHHK
+.KKKKKKKKK.

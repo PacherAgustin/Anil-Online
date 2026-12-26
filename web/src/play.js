@@ -12,6 +12,7 @@ import { ONLINE_DIR, onlineKey, onlineRoot } from "./online.js";
 import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
 import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./audio-resume.js";
 import { APP_LABEL } from "./version.js";
+import { drawPad, seeThrough, showSpeed } from "./pad-art.js";
 // Script de compatibilidad (precarga de mkxp-z): ver compat/zz-anil-web.rb
 import compatRb from "../compat/zz-anil-web.rb?raw";
 // AÑIL ONLINE: jugar de a dos (los scripts van pegados al final del de compatibilidad)
@@ -278,6 +279,7 @@ async function opfsWriteWorker(path, blob) {
 }
 
 // ---------- 4. Controles táctiles mínimos (los definitivos son la Etapa 4) ----------
+drawPad(); // (también se ven antes de jugar, al elegir el tamaño en «Controles»)
 function setupPad(nostalgist) {
   // Botones de acción y teclas de Añil: cada uno por separado (multitáctil). Un botón puede mandar
   // varios (data-b="r2 b": «Menú» = marca + BACK): se aprietan en orden y se sueltan al revés, así la
@@ -444,10 +446,14 @@ let scriptCount = 0;
 let lastEngineAt = Date.now();
 function quietLine(t) {
   lastEngineAt = Date.now();
-  const m = /\[anil-web\] »([sfpneowajrkvb]) (.*)$/.exec(t);
+  const m = /\[anil-web\] »([sfptneowajrkvb]) (.*)$/.exec(t);
   if (!m) return false;
   if (m[1] === "p") {
     showFps(m[2]);
+    return true;
+  }
+  if (m[1] === "t") {
+    showSpeed(Number(m[2]));
     return true;
   }
   if (m[1] === "b") {
@@ -527,7 +533,7 @@ function watchGraphics(t) {
 }
 
 // El lienzo, del tamaño del juego (el motor dice cuánto mide): la misma imagen con mucho menos trabajo por cuadro
-const canvasLine = LAB.lienzo === "0" ? () => {} : fitCanvas($("canvas"), $("stage"));
+const canvasLine = LAB.lienzo === "0" ? () => {} : fitCanvas($("canvas"), $("stage"), seeThrough);
 function onEngineLine(t) {
   canvasLine(t);
   watchMount(t);

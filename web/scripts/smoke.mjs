@@ -130,7 +130,17 @@ async function session(context, query, t0, label, upload) {
       await page.waitForTimeout(400);
     };
     await press("right", 1000); // mover el cuadrado
-    await tap("#actions .turbo"); // «⏩» (turbo de Añil)
+    // «⏩» (turbo de Añil): cada flechita, en color o no, según la velocidad del juego
+    const arrows = () =>
+      page.evaluate(() => {
+        const g = document.querySelector("#actions .turbo canvas").getContext("2d");
+        return [4, 7].map((x) => (new Set(g.getImageData(x, 4, 1, 1).data.slice(0, 3)).size > 1 ? "color" : "gris")).join(" ");
+      });
+    const speeds = [await arrows()];
+    for (let i = 0; i < 3; i++) {
+      await tap("#actions .turbo");
+      speeds.push(await arrows());
+    }
     for (const k of ["kw", "ka", "ks", "kd"]) await tap(`#keys .${k}`); // teclas [W] [A] [S] [D]
     await tap("#actions .b"); // B solo en el mapa: no abre el menú (como en Game Boy)
     await page.dispatchEvent("#actions .b", "pointerdown"); // B mantenido + derecha: corre
@@ -284,7 +294,7 @@ async function session(context, query, t0, label, upload) {
     } catch (e) {
       home = "error: " + e.message.split("\n")[0];
     }
-    return { st, copy, hidden, button, menu, version, home, loadingSeen, backup, mountStall, fps, ui, audio, online, logs: logs.join("\n") };
+    return { st, copy, hidden, button, menu, version, home, loadingSeen, backup, mountStall, fps, ui, audio, online, speeds: speeds.join(" → "), logs: logs.join("\n") };
   } finally {
     await page.close();
   }
@@ -741,6 +751,7 @@ for (const [bname, btype, query, upload] of CASES) {
     checks.push(`${/Cuadros por segundo \(syncToRefreshrate\): OK 60/.test(a.logs) && /\[anil-web\] cuadros por segundo: 60/.test(a.logs) ? "✅" : "❌"} 60 FPS como en escritorio (${(a.logs.match(/Cuadros por segundo \(sync[^\n]*/) || ["?"])[0]})`);
     checks.push(`${/Ruby 3\.1 \(File\.exists\?, Fixnum\): OK sí/.test(a.logs) && /Ruby 3\.1 en los scripts \(en la web se imita\): File\/Dir\.exists\? ← [^\n]*\[Prueba Online\]/.test(a.logs) ? "✅" : "❌"} funciones de Ruby 3.1 (File.exists?…)`);
     checks.push(`${/Botón ⏩ \(Input::L, turbo de Añil\): OK/.test(a.logs) ? "✅" : "❌"} botón ⏩ (turbo)`);
+    checks.push(`${a.speeds === "gris gris → color gris → color color → gris gris" ? "✅" : "❌"} las flechitas del ⏩ muestran la velocidad (${a.speeds})`);
     checks.push(`${!a.ui.extra.length && a.ui.a === 68 && a.ui.b === 68 && !a.ui.bring ? "✅" : "❌"} botones: sin Correr ni respaldo arriba, A y B de 68 px (${a.ui.extra.length ? "sobran " + a.ui.extra.join(" ") + " · " : ""}A ${a.ui.a} · B ${a.ui.b}${a.ui.bring ? " · «Traer partidas» en el navegador" : ""})`);
     const teclas = ["A (Input::X)", "S (Input::Y)", "D (Input::Z)", "W (Input::R)"].filter((t) => !a.logs.includes(`Tecla ${t}: OK`));
     checks.push(`${teclas.length ? "❌" : "✅"} teclas [W] [A] [S] [D]${teclas.length ? " (faltan: " + teclas.join(", ") + ")" : ""}`);

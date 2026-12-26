@@ -486,10 +486,11 @@ loop do
     $prueba_hilo_visto = true
     anil_log("Hilo con sleep (como Box Auto-Sort): #{$prueba_hilo} a los #{Graphics.frame_count} cuadros")
   end
-  # Botón de la página «⏩» (Input::L = AUX1, el turbo de Añil)
-  if Input.trigger?(Input::L) && !$prueba_l
+  # Botón de la página «⏩» (Input::L = AUX1, el turbo de Añil: tres velocidades, y vuelta a la normal)
+  if Input.trigger?(Input::L)
+    $GameSpeed = ($GameSpeed.to_i + 1) % 3
+    anil_log("Botón ⏩ (Input::L, turbo de Añil): OK") unless $prueba_l
     $prueba_l = true
-    anil_log("Botón ⏩ (Input::L, turbo de Añil): OK")
   end
   # Teclas de Añil en la página: [A] [S] [D] [W]
   PRUEBA_TECLAS.each do |k, name|
