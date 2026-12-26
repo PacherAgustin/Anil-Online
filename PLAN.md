@@ -191,6 +191,8 @@
 >       - Las preguntas («¿Ir al menú principal?») son un cuadro de la página (`ask`, en `web/src/ui.js`), no el del navegador.
 >       - El ícono de la app (`web/scripts/make-icons.mjs`) también: A y B. En un ícono ya puesto en la pantalla de inicio del iPhone
 >         no cambia hasta agregarlo de nuevo.
+>       - **Cómo mirarlo en el motor de Safari**: cada corrida de la rama saca fotos de las pantallas con el tamaño de un iPhone
+>         (`web/scripts/capturas.mjs`) y las deja en «capturas», en la corrida. Conviene verlas antes de publicar algo que se note.
 >   17. **Sin el panel «Laboratorio: interruptores»** (pedido del 26-dic-2026: «ya no creo que lo usemos»). Las mejoras quedan
 >       siempre prendidas, con el valor que midió mejor (`web/src/lab-opts.js`). Se fueron también los valores guardados en el
 >       navegador y el motor «rápido» (`nucleo`), que solo se elegía desde ahí. Las pruebas automáticas las apagan por la

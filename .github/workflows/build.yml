@@ -374,6 +374,44 @@ jobs:
           npx playwright install webkit
           node scripts/smoke.mjs dist
 
+  capturas:
+    # Fotos de la página en el motor de Safari, para mirarlas antes de publicar (web/scripts/capturas.mjs)
+    name: Capturas en WebKit
+    needs: site
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Instalar Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Descargar el sitio armado
+        uses: actions/download-artifact@v8
+        with:
+          name: github-pages
+          path: pages-artifact
+
+      - name: Sacar las fotos
+        working-directory: web
+        run: |
+          mkdir -p dist && tar -xf ../pages-artifact/artifact.tar -C dist
+          npm install --no-save playwright@1.66.1
+          npx playwright install --with-deps webkit
+          node scripts/capturas.mjs dist capturas
+
+      - name: Guardarlas en la corrida
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: capturas
+          path: web/capturas
+          retention-days: 3
+
   sala:
     # La sala de a dos con el servicio real que usan los jugadores (la red de las sesiones no deja probarlo).
     # Tampoco demora la publicación; el resultado se lee en el log.
