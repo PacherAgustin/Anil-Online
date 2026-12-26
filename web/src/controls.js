@@ -5,6 +5,7 @@ import { onlineKey } from "./online.js";
 import { keyName } from "./keyboard.js";
 import { padName } from "./gamepad.js";
 import { seeThrough } from "./pad-art.js";
+import { setText } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -288,7 +289,7 @@ function drawSizes() {
 
 function setHidden(on) {
   document.body.classList.toggle("with-keyboard", on);
-  $("ctrlhide").textContent = on ? "📱 Mostrar los botones de la pantalla" : "🙈 Esconder los botones de la pantalla";
+  setText($("ctrlhide"), on ? "📱 Mostrar los botones de la pantalla" : "🙈 Esconder los botones de la pantalla");
   $("ctrlhide").setAttribute("aria-pressed", String(on));
 }
 
@@ -299,7 +300,7 @@ export function setupControls() {
     wait(null);
     view = v;
     const kind = Object.hasOwn(KINDS, v);
-    $("ctrltitle").textContent = kind ? KINDS[v].title : v === "sizes" ? "📐 Tamaño de los botones" : "🎮 Controles";
+    setText($("ctrltitle"), kind ? KINDS[v].title : v === "sizes" ? "📐 Tamaño de los botones" : "🎮 Controles");
     $("ctrlmain").hidden = v !== "main";
     $("ctrledit").hidden = !kind;
     $("ctrlsizes").hidden = v !== "sizes";

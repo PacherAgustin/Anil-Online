@@ -12,6 +12,8 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#000000" />
     <title>Emulador para Pokémon Añil</title>
+    <link rel="preload" href="/src/fonts/jersey-10.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/fonts/pixel-icons.woff2" as="font" type="font/woff2" crossorigin />
     <!-- coi-serviceworker: por defecto usa "COEP: credentialless" en todo navegador que no sea Chrome/Firefox,
          y Safari no soporta credentialless → nunca se aislaba. Forzamos "require-corp" (todo es del mismo origen). -->
     <script>window.coi = { coepCredentialless: () => false };</script>
@@ -26,21 +28,21 @@
       <div id="status">Cargando…</div>
       <div id="progress"><div id="bar"></div></div>
       <!-- Solo junto a un mensaje de error (antes de que el juego muestre los FPS) -->
-      <button class="btn secondary" id="logopen" hidden>📋 Ver el log</button>
-      <label class="btn" id="pick" hidden>📦 Elegir el .zip del juego<input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
-      <button class="btn" id="start" hidden>▶ Tocá para empezar</button>
-      <button class="btn secondary" id="change" hidden>Cambiar de juego (otro .zip)</button>
+      <button class="btn" id="logopen" hidden><i>📋</i> Ver el log</button>
+      <label class="btn" id="pick" hidden><i>📦</i> Elegir el .zip del juego<input type="file" id="file" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
+      <button class="btn" id="start" hidden><i>▶</i> Tocá para empezar</button>
+      <button class="btn" id="change" hidden>Cambiar de juego (otro .zip)</button>
       <!-- Solo en la app de la pantalla de inicio y mientras no tenga partidas: traer las que se guardaron en Safari -->
-      <label class="btn secondary" id="bring" hidden>📥 Traer mis partidas de Safari<input type="file" id="bringfile" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
-      <a class="btn secondary" id="back" href="./">Volver</a>
+      <label class="btn" id="bring" hidden><i>📥</i> Traer mis partidas de Safari<input type="file" id="bringfile" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
+      <a class="btn" id="back" href="./">Volver</a>
       <div id="saveinfo" class="muted"></div>
       <!-- Partidas guardadas: exportar e importar un .zip (pedido del usuario). Solo antes de jugar, no en la barra -->
       <details id="savespanel" hidden>
-        <summary>💾 Partidas guardadas: exportar / importar (.zip)</summary>
+        <summary><i>💾</i> Partidas guardadas: exportar / importar</summary>
         <div id="savesinfo" class="muted"></div>
-        <button class="btn" id="saveexport" type="button">📤 Exportar mis partidas (.zip)</button>
-        <label class="btn secondary" id="saveimport">📥 Importar partidas desde un .zip<input type="file" id="saveimportfile" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
-        <button class="btn secondary" id="saveundo" type="button" hidden>↩ Volver a las partidas de antes de importar</button>
+        <button class="btn" id="saveexport" type="button"><i>📤</i> Exportar mis partidas (.zip)</button>
+        <label class="btn" id="saveimport"><i>📥</i> Importar partidas desde un .zip<input type="file" id="saveimportfile" accept=".zip,application/zip,application/x-zip-compressed" hidden /></label>
+        <button class="btn" id="saveundo" type="button" hidden><i>↩</i> Volver a las partidas de antes de importar</button>
         <div id="savesmsg"></div>
       </details>
     </div>
@@ -48,7 +50,7 @@
     <div id="topbar">
       <!-- Arriba a la izquierda, donde estaba la ✕: el botón «Emulador» y al lado los FPS (pedido del usuario). Nada
            más mientras se juega: sin el cartel «ONLINE» ni el botón «Log» (están adentro del menú). -->
-      <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span><button id="roomchip" type="button" hidden></button><button id="chatbtn" type="button" aria-label="Chat" hidden>💬</button><button id="emotebtn" type="button" aria-label="Gestos" hidden></button><button id="watchbtn" type="button" hidden>👁️</button></span>
+      <span class="tleft"><button id="emubtn" type="button">Emulador</button><span id="fps"></span><button id="roomchip" type="button" hidden></button><button id="chatbtn" type="button" aria-label="Chat" hidden><i>💬</i></button><button id="emotebtn" type="button" aria-label="Gestos" hidden></button><button id="watchbtn" type="button" hidden><i>👁️</i></button></span>
     </div>
 
     <!-- Lo que escribe el amigo, un rato sobre el juego (chat.js) -->
@@ -62,12 +64,12 @@
     <div id="emumenu" hidden>
       <div class="emubox" role="dialog" aria-label="Emulador">
         <div class="emutitle">Emulador</div>
-        <button id="emuroom" type="button">👥 Jugar de a dos</button>
-        <button id="emume" type="button">🎨 Mi personaje</button>
-        <button id="emuctrl" type="button">🎮 Controles</button>
-        <button id="emulog" type="button">📋 Log</button>
+        <button id="emuroom" type="button"><i>👥</i> Jugar de a dos</button>
+        <button id="emume" type="button"><i>🎨</i> Mi personaje</button>
+        <button id="emuctrl" type="button"><i>🎮</i> Controles</button>
+        <button id="emulog" type="button"><i>📋</i> Log</button>
         <pre id="emuversion">Versión: cargando…</pre>
-        <button id="emuhome" type="button">🏠 Ir al menú principal</button>
+        <button id="emuhome" type="button"><i>🏠</i> Ir al menú principal</button>
         <button id="emuclose" type="button">Cerrar</button>
       </div>
     </div>
@@ -75,24 +77,24 @@
     <!-- «Mi personaje» (me.js), pedidos del usuario: el color del contorno de su nombre y el efecto al caminar -->
     <div id="mepanel" hidden>
       <div class="emubox" role="dialog" aria-label="Mi personaje">
-        <div class="emutitle">🎨 Mi personaje</div>
+        <div class="emutitle"><i>🎨</i> Mi personaje</div>
         <div id="mepreview">
           <div id="mename"></div>
           <div id="meviews" hidden></div>
         </div>
         <div id="mebody">
           <div class="muted">Así te ve tu amigo.</div>
-          <div class="metitle">🏷️ Color de tu nombre</div>
+          <div class="metitle"><i>🏷️</i> Color de tu nombre</div>
           <div id="mecolors" class="mecolors"></div>
-          <div class="metitle">🧢 Gorro</div>
+          <div class="metitle"><i>🧢</i> Gorro</div>
           <div id="mehats" class="megrid"></div>
           <div id="mehatcolors" class="mecolors"></div>
           <div id="mepokehats" class="megrid"></div>
-          <div class="metitle">👕 Remera</div>
+          <div class="metitle"><i>👕</i> Remera</div>
           <div id="meshirts" class="mecolors"></div>
-          <div class="metitle">👖 Pantalón</div>
+          <div class="metitle"><i>👖</i> Pantalón</div>
           <div id="mepants" class="mecolors"></div>
-          <div class="metitle">✨ Efecto al caminar</div>
+          <div class="metitle"><i>✨</i> Efecto al caminar</div>
           <div class="muted" id="mestepsinfo"></div>
           <div id="mesteps" class="megrid"></div>
         </div>
@@ -104,22 +106,22 @@
          pantalla, y esconderlos para que no tapen el juego -->
     <div id="ctrlpanel" hidden>
       <div class="emubox" role="dialog" aria-label="Controles">
-        <div class="emutitle" id="ctrltitle">🎮 Controles</div>
+        <div class="emutitle" id="ctrltitle"><i>🎮</i> Controles</div>
         <div id="ctrlmain">
-          <button id="ctrlkeys" type="button">⌨️ Editar el teclado</button>
-          <button id="ctrlpad" type="button">🎮 Editar el mando</button>
-          <button id="ctrlsize" type="button">📐 Tamaño de los botones de la pantalla</button>
-          <button id="ctrlhide" type="button" aria-pressed="false">🙈 Esconder los botones de la pantalla</button>
+          <button id="ctrlkeys" type="button"><i>⌨️</i> Editar el teclado</button>
+          <button id="ctrlpad" type="button"><i>🎮</i> Editar el mando</button>
+          <button id="ctrlsize" type="button"><i>📐</i> Tamaño de los botones de la pantalla</button>
+          <button id="ctrlhide" type="button" aria-pressed="false"><i>🙈</i> Esconder los botones de la pantalla</button>
           <div class="muted">Dibujo de los botones: <a href="https://greenpixels.itch.io/pixel-art-asset-3" target="_blank" rel="noopener">greenpixels_</a>, adaptado (<a href="https://creativecommons.org/licenses/by/4.0/deed.es" target="_blank" rel="noopener">CC BY 4.0</a>)</div>
         </div>
         <div id="ctrledit" hidden>
           <div id="ctrlhint" class="muted"></div>
           <div id="ctrllist"></div>
-          <button id="ctrlreset" type="button">↩ Volver a los de siempre</button>
+          <button id="ctrlreset" type="button"><i>↩</i> Volver a los de siempre</button>
         </div>
         <div id="ctrlsizes" hidden>
           <div id="ctrlsizelist"></div>
-          <button id="ctrlsizereset" type="button">↩ Volver al tamaño de siempre</button>
+          <button id="ctrlsizereset" type="button"><i>↩</i> Volver al tamaño de siempre</button>
         </div>
         <button id="ctrlback" type="button">Volver</button>
       </div>
@@ -128,7 +130,7 @@
     <!-- El chat (chat.js), pedido del usuario: el historial, y donde se escribe -->
     <div id="chatpanel" hidden>
       <div class="emubox" role="dialog" aria-label="Chat">
-        <div class="chathead"><span class="emutitle">💬 Chat</span><button id="chatclose" type="button">Cerrar</button></div>
+        <div class="chathead"><span class="emutitle"><i>💬</i> Chat</span><button id="chatclose" type="button">Cerrar</button></div>
         <div id="chatlist"></div>
         <div id="chathint" class="muted"></div>
         <form id="chatform">
@@ -141,7 +143,7 @@
     <!-- «Jugar de a dos»: crear una sala o entrar con el código (online-ui.js) -->
     <div id="roompanel" hidden>
       <div class="emubox" role="dialog" aria-label="Jugar de a dos">
-        <div class="emutitle">👥 Jugar de a dos</div>
+        <div class="emutitle"><i>👥</i> Jugar de a dos</div>
         <div id="roomsetup">
           <button id="roomcreate" type="button">Crear sala</button>
           <div class="muted">o entrá a la de tu amigo:</div>
@@ -171,7 +173,7 @@
             <p><b>Chat</b>: con el botón 💬 de arriba (en la compu, también con la tecla T).</p>
             <p><b>Gimnasios</b>: a cada líder le gana cada uno por su cuenta. Para el siguiente, los dos tienen que tener la medalla anterior.</p>
           </details>
-          <button id="roomshare" type="button">📤 Mandar el código</button>
+          <button id="roomshare" type="button"><i>📤</i> Mandar el código</button>
           <button id="roomleave" type="button">Salir de la sala</button>
         </div>
         <button id="roomclose" type="button">Cerrar</button>
@@ -232,7 +234,7 @@
         <span id="loginfo"></span>
         <button id="logrefresh">Actualizar</button>
         <button id="logcopy">Copiar log</button>
-        <button id="logsend">📤 Mandar log</button>
+        <button id="logsend"><i>📤</i> Mandar log</button>
         <button id="logclose">Cerrar</button>
       </div>
       <textarea id="logtext" readonly spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>

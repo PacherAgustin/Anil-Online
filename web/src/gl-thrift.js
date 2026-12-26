@@ -11,7 +11,7 @@
 // Cualquier otra orden primero saca lo que estaba juntado y después pasa como vino.
 //
 // play.js pega este archivo, tal cual, delante del código del motor: el motor pide su contexto WebGL y le llega ya envuelto.
-// Se apaga con ?lab=dibujo:0 (o en el panel del laboratorio).
+// Las pruebas lo apagan con ?lab=dibujo:0.
 function thriftyGL(gl) {
   const TRIANGLES = 4;
   const USHORT = 0x1403;

@@ -2,7 +2,9 @@
 
 > **Heredado de `anil-web-lab`.** Este repositorio es Añil Online: acá la URL es
 > https://pacheragustin.github.io/Anil-Online/ y el prefijo de almacenamiento es «online» (ver [PLAN.md](PLAN.md)).
-> Lo de abajo describe el laboratorio tal como era; los interruptores y las mediciones siguen valiendo.
+> Lo de abajo describe el laboratorio tal como era; las mediciones siguen valiendo. **Desde el 26-dic-2026 no hay panel de
+> interruptores** (pedido del usuario): cada mejora queda con el valor de `web/src/lab-opts.js`, que solo cambian las
+> pruebas (`?lab=…`). El motor «rápido» (`nucleo=rapido`, E4 y E13) se sacó.
 
 Copia de laboratorio de Añil Web (https://pacheragustin.github.io/anil-web-lab/) para que el juego mantenga su
 ritmo sin tirones y con más margen para el turbo, **sin cambiar cómo se ve ni cómo se juega**. Por cada

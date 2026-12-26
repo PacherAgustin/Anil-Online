@@ -2752,8 +2752,8 @@ end
 
 # ---------------------------------------------------------------------------------------------
 # 16. LABORATORIO (anil-web-lab): optimizaciones con interruptor
-#     La página agrega al principio de este archivo `AnilWebLab::OPTS` con los interruptores elegidos (panel
-#     «🧪 Laboratorio» o play.html?lab=gc:full,img:0). Sin OPTS (o con el valor «como antes») todo queda igual
+#     La página agrega al principio de este archivo `AnilWebLab::OPTS` con el valor de cada una (lab-opts.js; las
+#     pruebas los cambian con play.html?lab=gc:full,img:0). Sin OPTS (o con el valor «como antes») todo queda igual
 #     que en la versión original. Ninguna cambia la lógica del juego ni las partidas guardadas.
 #     a) gc: RPG::Cache.clear de mkxp-z es `@cache = {}; GC.start`, y Essentials lo llama al cambiar de mapa por
 #        una puerta (Scene_Map#transfer_player) y antes de cada combate (pbSceneStandby). GC.start es una

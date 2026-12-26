@@ -1,27 +1,71 @@
+/* Todo el emulador en pixel art, con el estilo y los colores de los botones para jugar (pedido del usuario; art-pad.txt). La letra
+   es Jersey 10 (public/jersey-10-OFL.txt) y los emojis son dibujos propios (fonts/icons.txt). A 18,667 px, cada punto de la letra
+   mide 1 px: los tamaños van de a 1rem o 2rem para que no se vea borrosa. */
+@font-face { font-family: Jersey; src: url(./fonts/jersey-10.woff2); font-display: block; }
+@font-face { font-family: Icons; src: url(./fonts/pixel-icons.woff2); font-display: block; }
 [hidden] { display: none !important; }
-:root { color-scheme: dark; --bg: #0b1026; --fg: #e8ecff; --muted: #9aa3c7; --acc: #4f7cff; --ok: #3ccf7a; --bad: #ff5d6c; --warn: #ffc14d; }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.45 -apple-system, system-ui, sans-serif; }
+:root {
+  color-scheme: dark;
+  --line: #16171a; --key: #3d3d3d; --edge: #6f6f6f; /* contorno, relleno y brillo */
+  --on: #e05550; --onedge: #f08884; /* apretado, como la cruceta */
+  --red: #f08884; --green: #99d770; --blue: #7ea6ea; --yellow: #f6de72;
+  --fg: #ececec; --muted: #b6b6b6; --box: #2a2c31; --bg: #2c4347; --bg2: #304a4e;
+  --dot: 3px; /* lo que mide un punto del dibujo */
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-synthesis: none; }
+html { font: 18.667px/1.15 Jersey, Icons, system-ui, sans-serif; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--fg); scrollbar-color: var(--edge) transparent; }
 main { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left)); }
-h1 { font-size: 1.5rem; margin: .4em 0; }
-h2 { font-size: 1.15rem; margin: 1.4em 0 .5em; }
-a { color: #8fb0ff; }
-.btn { display: block; width: 100%; margin: 10px 0; padding: 14px 16px; border: 0; border-radius: 12px; background: var(--acc); color: #fff; font-size: 1.05rem; font-weight: 600; text-align: center; text-decoration: none; }
-.btn.secondary { background: #26305a; }
-.muted { color: var(--muted); font-size: .9rem; }
-code, pre { font: 13px/1.4 ui-monospace, Menlo, monospace; }
-pre { white-space: pre-wrap; word-break: break-word; background: #050816; padding: 10px; border-radius: 8px; }
-table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-td { padding: 6px 4px; border-bottom: 1px solid #1d2448; vertical-align: top; }
+h1, h2 { margin: 1rem 0 .5rem; font-size: 2rem; font-weight: 400; line-height: 1; }
+a { color: var(--blue); }
+b, strong { color: var(--yellow); font-weight: 400; }
+i { display: inline-block; font-style: normal; }
+code, pre, kbd, button, input, select, textarea { font: inherit; }
+pre { white-space: pre-wrap; word-break: break-word; background: var(--line); padding: 10px; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 6px 4px; border-bottom: 1px solid var(--key); vertical-align: top; }
 td:first-child { width: 1.6em; }
-.ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
-.card { background: #121a3d; border: 1px solid #2a3570; border-radius: 14px; padding: 2px 16px 10px; margin: 14px 0; }
-.card h2 { margin-top: .7em; }
-.card ol { padding-left: 1.3em; margin: 8px 0; }
-.card li { margin: 10px 0; }
-.card .btn { margin: 8px 0 4px; }
-/* Cartel visible «ONLINE» */
-.onlinebanner { margin: 4px 0 10px; padding: 8px 12px; border-radius: 10px; background: #ffc14d; color: #1a1300; font-size: .9rem; }
-.onlinetag, #onlinetag { display: inline-block; background: #ffc14d; color: #1a1300; border-radius: 6px; padding: 1px 7px; font-size: .75em; font-weight: 800; letter-spacing: .5px; vertical-align: middle; }
+.muted { color: var(--muted); }
+.ok { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--yellow); }
+
+/* Un botón: como las teclas W A S D. Al apretarlo baja un punto y se pone rojo, como la cruceta */
+button, .btn, kbd {
+  --fill: var(--key); --shine: var(--edge);
+  --keyframe: inset 0 calc(-1 * var(--dot)) var(--shine), 0 calc(-1 * var(--dot)) var(--line), 0 var(--dot) var(--line), calc(-1 * var(--dot)) 0 var(--line), var(--dot) 0 var(--line);
+  margin: var(--dot); padding: .5rem .8rem; border: 0; border-radius: 0; background: var(--fill); color: var(--fg); text-align: center; text-decoration: none; cursor: pointer; box-shadow: var(--keyframe);
+}
+.btn { display: block; width: calc(100% - 2 * var(--dot)); padding: .8rem; }
+@media (hover: hover) { button:hover, .btn:hover { --fill: #4b4b4b; } }
+button:active, .btn:active, button[aria-pressed="true"] { --fill: var(--on); --shine: var(--onedge); }
+button:active, .btn:active { transform: translateY(var(--dot)); }
+button:disabled { opacity: .45; }
+button:focus-visible, .btn:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--yellow); outline-offset: calc(var(--dot) + 2px); }
+
+/* Un cuadro: dos marcos de un punto, con las esquinas del de afuera sin pintar */
+.card, .emubox, dialog, #notice, #toast, #emotepanel {
+  margin: calc(2 * var(--dot)); border: 0; border-radius: 0; background: var(--box); color: var(--fg);
+  box-shadow: 0 0 0 var(--dot) var(--edge), 0 calc(-1 * var(--dot)) 0 var(--dot) var(--line), 0 var(--dot) 0 var(--dot) var(--line), calc(-1 * var(--dot)) 0 0 var(--dot) var(--line), var(--dot) 0 0 var(--dot) var(--line);
+}
+.card { margin-bottom: 1.5rem; padding: 4px 16px; }
+.emubox, dialog[open] { animation: open .15s steps(4); } /* (se abren desde el medio, como los cuadros de los juegos) */
+@keyframes open { from { clip-path: inset(50% -9px); } to { clip-path: inset(-9px); } }
+
+/* Donde se escribe: al revés que un botón, hundido */
+input:not([type="range"]), select, textarea { padding: .4rem .6rem; border: 0; border-radius: 0; background: var(--line); color: var(--fg); outline: none; margin: var(--dot);
+  box-shadow: 0 calc(-1 * var(--dot)) var(--edge), 0 var(--dot) var(--edge), calc(-1 * var(--dot)) 0 var(--edge), var(--dot) 0 var(--edge); }
+::placeholder { color: var(--edge); opacity: 1; }
+input[type="range"] { appearance: none; -webkit-appearance: none; height: 30px; margin: 0; background: linear-gradient(var(--line) 0 0) center / 100% 9px no-repeat; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 24px; background: linear-gradient(var(--edge) 0 0) bottom / 100% 3px no-repeat var(--on); border: 3px solid var(--line); }
+input[type="range"]::-moz-range-thumb { width: 12px; height: 18px; background: var(--on); border: 3px solid var(--line); border-radius: 0; }
+summary { cursor: pointer; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "▸ "; color: var(--yellow); }
+[open] > summary::before { content: "▾ "; }
+
+/* El dibujito de un botón: el doble de grande que la letra, y cada tanto da un saltito */
+i { margin: -.2em .15em -.2em 0; font-size: 2rem; line-height: 1; vertical-align: -.17em; animation: hop 5s steps(1) infinite; }
+:is(h1, h2, .emutitle, .home .btn) i { vertical-align: 0; }
+@keyframes hop { 0%, 6%, 100% { transform: none; } 2% { transform: translateY(-2px); } 4% { transform: translateY(-4px); } 5% { transform: translateY(-2px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 /* Instrucciones distintas para iPhone (Safari) y para el resto (Android) */
 body:not(.is-apple) .apple, body.is-apple .android { display: none; }

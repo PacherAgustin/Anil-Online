@@ -66,7 +66,7 @@ dyes = [0, 1, 2].map((i) => dyes[i] || "");
 export const myOutfit = () => [hat, ...dyes].join("\t");
 
 // Letras blancas con el contorno de ese color, y uno oscuro por fuera (como lo dibuja online.rb)
-const ring = (r, c) => [...Array(8)].map((_, i) => `${(Math.cos((i * Math.PI) / 4) * r).toFixed(1)}px ${(Math.sin((i * Math.PI) / 4) * r).toFixed(1)}px 0 ${c}`);
+const ring = (r, c) => [...Array(8)].map((_, i) => `${Math.round(Math.cos((i * Math.PI) / 4) * r)}px ${Math.round(Math.sin((i * Math.PI) / 4) * r)}px ${c}`);
 export function outline(el, c) {
   el.style.color = "#fff";
   el.style.textShadow = [...(c ? [...ring(1, "#" + c), ...ring(2, "#" + c)] : []), ...ring(c ? 3 : 1, "#141830")].join(", ");

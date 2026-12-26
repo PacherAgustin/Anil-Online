@@ -1,6 +1,6 @@
 # encoding: utf-8
 # LABORATORIO (anil-web-lab): banco de medición DENTRO del motor.
-# Corre solo con el interruptor banco=1 (panel «🧪 Laboratorio» o play.html?game=prueba&lab=banco:1), antes del bucle
+# Corre solo con el interruptor banco=1 (play.html?game=prueba&lab=banco:1), antes del bucle
 # del juego de prueba, y anota todo en el log con «[lab] banco …». Mide con el reloj real (AnilWeb.wall), porque el
 # monotónico del motor web solo avanza entre cuadros.
 #   ruby     — velocidad de Ruby (bucle de cuentas, arrays, hashes y textos): para comparar opciones de compilación.

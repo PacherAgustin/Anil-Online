@@ -9,10 +9,11 @@ import { listSaveFiles, readBackup, applyBackup, takePendingImport, buildBackup,
 import { shareOrDownload } from "./share.js";
 import { isStandalone, IS_APPLE, DEVICE } from "./app-mode.js";
 import { ONLINE_DIR, onlineKey, onlineRoot } from "./online.js";
-import { labOptions, compatWithLab, describeLabOptions, mountLabPanel } from "./lab-opts.js";
+import { LAB, withLab } from "./lab-opts.js";
 import { installAudioResume, audioContexts, resumeAudio, frozenAudio } from "./audio-resume.js";
 import { APP_LABEL } from "./version.js";
 import { drawPad, seeThrough, showSpeed } from "./pad-art.js";
+import { ask, setText } from "./ui.js";
 import { startEgg, HATCH } from "./egg.js";
 import { ditto, randomPokemon } from "./hatchling.js";
 import { measureLoad } from "./load-progress.js";
@@ -69,11 +70,8 @@ const TEST_GAME_FILE = "anil-prueba.mkxpz";
 const COMPAT_NAME = "zz-anil-web.rb";
 // Opción del core que activa un script de precarga: "mkxp-z_preload-" + nombre en hexadecimal.
 const COMPAT_OPTION = "mkxp-z_preload-" + [...COMPAT_NAME].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
-// LABORATORIO: interruptores de las optimizaciones (lab-opts.js). Van dentro del script de compatibilidad, que se
-// vuelve a escribir al tocar «Jugar» (por si se cambiaron en el panel «🧪 Laboratorio»).
-const LAB = labOptions();
 const drawings = `AnilOnline::Art.add(<<'ART')\n${emotesTxt}\n${stepsTxt}\n${hatsTxt}\nART`;
-const compatText = () => compatWithLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb, stepsRb, outfitRb, redrawRb, `AnilWeb.hatch = ${HATCH}`].join("\n"), LAB);
+const compatText = withLab([compatRb, onlineRb, tradeRb, giftRb, mapRb, gymsRb, ultraRb, rulesRb, stateRb, duoRb, duelRb, watchRb, wildRb, newsRb, artRb, drawings, emotesRb, stepsRb, outfitRb, redrawRb, `AnilWeb.hatch = ${HATCH}`].join("\n"));
 
 // Directorios dentro del sistema de archivos de RetroArch.
 // Con OPFS: la raíz de OPFS se monta en PERSIST (necesita ≥ 2 niveles de carpeta) y todo persiste solo.
@@ -129,7 +127,7 @@ $("emumenu").addEventListener("click", (e) => e.target === $("emumenu") && close
 // «🎮 Controles». El teclado y el mando andan siempre, estén escondidos o no los botones de la pantalla.
 setupControls();
 let presser = null; // el que aprieta los botones del juego, cuando ya empezó
-const busy = () => ["overlay", "emumenu", "mepanel", "ctrlpanel", "roompanel", "chatpanel", "log"].some((id) => !$(id).hidden);
+const busy = () => ["overlay", "emumenu", "mepanel", "ctrlpanel", "roompanel", "chatpanel", "log"].some((id) => !$(id).hidden) || !!document.querySelector(".ask");
 setupGamepad({
   actionOf: (s) => actionOf("pad", s),
   taken: (s) => taken("pad", s),
@@ -141,9 +139,9 @@ $("emulog").onclick = () => {
   closeEmuMenu();
   openLog();
 };
-$("emuhome").onclick = () => {
+$("emuhome").onclick = async () => {
   // Con el juego andando se pregunta: lo que no se guardó en el juego se pierde al salir
-  if (engineStarted && !confirm("¿Ir al menú principal?\nLo que no guardaste en el juego se pierde.")) return;
+  if (engineStarted && !(await ask("¿Ir al menú principal?\nLo que no guardaste en el juego se pierde.", "Ir al menú"))) return;
   console.log("Menú del emulador: ir al menú principal");
   location.href = "./";
 };
@@ -156,7 +154,7 @@ function showVersion(info) {
     lines.push(`Sitio ${short(info.site_commit)}${info.built_at ? " · " + when(info.built_at) : ""}`);
     lines.push(`mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
   }
-  lines.push(`Motor: ${THREADED ? "con hilos" : "sin hilos"}${USE_OPFS ? " + OPFS" : ""}${THREADED && LAB.nucleo === "rapido" ? " (rápido)" : ""}`);
+  lines.push(`Motor: ${THREADED ? "con hilos" : "sin hilos"}${USE_OPFS ? " + OPFS" : ""}`);
   $("emuversion").textContent = lines.join("\n");
 }
 showVersion(null); // hasta leer build-info.json
@@ -438,8 +436,8 @@ function watchStart(quiet) {
   stuck = true;
   console.warn(`⚠️ El motor se trabó al ${mounting ? "montar el disco del sitio (OPFS)" : "arrancar"}: ${limit} s sin respuesta`);
   notice("El juego se trabó al abrir (pasa pocas veces). Tocá «Recargar» y después «Jugar» otra vez. Tu partida está guardada.", [
-    { label: "🔄 Recargar", onClick: () => location.reload() },
-    { label: "📋 Log", onClick: openLog },
+    { text: "🔄 Recargar", onClick: () => location.reload() },
+    { text: "📋 Log", onClick: openLog },
   ]);
 }
 // (siguió solo)
@@ -513,8 +511,8 @@ function onGameEnd(t) {
       ? "El juego se cerró por un error (el mensaje está arriba).\nMandame el log: «📋 Log» → «📤 Mandar log»."
       : "El juego se cerró.",
     [
-      { label: "📋 Log", onClick: openLog },
-      { label: "🔄 Recargar", onClick: () => location.reload() },
+      { text: "📋 Log", onClick: openLog },
+      { text: "🔄 Recargar", onClick: () => location.reload() },
     ],
   );
 }
@@ -533,8 +531,8 @@ function watchGraphics(t) {
       clearInterval(graphicsTimer);
       console.warn(`⚠️ Gráficos: no volvieron en ${GRAPHICS_WAIT} s`);
       notice("El navegador le cortó los gráficos al juego y no se los devolvió. Tocá «Recargar» y después «Jugar»: seguís desde donde guardaste.", [
-        { label: "🔄 Recargar", onClick: () => location.reload() },
-        { label: "📋 Log", onClick: openLog },
+        { text: "🔄 Recargar", onClick: () => location.reload() },
+        { text: "📋 Log", onClick: openLog },
       ]);
     }, 1000);
   } else if (/WebGL context restored/.test(t)) {
@@ -707,9 +705,9 @@ function notice(text, buttons = [], ms = 0) {
   $("noticetext").textContent = text;
   const box = $("noticebtns");
   box.replaceChildren(
-    ...[...buttons, { label: "Cerrar", onClick: () => ($("notice").hidden = true) }].map(({ label, onClick }) => {
+    ...[...buttons, { text: "Cerrar", onClick: () => ($("notice").hidden = true) }].map(({ text, onClick }) => {
       const b = document.createElement("button");
-      b.textContent = label;
+      setText(b, text);
       b.onclick = onClick;
       return b;
     }),
@@ -741,7 +739,7 @@ function updateSaveInfo() {
       ? IS_APPLE
         ? "Safari puede borrar el juego y las partidas si no abrís esta página durante 7 días.\n" +
           "Para que no pase, agregala a la pantalla de inicio: en el Inicio, «Pantalla completa»."
-        : "Si el teléfono se queda sin espacio, el navegador puede borrar el juego y las partidas.\n" +
+        : "Si el dispositivo se queda sin espacio, el navegador puede borrar el juego y las partidas.\n" +
           "Exportá tus partidas cada tanto («💾 Partidas guardadas»)."
       : "";
 }
@@ -885,10 +883,11 @@ async function importSaves(file, { undo = false } = {}) {
   }
   const when = backup.manifest?.created ? fmtWhen(backup.manifest.created) : "";
   const what = undo ? "las partidas de antes de la última importación" : `las partidas de «${file.name}»`;
-  const ok = confirm(
+  const ok = await ask(
     `¿Poner ${what}${when ? ` (del ${when})` : ""}?\n` +
       `${backup.entries.length} archivo(s): reemplazan a los que tengan el mismo nombre.\n` +
       "Las partidas de ahora quedan en una copia: «↩ Volver a las partidas de antes de importar» las vuelve a poner.",
+    "Poner",
   );
   if (!ok) return savesMsg("Cancelado: no se cambió nada.");
   console.log(`${undo ? "Volver a las partidas de antes" : "Importar partidas"}: ${file.name} · ${backup.entries.length} archivo(s)${when ? " · creado " + when : ""}`);
@@ -941,7 +940,6 @@ async function main() {
   if (!ensureIsolation()) return;
 
   console.log(`Variante: ${VARIANT} · juego: ${USER_GAME ? "del usuario" : "de prueba"} · crossOriginIsolated=${window.crossOriginIsolated} · UA: ${navigator.userAgent}`);
-  console.log("Laboratorio: " + describeLabOptions(LAB));
   const info = await getBuildInfo();
   if (!info) fail("No se encontró build-info.json (¿el sitio terminó de publicarse?).");
   console.log(`Sitio ${short(info.site_commit)} · mkxp-z ${short(info.mkxpz_commit)} · RetroArch ${short(info.retroarch_commit)}`);
@@ -962,16 +960,9 @@ async function main() {
     console.log(`Juego: «${game.title}» (${game.zipName}, ${game.files} archivos, ${fmtMB(game.bytes)}, entrada ${game.entry})`);
   }
 
-  // LABORATORIO (interruptor nucleo): motor con hilos «rápido» (cores/threaded-rapido), si el sitio lo trae
-  let coreDir = VARIANT;
-  if (THREADED && LAB.nucleo === "rapido") {
-    if (info.files?.["cores/threaded-rapido/mkxp-z_libretro.wasm"]) coreDir = "threaded-rapido";
-    else console.warn("Laboratorio: el sitio no trae el motor «rápido»; se usa el normal");
-  }
-  console.log(`Laboratorio: motor ${coreDir}`);
   const files = {
-    js: `cores/${coreDir}/mkxp-z_libretro.js`,
-    wasm: `cores/${coreDir}/mkxp-z_libretro.wasm`,
+    js: `cores/${VARIANT}/mkxp-z_libretro.js`,
+    wasm: `cores/${VARIANT}/mkxp-z_libretro.wasm`,
     ...(USER_GAME ? {} : { game: `games/${TEST_GAME_FILE}` }),
   };
   const total = Object.values(files).reduce((s, f) => s + (info.files?.[f]?.size || 0), 0);
@@ -1008,7 +999,7 @@ async function main() {
     try {
       for (const d of [SAVE_DIR, STATE_DIR, SYSTEM_DIR]) await opfsDir(d.slice(BASE.length));
       // Script de compatibilidad: carpeta de precarga de mkxp-z dentro de la carpeta "system" de RetroArch
-      await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatText()]));
+      await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatText]));
       if (testGame) {
         const size = await opfsWrite("games/" + TEST_GAME_FILE, testGame);
         console.log(`OPFS: ${ONLINE_DIR}/games/${TEST_GAME_FILE} escrito (${size} B)`);
@@ -1121,7 +1112,7 @@ async function main() {
     try {
       const fs = nostalgist.getEmscriptenFS();
       fs.mkdirTree(SYSTEM_DIR + "/mkxp-z/Scripts/Preload");
-      fs.writeFile(SYSTEM_DIR + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, compatText());
+      fs.writeFile(SYSTEM_DIR + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, compatText);
       fs.mkdirTree(SAVE_DIR);
       fs.mkdirTree(STATE_DIR);
       const n = await restoreSaves(fs, SAVE_DIR);
@@ -1137,28 +1128,19 @@ async function main() {
   $("progress").hidden = true;
   setStatus(USER_GAME ? `Listo: «${game.title}»` : "Listo.");
   phase("esperando toque");
-  $("start").textContent = USER_GAME ? `▶ Jugar «${game.title}»` : "▶ Tocá para empezar";
+  setText($("start"), USER_GAME ? `▶ Jugar «${game.title}»` : "▶ Tocá para empezar");
   $("start").hidden = false;
   if (USER_GAME) {
     $("change").hidden = false;
     $("change").onclick = async () => {
-      if (!confirm(`¿Borrar «${game.title}» de ${DEVICE} y elegir otro .zip?\nLas partidas guardadas NO se borran.`)) return;
+      if (!(await ask(`¿Borrar «${game.title}» de ${DEVICE} y elegir otro .zip?\nLas partidas guardadas NO se borran.`, "Borrar"))) return;
       await forgetGame();
       location.reload();
     };
   }
   if (!USER_GAME) currentTitle = "Juego de prueba";
-  mountLabPanel($("overlay"), LAB, (o) => console.log("Laboratorio (cambiado en el panel): " + describeLabOptions(o)));
   $("start").onclick = async () => {
     requestPersist("al jugar");
-    // LABORATORIO: el script de compatibilidad con los interruptores que quedaron elegidos
-    try {
-      if (USE_OPFS) await opfsWrite(SYSTEM_DIR.slice(BASE.length) + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, new Blob([compatText()]));
-      else nostalgist.getEmscriptenFS().writeFile(SYSTEM_DIR + "/mkxp-z/Scripts/Preload/" + COMPAT_NAME, compatText());
-    } catch (e) {
-      console.warn("Laboratorio: no se pudo reescribir el script de compatibilidad:", e);
-    }
-    console.log("Laboratorio: " + describeLabOptions(LAB));
     engineStarted = true;
     $("overlay").hidden = true;
     $("notice").hidden = true;

@@ -5,6 +5,7 @@
 // la conexión, o el otro todavía no entró) sale solo cuando vuelve la conexión, y si llega repetido se descarta por el número.
 import { onlineKey } from "./online.js";
 import { outline } from "./me.js";
+import { setText } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const STORE = onlineKey("chat");
@@ -58,7 +59,7 @@ function draw() {
   const isOpen = !$("chatpanel").hidden;
   if (isOpen) unread = 0;
   $("chatbtn").hidden = !link.inRoom;
-  $("chatbtn").textContent = unread ? `💬 ${unread}` : "💬";
+  setText($("chatbtn"), `💬 ${unread || ""}`);
   $("chatbtn").classList.toggle("unread", unread > 0);
   if (!isOpen) return;
   $("chatlist").replaceChildren(

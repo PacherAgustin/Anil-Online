@@ -8,14 +8,14 @@
 >   navegador lo resolvía a la raíz del dominio y las tres páginas eran «la misma app».
 > - **Almacenamiento** (las tres páginas comparten dominio, así que comparten OPFS, IndexedDB, etc.): todo lo de acá
 >   lleva el prefijo **`online`** (`web/src/online.js`): carpeta `online/` de OPFS, `online-anil-diag`, IndexedDB
->   `online-anil-partidas`, localStorage `online-anil-ultimo-respaldo` y `online-interruptores`, sessionStorage
+>   `online-anil-partidas`, localStorage `online-anil-ultimo-respaldo`, sessionStorage
 >   `online-anil-coi-reloads` y `online-anil-coi-fix`, service worker `online-coi-serviceworker.min.js`. Cache Storage
 >   no se usa (si se usa, `online-…`). Empieza vacío: no lee las partidas del laboratorio; se traen con un respaldo
 >   .zip (el formato es el mismo).
 > - **Nombres**: el Inicio se llama «Emulador para Pokémon Añil» y no lleva cartel (pedido del usuario, 26-dic-2026; antes,
 >   «Añil Online» y «ONLINE»). El ícono instalado, el log y el diagnóstico siguen diciendo «Añil Online». En rutas, archivos
 >   y almacenamiento, **solo ASCII** (`Anil-Online`, `online`).
-> - **Lo que sigue diciendo «laboratorio»** a propósito: el panel de interruptores (`lab-opts.js`, `?lab=…`,
+> - **Lo que sigue diciendo «laboratorio»** a propósito: las mejoras de rendimiento (`lab-opts.js`, `?lab=…`,
 >   `AnilWebLab`, líneas «laboratorio …» del log) y el banco del juego de prueba (`lab_*`). Son nombres internos, no
 >   datos guardados.
 > - **Estado inicial: tag `online-base`** (commit `aefd22c897c0142b05d411e1dac96f4f68d60f43`) = la copia del laboratorio + esta preparación (nombres, rutas y
@@ -153,7 +153,7 @@
 >         mis partidas en Archivos» (la app del ícono guarda aparte). Adentro de la app, el botón no aparece.
 >       - **El juego de prueba (`play.html?game=prueba`) y el diagnóstico (`diag.html`) siguen andando** por su dirección: los usan
 >         las pruebas automáticas. No hay enlaces.
->       - Los nombres de los botones van sin dibujitos: los pidió «más de emulador serio». Prueba automática: «Inicio en …».
+>       - Los nombres de los botones los pidió «más de emulador serio». Prueba automática: «Inicio en …».
 >       - Publicado el 26-dic-2026 (`348c016`).
 >   14. **Botones para jugar en pixel art** (pedido del 26-dic-2026, con una imagen del pack
 >       [Buttons](https://greenpixels.itch.io/pixel-art-asset-3) de greenpixels_). Están en `web/src/art-pad.txt`, letra por letra, y
@@ -176,6 +176,25 @@
 >       - `web/src/load-progress.js`: la barrita usa las señales del motor (las fases y cada script, unas 770 en Añil) y lo que tardó
 >         cada una **la vez pasada en ese aparato**, así avanza pareja. La primera vez usa los tiempos de un iPhone.
 >       - Prueba automática: «pantalla de carga: …» (el juego de prueba trae dos íconos hechos en `test-game/build.rb`).
+>       - Publicado el 26-dic-2026 (`1ced65a`), junto con el punto 14 (`c3dd7a6`).
+>   16. **Todo el emulador en pixel art** (pedido del 26-dic-2026: «todo lo que sea del emulador […] tiene que ser igual que los
+>       botones, tipo pixelart con pequeñas animaciones, colores parecidos a los de los botones para que sea lindo»).
+>       - **La base** está en `web/src/common.css`: los colores de los botones para jugar, un botón de teclas (al tocarlo baja un punto
+>         y se pone rojo, como la cruceta), los cuadros con marco y los campos hundidos. `home.css` es el Inicio y `play.css` el resto.
+>       - **La letra** es Jersey 10 (licencia OFL). Cada punto suyo mide 1 px a 18,667 px, que es el tamaño de la página: usar 1rem,
+>         2rem o 3rem, porque en el medio se ve borrosa.
+>       - **Los emojis** son dibujos propios: están en `web/src/fonts/icons.txt`, letra por letra, y `web/scripts/make-icon-font.py`
+>         arma con ellos una fuente de colores. En los textos se escribe el emoji de siempre y sale el dibujo; si falta uno, sale el
+>         del teléfono. Para agregar otro: dibujarlo ahí y volver a armarla.
+>       - **Animaciones**: el fondo del Inicio que se corre, las letras del título y los íconos que saltan de a ratos, los cuadros que
+>         se abren desde el medio y los botones que se hunden. Mientras se juega no hay ninguna andando, para no calentar el teléfono.
+>       - Las preguntas («¿Ir al menú principal?») son un cuadro de la página (`ask`, en `web/src/ui.js`), no el del navegador.
+>       - El ícono de la app (`web/scripts/make-icons.mjs`) también: A y B. En un ícono ya puesto en la pantalla de inicio del iPhone
+>         no cambia hasta agregarlo de nuevo.
+>   17. **Sin el panel «Laboratorio: interruptores»** (pedido del 26-dic-2026: «ya no creo que lo usemos»). Las mejoras quedan
+>       siempre prendidas, con el valor que midió mejor (`web/src/lab-opts.js`). Se fueron también los valores guardados en el
+>       navegador y el motor «rápido» (`nucleo`), que solo se elegía desde ahí. Las pruebas automáticas las apagan por la
+>       dirección (`?lab=…`) para comparar.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
@@ -209,7 +228,7 @@
 >     el juego sea de 512 × 384, y el navegador lo copiaba entero en cada cuadro. Ahora el lienzo mide lo que el juego y lo
 >     agranda el navegador, sin suavizar y en el mismo lugar: misma imagen punto por punto. Interruptor `lienzo`.
 >   - El motor ya no frena en cada cuadro a preguntarle a la página por el mando (E28): del mando se ocupa la página.
->   - Si algo se viera raro, se apaga sin publicar nada: `play.html?lab=dibujo:0,eventos:0,lienzo:0` (o en «🧪 Laboratorio»).
+>   - Si algo se viera raro, se apaga sin publicar nada: `play.html?lab=dibujo:0,eventos:0,lienzo:0`.
 >   - **Cómo se comprueba que un atajo no cambia el juego** (sirve para cualquier otro): dos partidas gemelas sin pantalla, con y
 >     sin el atajo, el mismo azar y el mismo robot, comparando todo el estado en cada cuadro, en todos los mapas; después, con
 >     cambios al azar («caos»); y rompiendo el atajo a propósito, para saber que la comparación se da cuenta. El banco usa los

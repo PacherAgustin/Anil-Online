@@ -295,17 +295,17 @@ async function session(context, query, t0, label, upload) {
     const online = await page.evaluate(async () => ({ on: await window.__onlineMeasure?.(true), off: await window.__onlineMeasure?.(false, 10) }));
     const loading = await page.evaluate(() => window.__loadingSeen);
     // «🏠 Ir al menú principal» (lo último: se va de la página): con el juego andando pregunta; «Cancelar» se queda
-    // y «Aceptar» va al Inicio.
+    // y «Ir al menú» va al Inicio.
     let home = "?";
     try {
       await page.click("#emubtn");
       await page.waitForTimeout(300);
-      page.once("dialog", (d) => d.dismiss());
       await page.click("#emuhome");
+      await page.click(".ask button >> nth=0");
       await page.waitForTimeout(800);
       const stayed = page.url().includes("play.html");
-      page.once("dialog", (d) => d.accept());
-      await Promise.all([page.waitForURL((u) => !u.pathname.endsWith("play.html"), { timeout: 15000 }), page.click("#emuhome")]);
+      await page.click("#emuhome");
+      await Promise.all([page.waitForURL((u) => !u.pathname.endsWith("play.html"), { timeout: 15000 }), page.click(".ask button >> nth=1")]);
       const url = new URL(page.url());
       home = stayed && /\/(index\.html)?$/.test(url.pathname) ? "OK" : `${stayed ? "preguntó" : "se fue sin preguntar"} · fue a ${url.pathname}`;
     } catch (e) {
@@ -430,7 +430,6 @@ async function appSession(context, query, t0, upload, backupPath) {
     // al jugar tiene que decir "Arranques: 2" (sin importar diría 3). 3) Importarlo otra vez y «↩ Volver a las
     // partidas de antes» → vuelve la de 2 arranques → "Arranques: 3" (sin volver diría 2).
     try {
-      page.on("dialog", (d) => d.accept()); // «¿Poner las partidas…?» → Aceptar
       const openPanel = async () => {
         await page.reload();
         await waitStart();
@@ -440,6 +439,7 @@ async function appSession(context, query, t0, upload, backupPath) {
       const imported = async (sel, how) => {
         await page.evaluate(() => (document.getElementById("savesmsg").textContent = ""));
         await how(sel);
+        await page.click(".ask button >> nth=1"); // «¿Poner las partidas…?» → «Poner»
         await page.waitForFunction(() => /✅|❌|recargar/.test(document.getElementById("savesmsg").textContent), null, { timeout: 30000 });
         return (await page.textContent("#savesmsg")).trim();
       };
@@ -492,8 +492,20 @@ async function homeCheck(browser, name) {
       if (device === "ios") await page.addInitScript(inSafari);
       await page.goto("http://localhost:8123/index.html");
       await page.waitForSelector("#fullopen");
-      const text = (await page.innerText("main")).split("\n").map((t) => t.trim()).filter(Boolean);
-      if (text.length !== 4 || text[0] !== "Emulador para Pokémon Añil" || text[1] !== "Cargar juego" || text[2] !== "Pantalla completa" || !/^v\d+(\.\d+){3}$/.test(text[3])) wrong.push(`${device}: se ve «${text.join(" / ")}»`);
+      const text = (await page.innerText("main")).split("\n").map((t) => t.trim()).filter(Boolean).join(" / ");
+      if (!/^Emulador para \/ Pokémon Añil \/ ▶ Cargar juego \/ ⛶ Pantalla completa \/ v\d+(\.\d+){3}$/.test(text)) wrong.push(`${device}: se ve «${text}»`);
+      // La letra y los íconos son los propios, y los íconos salen con sus colores
+      const drawn = await page.evaluate(async () => {
+        const fonts = [...(await document.fonts.ready)].map((f) => `${f.family} ${f.status}`).join(", ");
+        const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+        g.font = "48px Icons";
+        g.fillText("▶", 4, 52);
+        const { data } = g.getImageData(0, 0, 80, 80);
+        let green = 0;
+        for (let i = 0; i < data.length; i += 4) if (data[i] === 0x99 && data[i + 1] === 0xd7 && data[i + 2] === 0x70) green++;
+        return { fonts, green };
+      });
+      if (drawn.fonts !== "Jersey loaded, Icons loaded" || drawn.green < 200) wrong.push(`${device}: letra e íconos: ${drawn.fonts} · ${drawn.green} puntos verdes en el ▶`);
       const at = await page.evaluate(() => {
         const range = document.createRange();
         range.selectNodeContents(document.getElementById("version"));
@@ -516,7 +528,7 @@ async function homeCheck(browser, name) {
       await page.close();
     }
   }
-  return `${wrong.length ? "❌" : "✅"} Inicio en ${name}: título, botones, versión y «Pantalla completa» en iPhone, Android y PC${wrong.length ? " · " + wrong.join(" · ") : ""}`;
+  return `${wrong.length ? "❌" : "✅"} Inicio en ${name}: título, botones con su letra y sus íconos, versión y «Pantalla completa» en iPhone, Android y PC${wrong.length ? " · " + wrong.join(" · ") : ""}`;
 }
 
 // Manifest e íconos de la app de la pantalla de inicio (servidos y bien armados)
@@ -667,12 +679,11 @@ const CASES = [
   ["chromium", chromium, "v=threaded", UPLOAD_ZIP], // juego del usuario: sube el .zip y arranca desde OPFS
   ["chromium", chromium, "v=threaded&game=prueba"],
   ["chromium", chromium, "v=threaded&game=prueba&wasmmem=0"], // memoria del core (2 GB), para comparar si vuelve el cuelgue ocasional
-  ["chromium", chromium, "v=threaded&game=prueba&lab=nucleo:rapido"], // LABORATORIO: motor «rápido» (sin controles de límites)
   ["chromium", chromium, "v=unthreaded"],
   ["webkit", webkit, "v=threaded&opfs=0"], // el WebKit de Playwright en Linux no deja usar OPFS
   ["webkit", webkit, "v=unthreaded"],
 ].filter((c) => (c.length < 4 || c[3]) && (!ONLY || ONLY.test(`${c[0]} ${c[2]}` + (c[3] ? " (subir .zip)" : ""))))
-  // SMOKE_LAB=gc:full,img:0,… agrega esos interruptores a todos los casos (para comparar con todo apagado)
+  // SMOKE_LAB=gc:full,img:0,… cambia esas mejoras en todos los casos (para comparar con todo apagado)
   .map((c) => (process.env.SMOKE_LAB ? [c[0], c[1], `${c[2]}&lab=${process.env.SMOKE_LAB}`, ...c.slice(3)] : c));
 
 // LABORATORIO: banco de medición dentro del motor (juego de prueba con banco=1, test-game/scripts/0_lab_banco.rb).

@@ -7,6 +7,7 @@ import { setupChat } from "./chat.js";
 import { tone } from "./tone.js";
 import { setupMe, myColor, myOutfit, showSteps, showView } from "./me.js";
 import { setupEmotes } from "./emotes.js";
+import { setText } from "./ui.js";
 
 const $ = (id) => document.getElementById(id);
 const log = (t) => console.log("[online] " + t);
@@ -300,8 +301,8 @@ export function setupOnline(params) {
       if (navigator.share) await navigator.share({ text });
       else {
         await navigator.clipboard.writeText(text);
-        $("roomshare").textContent = "✅ Copiado";
-        setTimeout(() => ($("roomshare").textContent = "📤 Mandar el código"), 1500);
+        setText($("roomshare"), "✅ Copiado");
+        setTimeout(() => setText($("roomshare"), "📤 Mandar el código"), 1500);
       }
     } catch {
       /* se canceló */

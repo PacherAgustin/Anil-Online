@@ -10,6 +10,18 @@ const $ = (id) => document.getElementById(id);
 
 document.body.classList.toggle("is-apple", IS_APPLE);
 $("version").textContent = APP_VERSION;
+document.body.addEventListener("touchstart", () => {}, { passive: true }); // (sin esto, en el iPhone los botones no se hunden al tocarlos)
+
+// El título: las letras saltan de a una (home.css)
+const title = document.querySelector("h1 b");
+title.replaceChildren(
+  ...[...title.textContent].map((letter, i) => {
+    const span = document.createElement("span");
+    span.textContent = letter;
+    span.style.setProperty("--n", i);
+    return span;
+  }),
+);
 
 // «Pantalla completa» (en la app de la pantalla de inicio no hace falta)
 const full = $("full");

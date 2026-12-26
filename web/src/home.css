@@ -1,18 +1,24 @@
-/* El Inicio: el título, los botones y, abajo de todo, la versión */
-.home main { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
-.home h1 { margin: .9em 0 .8em; text-align: center; }
-.home button { font-family: inherit; line-height: inherit; cursor: pointer; }
+/* El Inicio: el título, los botones y, abajo de todo, la versión. El fondo son cuadros que se corren de a poco */
+.home { background: conic-gradient(var(--bg2) 25%, var(--bg) 0 50%, var(--bg2) 0 75%, var(--bg) 0) 0 0 / 48px 48px; animation: tiles 6s steps(16) infinite; }
+@keyframes tiles { to { background-position: 48px 48px; } }
+.home main { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; max-width: 440px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+.home h1 { margin: auto 0 2rem; color: var(--fg); text-align: center; line-height: 1.1; }
+.home h1, .home h1 b { text-shadow: 3px 0 var(--line), -3px 0 var(--line), 0 3px var(--line), 0 -3px var(--line), 3px 3px var(--line), -3px 3px var(--line), 3px -3px var(--line), -3px -3px var(--line), 0 6px var(--line), 3px 6px var(--line), -3px 6px var(--line); }
+.home h1 b { display: block; font-size: 3rem; white-space: nowrap; }
+.home h1 span { display: inline-block; white-space: pre; animation: wave 6s steps(1) infinite; animation-delay: calc(var(--n) * 90ms); }
+@keyframes wave { 0%, 5%, 100% { transform: none; } 1% { transform: translateY(-3px); } 2%, 3% { transform: translateY(-6px); } 4% { transform: translateY(-3px); } }
+.home main > .btn { margin-bottom: 1rem; padding: .7rem .4rem .8rem; font-size: 2rem; line-height: 1; }
+@media (min-width: 700px) and (min-height: 600px) { .home main { max-width: 520px; } .home h1 { font-size: 3rem; } .home h1 b { font-size: 5rem; } }
+@media (max-height: 420px) { .home main { padding-top: 6px; padding-bottom: 6px; } .home h1 { margin-bottom: 1rem; } .home #version { padding-top: 0; } }
 /* (pedido del usuario: un poco más oscura que el fondo) */
-#version { margin-top: auto; padding-top: 24px; color: #04060f; font-weight: 700; text-align: center; }
+#version { margin-top: auto; padding-top: 24px; color: #223438; text-align: center; }
 
-dialog { width: min(92vw, 460px); max-width: none; max-height: 88vh; max-height: 88svh; padding: 0; border: 1px solid #2a3570; border-radius: 16px; background: #121a3d; color: var(--fg); overflow: auto; }
-dialog::backdrop { background: rgb(3 6 18 / .75); }
-dialog .inside { padding: 2px 18px 8px; }
-dialog h2 { margin: .8em 0 .7em; }
-dialog ol { margin: 14px 0; padding-left: 1.3em; }
-dialog li { margin: 10px 0; }
-dialog .btn { margin: 8px 0; }
-.tabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--bg); }
-.tabs button { flex: 1; padding: 10px 4px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 1rem; font-weight: 600; }
-.tabs button[aria-pressed="true"] { background: #2f3d78; color: #fff; }
-kbd { padding: 1px 7px; border: 1px solid #46539a; border-bottom-width: 3px; border-radius: 6px; background: #1b2552; color: var(--fg); font: 600 .9em ui-monospace, Menlo, monospace; }
+dialog { width: min(100vw - 24px, 460px); max-width: none; max-height: calc(100vh - 24px); max-height: calc(100svh - 24px); margin: auto; padding: 0; overflow: auto; }
+dialog::backdrop { background: conic-gradient(#000c 25%, #0009 0 50%, #000c 0 75%, #0009 0) 0 0 / 6px 6px; }
+dialog .inside { padding: 4px 16px 10px; }
+dialog h2 { text-align: center; }
+dialog ol { margin: 1rem 0; padding-left: 1.3em; }
+dialog li { margin: .6rem 0; }
+.tabs { display: flex; gap: 6px; }
+.tabs button { flex: 1; padding: .5rem .2rem; }
+kbd { display: inline-block; margin: 5px 3px; padding: .1rem .5rem .25rem; cursor: default; }

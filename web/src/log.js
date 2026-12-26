@@ -11,6 +11,7 @@
 //   cada pocos segundos borraba la selección del usuario y no lo dejaba copiar.
 import { onlineKey } from "./online.js";
 import { shareOrDownload, fileStamp } from "./share.js";
+import { setText } from "./ui.js";
 
 const HEAD_MAX = 400;
 const TAIL_MAX = 1600;
@@ -132,8 +133,8 @@ const flashing = new Map();
 function flash(btn, msg, ms = 4000) {
   const { text, timer } = flashing.get(btn) || { text: btn.textContent };
   clearTimeout(timer);
-  btn.textContent = msg;
-  flashing.set(btn, { text, timer: setTimeout(() => (btn.textContent = text), ms) });
+  setText(btn, msg);
+  flashing.set(btn, { text, timer: setTimeout(() => setText(btn, text), ms) });
 }
 
 // Método viejo (textarea oculto + execCommand): es sincrónico y en Safari de iOS anda dentro del toque.

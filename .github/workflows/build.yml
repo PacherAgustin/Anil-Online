@@ -104,13 +104,6 @@ jobs:
             recipe: "2"
             meson_threaded: "true"
             retroarch_flags: HAVE_THREADS=1 PROXY_TO_PTHREAD=1 HAVE_AUDIOWORKLET=1 HAVE_RWEBAUDIO=0 HAVE_AL=0 HAVE_WASMFS=1 HAVE_EXTRA_WASMFS=1 HAVE_OPENGLES3=1
-          # LABORATORIO: motor con hilos «rápido» (interruptor nucleo=rapido): el código de Ruby traducido por wasm2c sin
-          # los controles de límites de memoria en cada acceso (-DWASM_RT_MEMCHECK_GUARD_PAGES=1). Ver OPTIMIZACIONES.md E4.
-          - variant: threaded-rapido
-            recipe: "2"
-            meson_threaded: "true"
-            nocheck: "true"
-            retroarch_flags: HAVE_THREADS=1 PROXY_TO_PTHREAD=1 HAVE_AUDIOWORKLET=1 HAVE_RWEBAUDIO=0 HAVE_AL=0 HAVE_WASMFS=1 HAVE_EXTRA_WASMFS=1 HAVE_OPENGLES3=1
           - variant: unthreaded
             recipe: "1"
             meson_threaded: "false"
@@ -184,11 +177,6 @@ jobs:
             echo "Parche: $p"
             git apply --verbose "$p"
           done
-          if [ "${{ matrix.nocheck }}" = "true" ]; then
-            # (solo la biblioteca del sandbox: el código de Ruby traducido a C)
-            sed -i "0,/^                '-frounding-math',/s//                '-DWASM_RT_MEMCHECK_GUARD_PAGES=1',\n                '-frounding-math',/" meson.build
-            grep -n "WASM_RT_MEMCHECK_GUARD_PAGES" meson.build
-          fi
 
       - name: Descargar sandbox
         if: steps.cache.outputs.cache-hit != 'true' && steps.libcache.outputs.cache-hit != 'true'
@@ -290,12 +278,6 @@ jobs:
         with:
           name: core-unthreaded
           path: web/dist/cores/unthreaded
-
-      - name: Descargar core threaded-rapido (laboratorio)
-        uses: actions/download-artifact@v8
-        with:
-          name: core-threaded-rapido
-          path: web/dist/cores/threaded-rapido
 
       - name: Generar build-info.json
         working-directory: web

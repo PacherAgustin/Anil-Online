@@ -5,7 +5,7 @@ La versión que se ve abajo en el Inicio sale sola de contar esta lista:
 **v** estable **.** cambios grandes **.** cambios medianos **.** cambios chicos
 
 - **Estable**: se juega sin lag ni bajones grandes de FPS. La v1.0.0.0 es la del 21 de diciembre de 2026.
-- **Grande**: algo nuevo que cambia cómo se juega.
+- **Grande**: algo nuevo que cambia cómo se juega, o cómo se ve todo el emulador.
 - **Mediano**: una opción nueva, una mejora que se nota o el arreglo de algo que no dejaba jugar.
 - **Chico**: un retoque o un arreglo menor.
 
@@ -31,6 +31,7 @@ contar desde cero.
 - Gestos: emojis de Pokémon dibujados desde cero.
 - Efectos al caminar: 51, se ganan al vencer entrenadores.
 - Disfraces: 31 gorros y ropa de colores.
+- Todo el emulador en pixel art, como los botones: letra, menús, avisos, chat, íconos y el dibujo de la app.
 
 ### Medianos
 - Teclado de la compu con las teclas de Añil, y «Jugar con teclado», que esconde los botones.
@@ -83,3 +84,4 @@ contar desde cero.
 - Aviso con «Recargar» si el juego se traba al abrir.
 - La versión cuenta los cambios del emulador y se ve abajo en el Inicio.
 - El botón de la velocidad muestra cuál está puesta: sin color, una flechita o las dos.
+- Sin el panel de interruptores del laboratorio: las mejoras quedan siempre prendidas.
