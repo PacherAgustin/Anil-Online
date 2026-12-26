@@ -199,6 +199,7 @@
 >       dirección (`?lab=…`) para comparar.
 >   18. **El modo «de a dos» se llama «Cooperativo»** (pedido del 26-dic-2026): en el menú «Emulador», en la sala y en la invitación.
 >       Lo anterior de este archivo lo sigue nombrando como antes.
+>       - Publicado el 26-dic-2026 (`ccc1e31`), junto con los puntos 16 y 17.
 >   - Ideas que **no** le gustaron, para no volver a proponerlas: copia de seguridad cruzada, ver el equipo del amigo, amistosas con
 >     reglas, concurso de captura, Soul Link, líderes de a dos, aparecer al lado del amigo, frases rápidas, foto juntos, marcador,
 >     Pokédex de los dos, marcar un lugar, premio diario, voz, salvajes de a dos, jefes de a dos, apuestas, timbre.
