@@ -42,6 +42,21 @@ const ERRORS = {
 
 const NO_SERVER = ["network", "server-error", "socket-error", "socket-closed"];
 
+// Cómo se ve esta red desde afuera, para entender después por qué no se pudo conectar directo. Si cada servidor de ICE la ve en
+// un puerto distinto (pasa con algunos datos móviles), el otro jugador no tiene adónde llamar.
+function watchDoors({ peerConnection }) {
+  const seen = new Set();
+  peerConnection?.addEventListener("icecandidate", ({ candidate }) => {
+    const [, , , , address, port, , type] = candidate?.candidate.split(" ") || [];
+    if (type === "srflx") seen.add(`${address} ${port}`);
+  });
+  return () => {
+    const six = [...seen].filter((s) => s.includes(":")).length;
+    const four = seen.size - six;
+    return `IPv4 ${four > 1 ? `por ${four} puertos distintos` : four ? "por un solo puerto" : "cerrada"}, IPv6 ${six ? "sí" : "no"}`;
+  };
+}
+
 export class Room {
   // onState({ role, code, connected, bridged, ping, message }) · onLine(texto) · onChat(tipo, texto) · log(texto) · me: quién
   // es este jugador
@@ -174,6 +189,7 @@ export class Room {
   attach(conn) {
     const old = this.conn;
     this.conn = conn;
+    this.doors = watchDoors(conn);
     if (old !== conn) old?.close();
     this.retryAt = 0;
     this.openedAt = Date.now();
@@ -205,7 +221,7 @@ export class Room {
       return this.lost("no se completó", "No se pudo conectar con tu amigo. Probando de nuevo… (si pasa siempre, prueben los dos con wifi)");
     }
     this.indirect = true;
-    this.log("la red no deja conectar directo: se prueba por el puente");
+    this.log(`la red no deja conectar directo: se prueba por el puente (la de acá: ${this.doors()})`);
     this.attach(new Bridge(metadata, this.role === "host", this.bridges));
     this.emit("La red no deja conectar directo. Probando a través de un servidor…");
   }

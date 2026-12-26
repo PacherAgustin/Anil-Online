@@ -359,15 +359,20 @@
 > - **El puente** (`web/src/bridge.js`), para cuando la red de alguno no permite la conexión directa (algunos datos móviles).
 >   Los servidores de reenvío (TURN) que trae PeerJS **ya no existen** (sus nombres no tienen dirección) y los gratis sin
 >   cuenta tampoco contestan: se comprobó en el CI el 23-dic-2026. Si en 8 s no conectan directo, los dos se hablan por
->   servidores públicos de mensajes (MQTT por WebSocket): **HiveMQ, Mosquitto y shiftr.io**. Cada mensaje va numerado por dos
->   a la vez (el otro queda de repuesto) y el que recibe descarta el repetido, así que si uno falla la partida ni se entera. Si
->   un servidor corta, se vuelve a entrar y se repite lo que faltó; si un mensaje no llega, al segundo se pide de nuevo ese.
->   shiftr.io va por el puerto 443, el de las páginas comunes, por si la red bloquea los otros, pero corta cada conexión a los
->   5 minutos (su usuario y contraseña `public` son de todos: están en su documentación). EMQX no sirve: después de unos 10
->   mensajes frena el resto; `mqtt.eclipseprojects.io` no responde. Esos servidores ven las IP y textos cifrados (AES-GCM); el
->   canal y la clave son al azar en cada intento y viajan con el pedido de conexión por el servidor de PeerJS. Tiene más demora
->   (~300 ms medidos en el CI): la sala lo dice. Son servidores para pruebas, sin garantía: si algún día fallan todos, la
+>   servidores públicos de mensajes (MQTT por WebSocket): **NATS, HiveMQ, Coreflux y TBMQ**. Cada mensaje va numerado por dos
+>   a la vez (los otros quedan de repuesto) y el que recibe descarta el repetido, así que vale el que llega primero, y si uno
+>   falla la partida ni se entera. Si un servidor corta, se vuelve a entrar y se repite lo que faltó; si un mensaje no llega, al
+>   segundo se pide de nuevo ese. Coreflux y TBMQ van por el puerto 443, el de las páginas comunes, por si la red bloquea los
+>   otros. Esos servidores ven las IP y textos cifrados (AES-GCM); el canal y la clave son al azar en cada intento y viajan con
+>   el pedido de conexión por el servidor de PeerJS. Son servidores para pruebas, sin garantía: si algún día fallan todos, la
 >   salida es un TURN con cuenta propia (gratis: ExpressTURN, Metered) en `ICE`, en `room.js`.
+> - **Cómo se eligieron** (26-dic-2026): en una partida de verdad el puente tardaba 700 ms en ir y volver, y de los tres servidores
+>   de entonces andaba uno. `web/scripts/puentes.mjs` prueba los que se le digan, desde el CI: al lanzar el workflow, en `puentes`
+>   van las direcciones separadas por comas (o «todos»), y no corre nada más. Demora de un jugador a otro, con los dos en
+>   Estados Unidos: `demo.nats.io` (Dallas) 26 ms; los de Europa, 130 a 150 (`broker.hivemq.com`, `iot.coreflux.cloud`,
+>   `demo.tbmq.io`). Se descartaron `test.mosquitto.org` (caído desde el 24-dic), `public.cloud.shiftr.io` (agrega medio segundo y
+>   corta a los 5 minutos), `broker.emqx.io` (después de unos 10 mensajes frena el resto) y `mqtt.eclipseprojects.io` (no
+>   responde). El log dice ahora cómo se ve la red desde afuera cuando no se puede conectar directo (`watchDoors`, en `room.js`).
 > - Para las pruebas, solo en localhost: `?salas=9000` y `?puente=9001,9002` usan servidores de esta máquina, y `?directo=0`
 >   se porta como una red que no deja conectar directo.
 > - De la página a Ruby: **buzón** de 64 KB en la memoria del motor (`core-patches/mkxp-z-0003-…`, `web/src/mailbox.js`);

@@ -1,12 +1,13 @@
 // La página YA PUBLICADA, con dos jugadores: lo mismo que abren ellos. Corre en el CI después de publicar (la red de las
 // sesiones no deja entrar a github.io). Espera a que se vea la versión nueva, abre el Inicio, arranca el juego de prueba en
-// dos navegadores (con el service worker, que en las otras pruebas no hace falta), los junta en una sala y recarga uno.
+// dos navegadores (con el service worker, que en las otras pruebas no hace falta), los junta en una sala, recarga uno y los hace
+// pasar al puente.
 // Uso: node scripts/publicada.mjs <dirección>   (requiere el paquete "playwright" y Chromium; GITHUB_SHA: la versión que
-// tiene que estar publicada; SALAS=9000 usa un PeerServer de esta máquina)
+// tiene que estar publicada; SALAS=9000 y PUENTE=9001,9002 usan un PeerServer y servidores MQTT de esta máquina)
 import { chromium } from "playwright";
 
 const base = new URL(process.argv[2]).href;
-const { GITHUB_SHA: SHA, SALAS } = process.env;
+const { GITHUB_SHA: SHA, SALAS, PUENTE } = process.env;
 const results = [];
 const report = (ok, text) => {
   results.push(`${ok ? "✅" : "❌"} ${text}`);
@@ -69,7 +70,7 @@ try {
   const title = await a.page.title();
   report(/Pokémon Añil/.test(title) && (await a.page.evaluate(() => window.crossOriginIsolated)), `Inicio: «${title}» ${await a.page.innerText("#version")}, con lo que necesita el motor (crossOriginIsolated)`);
 
-  for (const p of [a, b]) await p.page.goto(`${base}play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}`);
+  for (const p of [a, b]) await p.page.goto(`${base}play.html?game=prueba${SALAS ? "&salas=" + SALAS : ""}${PUENTE ? "&puente=" + PUENTE : ""}`);
   const starts = await Promise.all([a, b].map(start));
   report(!starts.includes(null), `el juego arranca en los dos${starts.includes(null) ? "" : ` (${starts.map((s) => s.toFixed(1)).join(" y ")} s)`}`);
 
@@ -91,6 +92,18 @@ try {
   const again = await start(b);
   const back = await until(async () => /Conectado/.test(await b.state()) && /Conectado/.test(await a.state()), 60);
   report(again !== null && back !== null, `uno recarga: vuelve a arrancar${took(again)} y a la sala${back === null ? `: ${await b.state()}` : ""}`);
+
+  // Como en una red que no deja conectar directo. (Los servidores del puente podrían rechazar a la página por su dirección)
+  for (const p of [a, b]) {
+    await p.page.evaluate(() => {
+      window.__room.server = { config: { iceServers: [], iceTransportPolicy: "relay" } };
+      window.__room.restart("prueba");
+    });
+  }
+  const crossed = await until(async () => /Conectado/.test(await b.state()) && /Conectado/.test(await a.state()), 60);
+  await pause(10000);
+  const [route, bridged] = await b.page.evaluate(() => [window.__room.conn?.route?.() || "", !!window.__room.conn?.links]);
+  report(crossed !== null && bridged && route.split("✓").length > 2, `sin conexión directa, por el puente: ${crossed === null ? `no se conectaron: ${await b.state()}` : `conectados${took(crossed)} · ${await b.state()} · ${route}`}`);
 } catch (e) {
   report(false, String(e.message || e).split("\n")[0]);
 }

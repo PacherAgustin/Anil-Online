@@ -3,22 +3,24 @@
 // Los dos se conectan a servidores públicos de mensajes (MQTT por WebSocket) y se hablan por un canal con nombre al azar.
 // Esos servidores ven solo textos cifrados (AES-GCM): el nombre del canal y la clave los inventa el que entra a la sala, y
 // viajan con su pedido de conexión por el servidor de encuentro. Son servidores para pruebas, sin garantía, así que todo se
-// manda por dos a la vez y el que recibe descarta lo repetido: si uno falla, la partida ni se entera. El otro queda de
-// repuesto. Si un servidor corta, se vuelve a entrar y se repite lo que faltó.
+// manda por dos a la vez y el que recibe descarta lo repetido: vale el que llega primero, y si uno falla, la partida ni se
+// entera. Los otros quedan de repuesto. Si un servidor corta, se vuelve a entrar y se repite lo que faltó.
 // Para room.js es igual que un canal de PeerJS.
 //
 // Lo que se dicen por adentro, además de los mensajes («<número> <mensaje>»): N <número> <quién> [1] = hasta cuál recibí (y
 // 1 = te estoy contestando el saludo) · H = estoy en este servidor · R <números> = me faltan esos · W = se me cortó este
 // servidor (lo avisa él) · X = me fui
 //
-// (broker.emqx.io no sirve: deja pasar unos 10 mensajes y después los frena. mqtt.eclipseprojects.io no responde:
-// dic-2026. Se ven en la prueba de la sala del CI.)
+// Los servidores, en el orden en que se los usa. Se eligieron probando muchos (scripts/puentes.mjs, dic-2026): el primero está en
+// Estados Unidos y los demás en Europa. No sirven: broker.emqx.io (deja pasar unos 10 mensajes y después los frena),
+// public.cloud.shiftr.io (agrega medio segundo y corta a los 5 minutos), test.mosquitto.org (caído desde el 24-dic) ni
+// mqtt.eclipseprojects.io (no responde).
 export const SERVERS = [
+  "wss://demo.nats.io:8443/mqtt",
   "wss://broker.hivemq.com:8884/mqtt",
-  "wss://test.mosquitto.org:8081/mqtt",
-  // En el puerto de las páginas comunes, por si la red bloquea los otros. Corta a los 5 minutos de entrar. (Ese usuario y
-  // esa contraseña son de todos: están en su documentación)
-  "wss://public:public@public.cloud.shiftr.io",
+  // En el puerto de las páginas comunes, por si la red bloquea los otros. (Ese usuario es de todos: está en su documentación)
+  "wss://iot.coreflux.cloud/mqtt",
+  "wss://demo:demo@demo.tbmq.io/mqtt",
 ];
 const ALIVE_EVERY = 30000;
 const STEADY = 60000; // el que duró esto andaba bien: si corta, se vuelve a entrar ya

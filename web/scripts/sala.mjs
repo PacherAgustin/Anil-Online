@@ -340,7 +340,7 @@ async function throughBridge(title, hostBrowser, guestBrowser, servers) {
       report(list.length ? "✅" : "❌", `   llegaron ${got.join(" y ")} de 150 líneas${list.map(([url, met]) => ` · ${met ? "✓" : "✗"} ${url}`).join("")}`);
       used = list.map(([url]) => url);
       if (!servers) await chat(host, guest, "   ");
-      await comeBack(guest, 15, "   ");
+      await comeBack(guest, servers ? 20 : 15, "   "); // (alguno solo tarda 7 s en atender, y hace falta dos veces)
       await host.reload(); // (el otro se tiene que enterar enseguida)
       const seconds = await until(guest, /^(?!✅)/, 15);
       report(seconds !== null && seconds < 5 ? "✅" : "❌", `   si uno se va, el otro se entera en ${seconds?.toFixed(1) ?? "más de 15"} s`);
