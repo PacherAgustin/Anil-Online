@@ -20,8 +20,9 @@ async function tour(name, viewport) {
   page.on("pageerror", (e) => console.log(`${name}: ${e.message}`));
   let n = 0;
   const shot = async (what) => {
-    await page.waitForTimeout(400); // (lo que tarda un cuadro en abrirse)
-    await page.screenshot({ path: `${out}/${name}-${String(n++).padStart(2, "0")}-${what}.png` });
+    await page.waitForTimeout(400);
+    // Sin animaciones: en la máquina de GitHub, que dibuja lento, un cuadro podía salir a medio abrir
+    await page.screenshot({ path: `${out}/${name}-${String(n++).padStart(2, "0")}-${what}.png`, animations: "disabled" });
   };
   const open = async (what, ...clicks) => {
     for (const c of clicks) await page.click(c);
